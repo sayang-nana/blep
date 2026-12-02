@@ -1,0 +1,1435 @@
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  View,
+  Text,
+  Image,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  Modal,
+  ScrollView,
+  Platform,
+  Dimensions,
+  ActivityIndicator,
+  Keyboard,
+  TouchableWithoutFeedback,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
+import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
+import * as Haptics from 'expo-haptics';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Video, ResizeMode } from '../quad/SafeVideo';
+import Svg, { Path, Rect } from 'react-native-svg';
+
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+/**
+ * Pure Vector Squircle Overlay:
+ * 1. Fills the 4 outer corner wedges outside radius R with solid #09090B to mask camera bleed.
+ * 2. Draws the rounded squircle outline (radius R) as a pure SVG vector stroke.
+ * This completely replaces native View borders, eliminating Android's rectangular hairline / double-border bug.
+ */
+const ViewfinderSquircleOverlay: React.FC<{
+  width: number;
+  height: number;
+  radius: number;
+  isRecording: boolean;
+}> = ({ width, height, radius, isRecording }) => {
+  const r = radius;
+  const strokeColor = isRecording ? '#EF4444' : 'rgba(255, 255, 255, 0.45)';
+  const strokeW = isRecording ? 2.5 : 2;
+
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+        {/* 1. Top-Left Inverted Corner Wedge */}
+        <Path d={`M 0 0 L ${r} 0 A ${r} ${r} 0 0 0 0 ${r} Z`} fill="#09090B" />
+
+        {/* 2. Top-Right Inverted Corner Wedge */}
+        <Path d={`M ${width} 0 L ${width - r} 0 A ${r} ${r} 0 0 1 ${width} ${r} Z`} fill="#09090B" />
+
+        {/* 3. Bottom-Left Inverted Corner Wedge */}
+        <Path d={`M 0 ${height} L 0 ${height - r} A ${r} ${r} 0 0 1 ${r} ${height} Z`} fill="#09090B" />
+
+        {/* 4. Bottom-Right Inverted Corner Wedge */}
+        <Path d={`M ${width} ${height} L ${width} ${height - r} A ${r} ${r} 0 0 0 ${width - r} ${height} Z`} fill="#09090B" />
+
+        {/* 5. Pure Squircle Guide Stroke (100% Vector, Zero Rectangular Hairline) */}
+        <Rect
+          x={strokeW / 2}
+          y={strokeW / 2}
+          width={width - strokeW}
+          height={height - strokeW}
+          rx={r}
+          ry={r}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth={strokeW}
+        />
+      </Svg>
+    </View>
+  );
+};
+
+// Dynamic 4:5 Frame Dimensions (Matches Lately Pebble Deck Exactly)
+const MAX_VF_HEIGHT = Math.min(SCREEN_HEIGHT - 250, 480);
+const RAW_WIDTH = Math.min(
+  SCREEN_WIDTH - 28,
+  Math.round(MAX_VF_HEIGHT * (4 / 5)),
+  352
+);
+const VIEWFINDER_WIDTH = Math.floor(RAW_WIDTH / 4) * 4;
+const VIEWFINDER_HEIGHT = Math.round(VIEWFINDER_WIDTH * (5 / 4)); // Strict 4:5 Ratio
+
+const DEFAULT_CAMPUS_LOCATIONS = [
+  '📚 Library',
+  '☕ Canteen',
+  '💻 CS Lab',
+  '🏠 Hostel',
+  '🎾 Sports Quad',
+  '🎨 Studio',
+  '🏛️ Student Union',
+  '🌿 Campus Lawn',
+];
+
+/**
+ * Automatically crops any photo to exact 4:5 portrait ratio (centered)
+ * so what the user sees inside the 4:5 viewfinder is 100% what is captured.
+ */
+async function cropTo4By5(
+  photoUri: string,
+  width?: number,
+  height?: number,
+  flipHorizontal: boolean = false,
+  viewfinderCenterYRatio?: number
+): Promise<string> {
+  try {
+    const manipActions: ImageManipulator.Action[] = [];
+    if (flipHorizontal) {
+      manipActions.push({ flip: ImageManipulator.FlipType.Horizontal });
+    }
+
+    if (width && height) {
+      const targetRatio = 4 / 5; // 0.8
+      const currentRatio = width / height;
+
+      if (currentRatio > targetRatio + 0.01) {
+        // Wider than 4:5 -> crop width symmetrically from center
+        const targetWidth = Math.round(height * targetRatio);
+        const originX = Math.round((width - targetWidth) / 2);
+        manipActions.push({
+          crop: {
+            originX,
+            originY: 0,
+            width: targetWidth,
+            height,
+          },
+        });
+      } else if (currentRatio < targetRatio - 0.01) {
+        // Taller than 4:5 -> crop height aligned with viewfinder framing
+        const targetHeight = Math.round(width / targetRatio);
+        const centerY =
+          viewfinderCenterYRatio != null
+            ? Math.round(height * viewfinderCenterYRatio)
+            : Math.round(height / 2);
+        let originY = Math.round(centerY - targetHeight / 2);
+        originY = Math.max(0, Math.min(height - targetHeight, originY));
+        manipActions.push({
+          crop: {
+            originX: 0,
+            originY,
+            width,
+            height: targetHeight,
+          },
+        });
+      }
+    }
+
+    if (manipActions.length > 0) {
+      const result = await ImageManipulator.manipulateAsync(
+        photoUri,
+        manipActions,
+        { compress: 0.92, format: ImageManipulator.SaveFormat.JPEG }
+      );
+      if (result?.uri) return result.uri;
+    }
+  } catch (err) {
+    console.warn('cropTo4By5 error:', err);
+  }
+  return photoUri;
+}
+
+export interface CapturedMomentPayload {
+  uri: string;
+  mediaType: 'photo' | 'video';
+  videoUri?: string;
+  caption?: string;
+  location?: string;
+}
+
+interface CampusMomentUploadModalProps {
+  visible: boolean;
+  onClose: () => void;
+  onSubmit: (moment: CapturedMomentPayload) => void;
+}
+
+export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = ({
+  visible,
+  onClose,
+  onSubmit,
+}) => {
+  const insets = useSafeAreaInsets();
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
+  const [micPermission, requestMicPermission] = useMicrophonePermissions();
+
+  const cameraRef = useRef<any>(null);
+
+  // Capture State
+  const [capturedMedia, setCapturedMedia] = useState<{
+    uri: string;
+    mediaType: 'photo' | 'video';
+  } | null>(null);
+
+  const [facing, setFacing] = useState<'back' | 'front'>('front');
+  const [cameraMode, setCameraMode] = useState<'picture' | 'video'>('picture');
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [isCapturing, setIsCapturing] = useState(false);
+
+  // Review State
+  const [caption, setCaption] = useState('');
+  const [locationsList, setLocationsList] = useState<string[]>(DEFAULT_CAMPUS_LOCATIONS);
+  const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
+  const [isCustomSpotModalOpen, setIsCustomSpotModalOpen] = useState(false);
+  const [customSpotInput, setCustomSpotInput] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const recordingTimerRef = useRef<any>(null);
+
+  // Calculate precise letterbox scrim heights to eliminate any camera bleed
+  const availableVertical = Math.max(0, SCREEN_HEIGHT - VIEWFINDER_HEIGHT);
+  const topScrimHeight = Math.max(
+    insets.top + 54,
+    Math.round(availableVertical * 0.35)
+  );
+  const sideMargin = Math.max(0, Math.round((SCREEN_WIDTH - VIEWFINDER_WIDTH) / 2));
+
+  // Reset state when modal is opened or closed
+  useEffect(() => {
+    if (visible) {
+      setCapturedMedia(null);
+      setCaption('');
+      setSelectedLocation(null);
+      setIsRecording(false);
+      setRecordingSeconds(0);
+      setIsSubmitting(false);
+      setCameraMode('picture');
+      setFacing('front');
+      setIsCustomSpotModalOpen(false);
+      setCustomSpotInput('');
+    }
+  }, [visible]);
+
+  // Clean up recording timer
+  useEffect(() => {
+    return () => {
+      if (recordingTimerRef.current) {
+        clearInterval(recordingTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleClose = () => {
+    if (isRecording) {
+      stopRecording();
+    }
+    setCapturedMedia(null);
+    setIsCustomSpotModalOpen(false);
+    setCustomSpotInput('');
+    onClose();
+  };
+
+  const handleSaveCustomSpot = () => {
+    const trimmed = customSpotInput.trim();
+    if (trimmed) {
+      try {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      } catch {}
+      const formatted = trimmed.startsWith('📍') ? trimmed : `📍 ${trimmed}`;
+      setSelectedLocation(formatted);
+      if (!locationsList.includes(formatted)) {
+        setLocationsList((prev) => [formatted, ...prev]);
+      }
+    }
+    setCustomSpotInput('');
+    setIsCustomSpotModalOpen(false);
+  };
+
+  const handleRetake = () => {
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch {}
+    setCapturedMedia(null);
+    setCaption('');
+    setCameraMode('picture');
+  };
+
+  // 1. Take Photo (4:5 Crop Centered)
+  const takePhoto = async () => {
+    if (!cameraRef.current || isCapturing || isRecording) return;
+    try {
+      setIsCapturing(true);
+      try {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      } catch {}
+
+      if (cameraMode !== 'picture') {
+        setCameraMode('picture');
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+
+      const photo = await cameraRef.current.takePictureAsync({
+        quality: 0.92,
+        shutterSound: false,
+        skipProcessing: false,
+      });
+
+      if (photo?.uri) {
+        const vfCenterYRatio = (topScrimHeight + VIEWFINDER_HEIGHT / 2) / SCREEN_HEIGHT;
+        const finalUri = await cropTo4By5(
+          photo.uri,
+          photo.width,
+          photo.height,
+          facing === 'front',
+          vfCenterYRatio
+        );
+
+        setCapturedMedia({
+          uri: finalUri,
+          mediaType: 'photo',
+        });
+      }
+    } catch (e) {
+      console.warn('Failed to take photo:', e);
+    } finally {
+      setIsCapturing(false);
+    }
+  };
+
+  // 2. Start Video Recording (15s max)
+  const startRecording = async () => {
+    if (!cameraRef.current || isRecording) return;
+    try {
+      if (!micPermission?.granted) {
+        const res = await requestMicPermission();
+        if (!res?.granted) return;
+      }
+
+      try {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+      } catch {}
+
+      if (cameraMode !== 'video') {
+        setCameraMode('video');
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+
+      setIsRecording(true);
+      setRecordingSeconds(0);
+
+      recordingTimerRef.current = setInterval(() => {
+        setRecordingSeconds((prev) => {
+          if (prev >= 14) {
+            stopRecording();
+            return 15;
+          }
+          return prev + 1;
+        });
+      }, 1000);
+
+      const videoPromise = cameraRef.current.recordAsync({
+        maxDuration: 15,
+      });
+
+      const video = await videoPromise;
+      if (video?.uri) {
+        setCapturedMedia({
+          uri: video.uri,
+          mediaType: 'video',
+        });
+      }
+    } catch (e) {
+      console.warn('Video recording error:', e);
+    } finally {
+      setIsRecording(false);
+      if (recordingTimerRef.current) {
+        clearInterval(recordingTimerRef.current);
+      }
+    }
+  };
+
+  // 3. Stop Video Recording
+  const stopRecording = () => {
+    if (cameraRef.current && isRecording) {
+      try {
+        cameraRef.current.stopRecording();
+      } catch {}
+    }
+    setIsRecording(false);
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+    }
+  };
+
+  // 4. Pick from Device Gallery / Camera Roll
+  const pickFromGallery = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.All,
+        allowsEditing: false,
+        quality: 0.9,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const asset = result.assets[0];
+        const isVid = asset.type === 'video';
+
+        try {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        } catch {}
+
+        let finalUri = asset.uri;
+        if (!isVid && asset.width && asset.height) {
+          finalUri = await cropTo4By5(asset.uri, asset.width, asset.height, false);
+        }
+
+        setCapturedMedia({
+          uri: finalUri,
+          mediaType: isVid ? 'video' : 'photo',
+        });
+      }
+    } catch (e) {
+      console.warn('Gallery pick error:', e);
+    }
+  };
+
+  // 5. Submit to Lately (Instant, No Dares, No Vault Lockouts)
+  const handlePost = async () => {
+    if (!capturedMedia || isSubmitting) return;
+
+    try {
+      setIsSubmitting(true);
+      try {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } catch {}
+
+      const isVideo = capturedMedia.mediaType === 'video';
+      onSubmit({
+        uri: capturedMedia.uri,
+        videoUri: isVideo ? capturedMedia.uri : undefined,
+        mediaType: capturedMedia.mediaType,
+        caption: caption.trim() || undefined,
+        location: selectedLocation ? selectedLocation.trim() : undefined,
+      });
+
+      onClose();
+    } catch (e) {
+      console.warn('Submit error:', e);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (!visible) return null;
+
+  // Handle Missing Camera Permission
+  if (!cameraPermission?.granted) {
+    return (
+      <Modal visible={visible} animationType="slide" transparent={false}>
+        <View style={[styles.permissionContainer, { paddingTop: insets.top + 20 }]}>
+          <TouchableOpacity onPress={handleClose} style={styles.permissionCloseBtn}>
+            <Ionicons name="close" size={24} color="#18181B" />
+          </TouchableOpacity>
+          <View style={styles.permissionContent}>
+            <View style={styles.permissionIconCircle}>
+              <Ionicons name="camera-outline" size={38} color="#EA580C" />
+            </View>
+            <Text style={styles.permissionTitle}>Camera Access Required</Text>
+            <Text style={styles.permissionSub}>
+              Share candid photos and 15s videos with your campus on Lately.
+            </Text>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={requestCameraPermission}
+              style={styles.permissionEnableBtn}
+            >
+              <Text style={styles.permissionEnableBtnText}>Enable Camera</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={handleClose}>
+      <View style={styles.modalRoot}>
+        {/* ================= STAGE 1: FRAMED 4:5 SQUIRCLE VIEWFINDER ================= */}
+        {!capturedMedia ? (
+          <View style={styles.cameraScreenLayout}>
+            {/* 1. Full-screen CameraView (Native hardware 1080p resolution - eliminates green line & chroma artifacts) */}
+            <CameraView
+              ref={cameraRef}
+              style={StyleSheet.absoluteFill}
+              facing={facing}
+              mode={cameraMode}
+              animateShutter={false}
+              autofocus="on"
+              videoQuality="1080p"
+              videoStabilizationMode="off"
+            />
+
+            {/* 2. Top Solid Letterbox Scrim (Seamlessly covers from screen top to 4:5 aperture top) */}
+            <View style={[styles.cameraTopScrim, { height: topScrimHeight, paddingTop: insets.top + 8 }]}>
+              <View style={styles.cameraTopHeaderRow}>
+                {/* Left Spacer so title/recording pill remains centered */}
+                <View style={styles.headerSpacer} />
+
+                {/* Title / Recording Indicator */}
+                {isRecording ? (
+                  <View style={styles.recordingPill}>
+                    <View style={styles.recordingRedDot} />
+                    <Text style={styles.recordingTimerText}>
+                      00:{recordingSeconds < 10 ? `0${recordingSeconds}` : recordingSeconds}
+                    </Text>
+                    <Text style={styles.recordingMaxTag}>/ 15s</Text>
+                  </View>
+                ) : (
+                  <View style={styles.framingIndicatorPill}>
+                    <Text style={styles.framingIndicatorText}>4:5 Lately</Text>
+                  </View>
+                )}
+
+                {/* Close Button in Top-Right Corner */}
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={handleClose}
+                  style={styles.glassHeaderBtn}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                >
+                  <Ionicons name="close" size={20} color="#FFFFFF" />
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* 3. Central Stage: Exactly VIEWFINDER_HEIGHT tall, with side wings & 4:5 squircle aperture */}
+            <View style={styles.viewfinderCenterStage} pointerEvents="box-none">
+              {/* Left Solid Dark Letterbox Wing (flex: 1 fills left margin completely) */}
+              <View style={styles.letterboxWing} pointerEvents="none" />
+
+              {/* Center 4:5 Squircle Aperture Window */}
+              <View
+                style={[
+                  styles.viewfinderFrame,
+                  isRecording && styles.viewfinderFrameRecording,
+                ]}
+                pointerEvents="box-none"
+              >
+                {/* Vector Squircle Overlay & Inverted Corner Masks (Eliminates Android rectangular hairline border) */}
+                <ViewfinderSquircleOverlay
+                  width={VIEWFINDER_WIDTH}
+                  height={VIEWFINDER_HEIGHT}
+                  radius={36}
+                  isRecording={isRecording}
+                />
+
+                {/* 4 Corner Framing Brackets */}
+                <View style={styles.framingCornerTL} pointerEvents="none" />
+                <View style={styles.framingCornerTR} pointerEvents="none" />
+                <View style={styles.framingCornerBL} pointerEvents="none" />
+                <View style={styles.framingCornerBR} pointerEvents="none" />
+
+                {/* Subtle ratio watermark tag in top corner of viewfinder */}
+                <View style={styles.ratioPillTag} pointerEvents="none">
+                  <Text style={styles.ratioPillTagText}>
+                    {cameraMode === 'video' ? '15s Clip' : 'Photo'}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Right Solid Dark Letterbox Wing (flex: 1 fills right margin completely) */}
+              <View style={styles.letterboxWing} pointerEvents="none" />
+            </View>
+
+            {/* 4. Bottom Solid Letterbox Scrim (Covers from 4:5 aperture bottom down to screen bottom) */}
+            <View style={[styles.cameraBottomScrim, { paddingBottom: insets.bottom + 14 }]}>
+              {/* Photo vs 15s Video Mode Tabs */}
+              <View style={styles.modeTabsWrapper}>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => setCameraMode('picture')}
+                  style={[styles.modeTabBtn, cameraMode === 'picture' && styles.modeTabBtnActive]}
+                >
+                  <Text style={[styles.modeTabBtnText, cameraMode === 'picture' && styles.modeTabBtnTextActive]}>
+                    PHOTO
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => setCameraMode('video')}
+                  style={[styles.modeTabBtn, cameraMode === 'video' && styles.modeTabBtnActive]}
+                >
+                  <Text style={[styles.modeTabBtnText, cameraMode === 'video' && styles.modeTabBtnTextActive]}>
+                    15s VIDEO
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Shutter & Actions Row */}
+              <View style={styles.shutterActionsRow}>
+                {/* Left: Gallery Picker */}
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={pickFromGallery}
+                  style={styles.gallerySquareBtn}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                >
+                  <Ionicons name="images-outline" size={23} color="#FFFFFF" />
+                </TouchableOpacity>
+
+                {/* Center: Tactile Dual-Ring Shutter Button */}
+                <TouchableOpacity
+                  activeOpacity={0.9}
+                  delayLongPress={220}
+                  onPress={cameraMode === 'video' ? (isRecording ? stopRecording : startRecording) : takePhoto}
+                  onLongPress={cameraMode === 'picture' ? startRecording : undefined}
+                  onPressOut={cameraMode === 'picture' && isRecording ? stopRecording : undefined}
+                  style={[
+                    styles.shutterRingOuter,
+                    isRecording && styles.shutterRingOuterRecording,
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.shutterRingInner,
+                      cameraMode === 'video' && styles.shutterRingInnerVideo,
+                      isRecording && styles.shutterRingInnerRecording,
+                    ]}
+                  />
+                </TouchableOpacity>
+
+                {/* Right: Quick Flip Button (Easy thumb reach) */}
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => setFacing(facing === 'back' ? 'front' : 'back')}
+                  style={styles.flipSquareBtn}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                >
+                  <Ionicons name="sync-outline" size={22} color="#FFFFFF" />
+                </TouchableOpacity>
+              </View>
+
+              <Text style={styles.bottomInstructionText}>
+                {cameraMode === 'video'
+                  ? isRecording
+                    ? 'Tap shutter to stop'
+                    : 'Tap shutter to record 15s clip'
+                  : 'Tap shutter for photo · Hold for video'}
+              </Text>
+            </View>
+          </View>
+        ) : (
+          /* ================= STAGE 2: 4:5 SQUIRCLE PREVIEW & POSTING ================= */
+          <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+            <View style={[styles.reviewContainer, { paddingTop: insets.top + 8 }]}>
+              {/* Review Header: Retake Icon, Centered "New Moment", Close X */}
+              <View style={styles.reviewHeader}>
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={handleRetake}
+                  style={styles.reviewCircleBtn}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityLabel="Retake photo"
+                >
+                  <Ionicons name="arrow-back" size={19} color="#18181B" />
+                </TouchableOpacity>
+
+                <Text style={styles.reviewTitleText}>New Moment</Text>
+
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={handleClose}
+                  style={styles.reviewCircleBtn}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityLabel="Close"
+                >
+                  <Ionicons name="close" size={20} color="#18181B" />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={[styles.reviewScrollContent, { paddingBottom: insets.bottom + 24 }]}
+                keyboardShouldPersistTaps="handled"
+              >
+                {/* 4:5 Squircle Pebble Preview (Identical Dimensions to Viewfinder) */}
+                <View style={styles.pebblePreviewCard}>
+                  {capturedMedia.mediaType === 'video' ? (
+                    <Video
+                      source={{ uri: capturedMedia.uri }}
+                      style={styles.previewMedia}
+                      resizeMode={ResizeMode.COVER}
+                      isLooping
+                      isMuted={false}
+                      shouldPlay={true}
+                    />
+                  ) : (
+                    <Image
+                      source={{ uri: capturedMedia.uri }}
+                      style={styles.previewMedia}
+                      resizeMode="cover"
+                    />
+                  )}
+
+                  {/* 15s Tag Indicator on Video preview */}
+                  {capturedMedia.mediaType === 'video' && (
+                    <View style={styles.previewVideoTag}>
+                      <Ionicons name="videocam" size={11} color="#FFFFFF" />
+                      <Text style={styles.previewVideoTagText}>15s video</Text>
+                    </View>
+                  )}
+                </View>
+
+                {/* Campus Spot / Location Pills */}
+                <View style={styles.locationSection}>
+                  <Text style={styles.sectionLabel}>Campus Spot</Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.locationScrollRow}
+                  >
+                    {/* + Custom Spot Pill */}
+                    <TouchableOpacity
+                      activeOpacity={0.75}
+                      onPress={() => setIsCustomSpotModalOpen(true)}
+                      style={styles.customSpotPill}
+                    >
+                      <Ionicons name="add" size={14} color="#18181B" />
+                      <Text style={styles.customSpotPillText}>Custom</Text>
+                    </TouchableOpacity>
+
+                    {locationsList.map((loc) => {
+                      const isSelected = selectedLocation === loc;
+                      return (
+                        <TouchableOpacity
+                          key={loc}
+                          activeOpacity={0.75}
+                          onPress={() => setSelectedLocation(isSelected ? null : loc)}
+                          style={[styles.locationPill, isSelected && styles.locationPillSelected]}
+                        >
+                          <Text
+                            style={[
+                              styles.locationPillText,
+                              isSelected && styles.locationPillTextSelected,
+                            ]}
+                          >
+                            {loc}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+
+                {/* What are you up to (Captions) */}
+                <View style={styles.captionSection}>
+                  <Text style={styles.sectionLabel}>What are you up to?</Text>
+                  <View style={styles.captionInputWrapper}>
+                    <TextInput
+                      value={caption}
+                      onChangeText={setCaption}
+                      placeholder="Attending class, working on a project, chilling... ✨"
+                      placeholderTextColor="#A1A1AA"
+                      maxLength={80}
+                      multiline={false}
+                      returnKeyType="done"
+                      onSubmitEditing={Keyboard.dismiss}
+                      style={styles.captionInput}
+                    />
+                    <Text style={styles.charCount}>{caption.length}/80</Text>
+                  </View>
+                </View>
+
+                {/* Primary Action Button: "Drop to Lately ✨" */}
+                <TouchableOpacity
+                  activeOpacity={0.88}
+                  disabled={isSubmitting}
+                  onPress={handlePost}
+                  style={styles.dropButtonWrapper}
+                >
+                  <LinearGradient
+                    colors={['#18181B', '#27272A']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.dropButtonGradient}
+                  >
+                    {isSubmitting ? (
+                      <View style={styles.submittingRow}>
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                        <Text style={styles.dropButtonText}>Posting...</Text>
+                      </View>
+                    ) : (
+                      <View style={styles.dropButtonContentRow}>
+                        <Ionicons name="sparkles" size={16} color="#FFFFFF" />
+                        <Text style={styles.dropButtonText}>Drop to Lately ✨</Text>
+                      </View>
+                    )}
+                  </LinearGradient>
+                </TouchableOpacity>
+              </ScrollView>
+            </View>
+          </TouchableWithoutFeedback>
+        )}
+
+        {/* Custom Campus Spot Input Modal */}
+        <Modal
+          visible={isCustomSpotModalOpen}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={() => setIsCustomSpotModalOpen(false)}
+        >
+          <TouchableWithoutFeedback onPress={() => setIsCustomSpotModalOpen(false)}>
+            <View style={styles.customSpotBackdrop}>
+              <TouchableWithoutFeedback>
+                <View style={styles.customSpotCard}>
+                  <Text style={styles.customSpotTitle}>📍 Custom Spot</Text>
+                  <Text style={styles.customSpotSub}>
+                    Enter any on-campus or off-campus hangout spot
+                  </Text>
+                  <TextInput
+                    value={customSpotInput}
+                    onChangeText={setCustomSpotInput}
+                    placeholder="e.g. Starbucks, Dorm 402, Workshop..."
+                    placeholderTextColor="#A1A1AA"
+                    maxLength={30}
+                    autoFocus
+                    style={styles.customSpotInput}
+                    returnKeyType="done"
+                    onSubmitEditing={handleSaveCustomSpot}
+                  />
+                  <View style={styles.customSpotBtnRow}>
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => {
+                        setCustomSpotInput('');
+                        setIsCustomSpotModalOpen(false);
+                      }}
+                      style={styles.customSpotCancelBtn}
+                    >
+                      <Text style={styles.customSpotCancelText}>Cancel</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      onPress={handleSaveCustomSpot}
+                      style={styles.customSpotSaveBtn}
+                    >
+                      <Text style={styles.customSpotSaveText}>Set Spot</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </TouchableWithoutFeedback>
+            </View>
+          </TouchableWithoutFeedback>
+        </Modal>
+      </View>
+    </Modal>
+  );
+};
+
+const styles = StyleSheet.create({
+  modalRoot: {
+    flex: 1,
+    backgroundColor: '#09090B',
+  },
+
+  // Permission Fallback Screen
+  permissionContainer: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 24,
+  },
+  permissionCloseBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#F4F4F5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  permissionContent: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  permissionIconCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#FFEDD5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+  },
+  permissionTitle: {
+    fontSize: 21,
+    fontWeight: '800',
+    color: '#18181B',
+    marginBottom: 10,
+    textAlign: 'center',
+  },
+  permissionSub: {
+    fontSize: 14.5,
+    color: '#71717A',
+    textAlign: 'center',
+    lineHeight: 22,
+    marginBottom: 28,
+  },
+  permissionEnableBtn: {
+    backgroundColor: '#EA580C',
+    paddingHorizontal: 28,
+    paddingVertical: 14,
+    borderRadius: 24,
+  },
+  permissionEnableBtnText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+
+  // 1. STAGE 1: CAMERA SCREEN LAYOUT (Centered 4:5 Viewfinder with Letterboxed Controls)
+  cameraScreenLayout: {
+    flex: 1,
+    backgroundColor: '#09090B',
+  },
+
+  // Top Solid Scrim (Letterbox above the 4:5 frame)
+  cameraTopScrim: {
+    width: '100%',
+    backgroundColor: '#09090B',
+    zIndex: 10,
+    justifyContent: 'flex-start',
+  },
+  cameraTopHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+  },
+  glassHeaderBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerSpacer: {
+    width: 38,
+    height: 38,
+  },
+  framingIndicatorPill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  framingIndicatorText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  recordingPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(220, 38, 38, 0.9)',
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: 16,
+    gap: 6,
+    borderWidth: 1,
+    borderColor: '#EF4444',
+  },
+  recordingRedDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#FFFFFF',
+  },
+  recordingTimerText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  recordingMaxTag: {
+    color: 'rgba(255, 255, 255, 0.8)',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+
+  // Central 4:5 Viewfinder Frame Stage with Letterbox Wings
+  viewfinderCenterStage: {
+    width: '100%',
+    height: VIEWFINDER_HEIGHT,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'stretch',
+    zIndex: 10,
+  },
+  letterboxWing: {
+    flex: 1,
+    height: '100%',
+    backgroundColor: '#09090B',
+  },
+  viewfinderFrame: {
+    width: VIEWFINDER_WIDTH,
+    height: VIEWFINDER_HEIGHT,
+    borderRadius: 36,
+    backgroundColor: 'transparent',
+    position: 'relative',
+    // Zero border here prevents Android's ReactViewBackgroundDrawable from drawing an outer rectangular hairline
+  },
+  viewfinderFrameRecording: {},
+
+  // Corner Framing Marks (Subtle guides showing boundaries)
+  framingCornerTL: {
+    position: 'absolute',
+    top: 14,
+    left: 14,
+    width: 14,
+    height: 14,
+    borderTopWidth: 2,
+    borderLeftWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.45)',
+    borderTopLeftRadius: 6,
+  },
+  framingCornerTR: {
+    position: 'absolute',
+    top: 14,
+    right: 14,
+    width: 14,
+    height: 14,
+    borderTopWidth: 2,
+    borderRightWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.45)',
+    borderTopRightRadius: 6,
+  },
+  framingCornerBL: {
+    position: 'absolute',
+    bottom: 14,
+    left: 14,
+    width: 14,
+    height: 14,
+    borderBottomWidth: 2,
+    borderLeftWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.45)',
+    borderBottomLeftRadius: 6,
+  },
+  framingCornerBR: {
+    position: 'absolute',
+    bottom: 14,
+    right: 14,
+    width: 14,
+    height: 14,
+    borderBottomWidth: 2,
+    borderRightWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.45)',
+    borderBottomRightRadius: 6,
+  },
+  ratioPillTag: {
+    position: 'absolute',
+    bottom: 12,
+    left: 14,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+  },
+  ratioPillTagText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+  },
+
+  // Camera Bottom Solid Scrim (Covers from 4:5 aperture down to screen bottom)
+  cameraBottomScrim: {
+    flex: 1,
+    width: '100%',
+    paddingHorizontal: 24,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    backgroundColor: '#09090B',
+    zIndex: 10,
+  },
+  modeTabsWrapper: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderRadius: 20,
+    padding: 3,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  modeTabBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
+  modeTabBtnActive: {
+    backgroundColor: '#FFFFFF',
+  },
+  modeTabBtnText: {
+    color: '#A1A1AA',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  modeTabBtnTextActive: {
+    color: '#09090B',
+  },
+  shutterActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    paddingHorizontal: 8,
+    marginBottom: 10,
+  },
+  gallerySquareBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  flipSquareBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shutterRingOuter: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    borderWidth: 4,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 3,
+  },
+  shutterRingOuterRecording: {
+    borderColor: '#EF4444',
+  },
+  shutterRingInner: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 32,
+    backgroundColor: '#FFFFFF',
+  },
+  shutterRingInnerVideo: {
+    backgroundColor: '#EF4444',
+  },
+  shutterRingInnerRecording: {
+    borderRadius: 10,
+    width: '52%',
+    height: '52%',
+    backgroundColor: '#EF4444',
+  },
+  bottomInstructionText: {
+    color: 'rgba(255, 255, 255, 0.55)',
+    fontSize: 10.5,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+
+  // 2. STAGE 2: REVIEW CONTAINER
+  reviewContainer: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  reviewHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F4F4F5',
+  },
+  reviewCircleBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#F4F4F5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reviewTitleText: {
+    fontSize: 16.5,
+    fontWeight: '700',
+    color: '#18181B',
+    letterSpacing: -0.2,
+  },
+  reviewScrollContent: {
+    padding: 20,
+    alignItems: 'center',
+  },
+
+  // 4:5 Squircle Preview Card (Matches Viewfinder Dimensions 1:1)
+  pebblePreviewCard: {
+    width: VIEWFINDER_WIDTH,
+    height: VIEWFINDER_HEIGHT,
+    borderRadius: 36,
+    overflow: 'hidden',
+    backgroundColor: '#000000',
+    shadowColor: '#18181B',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.14,
+    shadowRadius: 20,
+    elevation: 6,
+    position: 'relative',
+    marginBottom: 20,
+  },
+  previewMedia: {
+    width: '100%',
+    height: '100%',
+  },
+  previewVideoTag: {
+    position: 'absolute',
+    top: 14,
+    left: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+    gap: 4,
+  },
+  previewVideoTagText: {
+    color: '#FFFFFF',
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+
+  // Section Headers
+  sectionLabel: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#71717A',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    marginBottom: 8,
+    alignSelf: 'flex-start',
+    width: '100%',
+  },
+
+  // Location Pills
+  locationSection: {
+    width: '100%',
+    marginBottom: 16,
+  },
+  locationScrollRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  customSpotPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F4F4F5',
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 16,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: '#A1A1AA',
+  },
+  customSpotPillText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#18181B',
+  },
+  locationPill: {
+    backgroundColor: '#F4F4F5',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E4E4E7',
+  },
+  locationPillSelected: {
+    backgroundColor: '#18181B',
+    borderColor: '#18181B',
+  },
+  locationPillText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#3F3F46',
+  },
+  locationPillTextSelected: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+
+  // Caption Section
+  captionSection: {
+    width: '100%',
+    marginBottom: 24,
+  },
+  captionInputWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F4F4F5',
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: '#E4E4E7',
+  },
+  captionInput: {
+    flex: 1,
+    fontSize: 14,
+    color: '#18181B',
+    paddingVertical: 0,
+  },
+  charCount: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#A1A1AA',
+    marginLeft: 8,
+  },
+
+  // Primary Action Button (Sleek Obsidian Zinc)
+  dropButtonWrapper: {
+    width: '100%',
+    borderRadius: 24,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  dropButtonGradient: {
+    paddingVertical: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dropButtonContentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  dropButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  submittingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+
+  // Custom Spot Modal Styles
+  customSpotBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  customSpotCard: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    padding: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.25,
+    shadowRadius: 20,
+    elevation: 8,
+  },
+  customSpotTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#18181B',
+    letterSpacing: -0.2,
+    marginBottom: 4,
+  },
+  customSpotSub: {
+    fontSize: 13,
+    color: '#71717A',
+    fontWeight: '500',
+    marginBottom: 16,
+  },
+  customSpotInput: {
+    backgroundColor: '#F4F4F5',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 14.5,
+    color: '#18181B',
+    borderWidth: 1,
+    borderColor: '#E4E4E7',
+    marginBottom: 18,
+  },
+  customSpotBtnRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+  },
+  customSpotCancelBtn: {
+    paddingVertical: 9,
+    paddingHorizontal: 15,
+    borderRadius: 14,
+    backgroundColor: '#F4F4F5',
+  },
+  customSpotCancelText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#71717A',
+  },
+  customSpotSaveBtn: {
+    paddingVertical: 9,
+    paddingHorizontal: 18,
+    borderRadius: 14,
+    backgroundColor: '#18181B',
+  },
+  customSpotSaveText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+});

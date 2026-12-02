@@ -1,0 +1,63 @@
+{
+  "expo": {
+    "name": "ble;p",
+    "slug": "blep",
+    "scheme": "blep",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FAF8F2"
+    },
+    "ios": {
+      "bundleIdentifier": "com.blep.campus",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "ble;p uses your camera to capture Pebble drops, Scrapbook moments, and identity verification selfies.",
+        "NSPhotoLibraryUsageDescription": "ble;p accesses your photo library so you can upload photos and videos to Pebble, Scrapbook, and your Desk.",
+        "NSPhotoLibraryAddUsageDescription": "ble;p saves Campus Diary keepsakes and QR cards to your photo library.",
+        "NSMicrophoneUsageDescription": "ble;p uses your microphone when recording video clips for Pebble and Scrapbook."
+      }
+    },
+    "android": {
+      "package": "com.blep.campus",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FAF8F2"
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO"
+      ]
+    },
+    "plugins": [
+      "expo-status-bar",
+      "expo-video",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow ble;p to access your camera for Pebble drops, Scrapbook moments, and verification selfies.",
+          "microphonePermission": "Allow ble;p to access your microphone when recording video clips."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow ble;p to access your photos for Pebble, Scrapbook, and your Desk.",
+          "cameraPermission": "Allow ble;p to use your camera for photos and ID verification."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "67f98a8e-e7e4-4191-94c6-c09943ae56f3"
+      }
+    },
+    "owner": "esnanbiswas"
+  }
+}

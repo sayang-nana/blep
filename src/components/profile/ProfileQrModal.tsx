@@ -1,0 +1,965 @@
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import {
+  View,
+  Text,
+  Modal,
+  TouchableOpacity,
+  Image,
+  StyleSheet,
+  Dimensions,
+  Share,
+  Platform,
+  ActivityIndicator,
+} from 'react-native';
+import Svg, { Rect, Circle, Path } from 'react-native-svg';
+import QRCode from 'qrcode';
+import ViewShot, { captureRef } from 'react-native-view-shot';
+import * as ImagePicker from 'expo-image-picker';
+import * as MediaLibrary from 'expo-media-library';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import { Ionicons } from '@expo/vector-icons';
+import { safeHaptics } from '../../utils/haptics';
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const QR_SIZE = Math.min(SCREEN_WIDTH - 104, 244);
+const STAMP_PAD = 18;
+const STAMP_FOOTER_H = 52;
+const STAMP_W = QR_SIZE + STAMP_PAD * 2;
+const STAMP_H = QR_SIZE + STAMP_PAD * 2 + STAMP_FOOTER_H;
+
+function buildPunchedStampPath(w: number, h: number, r = 4.5): string {
+  const step = r * 2 + 5; // 14px pitch between punch centers
+  const nx = Math.max(4, Math.floor((w - 16) / step));
+  const ny = Math.max(4, Math.floor((h - 16) / step));
+  const startX = (w - (nx * step - 5)) / 2;
+  const startY = (h - (ny * step - 5)) / 2;
+
+  let d = `M 0 0`;
+  // Top edge (left -> right)
+  for (let i = 0; i < nx; i++) {
+    const x1 = startX + i * step;
+    const x2 = x1 + r * 2;
+    d += ` L ${x1} 0 A ${r} ${r} 0 0 0 ${x2} 0`;
+  }
+  d += ` L ${w} 0`;
+
+  // Right edge (top -> bottom)
+  for (let i = 0; i < ny; i++) {
+    const y1 = startY + i * step;
+    const y2 = y1 + r * 2;
+    d += ` L ${w} ${y1} A ${r} ${r} 0 0 0 ${w} ${y2}`;
+  }
+  d += ` L ${w} ${h}`;
+
+  // Bottom edge (right -> left)
+  for (let i = nx - 1; i >= 0; i--) {
+    const x2 = startX + i * step + r * 2;
+    const x1 = startX + i * step;
+    d += ` L ${x2} ${h} A ${r} ${r} 0 0 0 ${x1} ${h}`;
+  }
+  d += ` L 0 ${h}`;
+
+  // Left edge (bottom -> top)
+  for (let i = ny - 1; i >= 0; i--) {
+    const y2 = startY + i * step + r * 2;
+    const y1 = startY + i * step;
+    d += ` L 0 ${y2} A ${r} ${r} 0 0 0 0 ${y1}`;
+  }
+  d += ' Z';
+  return d;
+}
+
+export type QrHalftoneStyle = 'dark' | 'light' | 'accent';
+
+export interface ProfileQrModalProps {
+  visible: boolean;
+  onClose: () => void;
+  name: string;
+  username: string;
+  discriminator: string;
+  department?: string;
+  avatarUri?: string;
+  qrPhotoUri?: string;
+  qrStyle?: QrHalftoneStyle;
+  isOwner: boolean;
+  theme: {
+    id: string;
+    bg: string;
+    cardBg: string;
+    textPrimary: string;
+    textSecondary: string;
+    accent: string;
+    borderColor: string;
+  };
+  onUpdateQrCustomization?: (updates: { qrPhotoUri?: string; qrStyle?: QrHalftoneStyle }) => void;
+  onScanProfile?: (identifier: string) => void;
+}
+
+interface QrMatrixData {
+  size: number;
+  data: Uint8Array | number[];
+}
+
+function buildQrMatrix(payload: string): QrMatrixData | null {
+  try {
+    const qr = QRCode.create(payload, { errorCorrectionLevel: 'M' });
+    return {
+      size: qr.modules.size,
+      data: qr.modules.data,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function isFinderModule(r: number, c: number, size: number): boolean {
+  const inTopLeft = r < 8 && c < 8;
+  const inTopRight = r < 8 && c >= size - 8;
+  const inBottomLeft = r >= size - 8 && c < 8;
+  return inTopLeft || inTopRight || inBottomLeft;
+}
+
+function parseScannedProfilePayload(raw: string): string | null {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  for (const prefix of ['blep://profile/', 'blep://u/', 'blip://profile/', 'blip://u/', 'sparks://profile/', 'sparks://u/']) {
+    if (lower.startsWith(prefix)) {
+      return trimmed.slice(prefix.length).replace(/^@/, '').trim();
+    }
+  }
+  // Also support plain @username if scanned from a simple text QR
+  if (/^@?[a-zA-Z0-9._-]{2,32}$/.test(trimmed)) {
+    return trimmed.replace(/^@/, '').trim();
+  }
+  return null;
+}
+
+export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
+  visible,
+  onClose,
+  name,
+  username,
+  discriminator,
+  department,
+  avatarUri,
+  qrPhotoUri,
+  qrStyle: initialQrStyle = 'dark',
+  isOwner,
+  theme,
+  onUpdateQrCustomization,
+  onScanProfile,
+}) => {
+  const [activeTab, setActiveTab] = useState<'card' | 'scan'>('card');
+  const [stylePreset, setStylePreset] = useState<QrHalftoneStyle>(initialQrStyle);
+  const [customPhoto, setCustomPhoto] = useState<string | undefined>(qrPhotoUri);
+  const [isSaving, setIsSaving] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [hasScanned, setHasScanned] = useState(false);
+
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
+  const cardRef = useRef<React.ComponentRef<typeof ViewShot>>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (visible) {
+      setActiveTab('card');
+      setStylePreset(initialQrStyle || 'dark');
+      setCustomPhoto(qrPhotoUri);
+      setHasScanned(false);
+      setToastMsg(null);
+    }
+  }, [visible, initialQrStyle, qrPhotoUri]);
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMsg(null), 2400);
+  };
+
+  const cleanUsername = (username || 'student').replace(/^@/, '').trim();
+  const qrPayload = `sparks://u/${cleanUsername}`;
+  const activePhotoUri = customPhoto || avatarUri;
+  const isDarkTheme = theme.id === 'midnight';
+
+  const matrix = useMemo(() => buildQrMatrix(qrPayload), [qrPayload]);
+  const stampBorderPath = useMemo(() => buildPunchedStampPath(STAMP_W, STAMP_H, 4.5), []);
+
+  const palette = useMemo(() => {
+    if (stylePreset === 'light') {
+      return {
+        darkColor: '#FFFFFF',
+        lightColor: 'rgba(15, 23, 42, 0.52)',
+        eyeBg: 'rgba(15, 23, 42, 0.78)',
+        eyeFg: '#FFFFFF',
+        veil: 'rgba(0, 0, 0, 0.16)',
+      };
+    }
+    if (stylePreset === 'accent') {
+      return {
+        darkColor: theme.accent || '#D97706',
+        lightColor: 'rgba(255, 255, 255, 0.58)',
+        eyeBg: 'rgba(255, 255, 255, 0.88)',
+        eyeFg: theme.accent || '#D97706',
+        veil: 'rgba(255, 255, 255, 0.08)',
+      };
+    }
+    // 'dark' default: clean sparse dark halftone dots + subtle contrast dots
+    return {
+      darkColor: '#111827',
+      lightColor: 'rgba(255, 255, 255, 0.56)',
+      eyeBg: 'rgba(255, 255, 255, 0.88)',
+      eyeFg: '#111827',
+      veil: 'rgba(255, 255, 255, 0.08)',
+    };
+  }, [stylePreset, theme.accent]);
+
+  const handlePickQrPhoto = async () => {
+    if (!isOwner) return;
+    try {
+      safeHaptics.impactLight();
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        showToast('Photo library permission needed');
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.9,
+      });
+      if (!res.canceled && res.assets?.[0]?.uri) {
+        const uri = res.assets[0].uri;
+        setCustomPhoto(uri);
+        onUpdateQrCustomization?.({ qrPhotoUri: uri, qrStyle: stylePreset });
+        safeHaptics.success();
+        showToast('QR photo updated ✨');
+      }
+    } catch {
+      showToast('Could not open photo library');
+    }
+  };
+
+  const handleResetPhoto = () => {
+    if (!isOwner) return;
+    safeHaptics.impactLight();
+    setCustomPhoto(undefined);
+    onUpdateQrCustomization?.({ qrPhotoUri: undefined, qrStyle: stylePreset });
+    showToast('Reset to profile photo');
+  };
+
+  const handleSelectStyle = (next: QrHalftoneStyle) => {
+    safeHaptics.impactLight();
+    setStylePreset(next);
+    if (isOwner) {
+      onUpdateQrCustomization?.({ qrPhotoUri: customPhoto, qrStyle: next });
+    }
+  };
+
+  const handleSaveCard = async () => {
+    if (isSaving) return;
+    try {
+      setIsSaving(true);
+      safeHaptics.impactMedium();
+
+      let permissionGranted = false;
+      try {
+        const perm = await MediaLibrary.requestPermissionsAsync(true, ['photo'] as any);
+        permissionGranted = perm.granted || perm.status === 'granted';
+      } catch (pErr) {
+        console.warn('MediaLibrary permissions fallback:', pErr);
+        permissionGranted = true;
+      }
+
+      if (!permissionGranted) {
+        showToast('Photos permission needed to save');
+        return;
+      }
+
+      const uri = (await captureRef(cardRef, { format: 'png', quality: 1, result: 'tmpfile' })) ||
+                  (await cardRef.current?.capture?.());
+      if (!uri) {
+        showToast('Could not capture QR card');
+        return;
+      }
+
+      if ((MediaLibrary as any).Asset?.create) {
+        await (MediaLibrary as any).Asset.create(uri);
+      } else if (MediaLibrary.saveToLibraryAsync) {
+        await MediaLibrary.saveToLibraryAsync(uri);
+      } else if ((MediaLibrary as any).createAssetAsync) {
+        await (MediaLibrary as any).createAssetAsync(uri);
+      }
+
+      safeHaptics.success();
+      showToast('Saved QR card to Photos! 📸');
+    } catch (err: any) {
+      console.warn('Save QR card error:', err);
+      showToast('Could not save QR card');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleShareProfile = async () => {
+    try {
+      safeHaptics.impactLight();
+      let capturedUri: string | undefined;
+      try {
+        capturedUri = await cardRef.current?.capture?.();
+      } catch {}
+      await Share.share({
+        message: `Add ${name} (@${cleanUsername}) on ble;p!\n${qrPayload}`,
+        ...(Platform.OS === 'ios' && capturedUri ? { url: capturedUri } : {}),
+      });
+    } catch {}
+  };
+
+  const handleSwitchToScan = async () => {
+    safeHaptics.impactLight();
+    setHasScanned(false);
+    if (!cameraPermission?.granted) {
+      await requestCameraPermission();
+    }
+    setActiveTab('scan');
+  };
+
+  const handleBarcodeScanned = ({ data }: { data: string }) => {
+    if (hasScanned) return;
+    const identifier = parseScannedProfilePayload(data);
+    if (!identifier) return;
+    setHasScanned(true);
+    safeHaptics.success();
+    onClose();
+    onScanProfile?.(identifier);
+  };
+
+  const renderHalftoneQr = () => {
+    if (!matrix) return null;
+    const { size, data } = matrix;
+    const quietZone = 2;
+    const totalModules = size + quietZone * 2;
+    const cell = QR_SIZE / totalModules;
+
+    const finderPositions = [
+      { r: quietZone, c: quietZone },
+      { r: quietZone, c: quietZone + size - 7 },
+      { r: quietZone + size - 7, c: quietZone },
+    ];
+
+    const dots: React.ReactNode[] = [];
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (isFinderModule(r, c, size)) continue;
+        const isDark = data[r * size + c] === 1;
+        const cx = (c + quietZone + 0.5) * cell;
+        const cy = (r + quietZone + 0.5) * cell;
+        dots.push(
+          <Circle
+            key={`m-${r}-${c}`}
+            cx={cx}
+            cy={cy}
+            r={isDark ? cell * 0.28 : cell * 0.16}
+            fill={isDark ? palette.darkColor : palette.lightColor}
+          />
+        );
+      }
+    }
+
+    return (
+      <View style={styles.qrFrame}>
+        {/* Layer 1: User Photo (defaults to Profile Pic, customizable with Cat/any photo) */}
+        {activePhotoUri ? (
+          <Image
+            source={{ uri: activePhotoUri }}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+          />
+        ) : (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: '#27272A' }]} />
+        )}
+
+        {/* Layer 2: Soft Contrast Veil */}
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.veil }]} />
+
+        {/* Layer 3: Halftone SVG QR Matrix + Crisp Finder Eyes */}
+        <Svg width={QR_SIZE} height={QR_SIZE}>
+          {dots}
+          {finderPositions.map((pos, idx) => {
+            const x = pos.c * cell;
+            const y = pos.r * cell;
+            const outerSize = 7 * cell;
+            const innerCut = 5 * cell;
+            const coreSize = 3 * cell;
+            return (
+              <React.Fragment key={`eye-${idx}`}>
+                {/* Subtle quiet-zone backing behind finder eye */}
+                <Rect
+                  x={x - cell * 0.4}
+                  y={y - cell * 0.4}
+                  width={outerSize + cell * 0.8}
+                  height={outerSize + cell * 0.8}
+                  rx={cell * 1.4}
+                  fill={palette.eyeBg}
+                />
+                {/* Outer Ring */}
+                <Rect
+                  x={x}
+                  y={y}
+                  width={outerSize}
+                  height={outerSize}
+                  rx={cell * 1.3}
+                  fill={palette.eyeFg}
+                />
+                {/* Inner Contrast Ring */}
+                <Rect
+                  x={x + cell}
+                  y={y + cell}
+                  width={innerCut}
+                  height={innerCut}
+                  rx={cell * 0.8}
+                  fill={palette.eyeBg}
+                />
+                {/* Center Eye Dot */}
+                <Rect
+                  x={x + cell * 2}
+                  y={y + cell * 2}
+                  width={coreSize}
+                  height={coreSize}
+                  rx={cell * 0.65}
+                  fill={palette.eyeFg}
+                />
+              </React.Fragment>
+            );
+          })}
+        </Svg>
+      </View>
+    );
+  };
+
+  if (!visible) return null;
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      <View style={styles.backdrop}>
+        {toastMsg && (
+          <View style={styles.toastPill}>
+            <Text style={styles.toastText}>{toastMsg}</Text>
+          </View>
+        )}
+
+        <View
+          style={[
+            styles.sheetContainer,
+            {
+              backgroundColor: theme.bg,
+              borderColor: theme.borderColor,
+            },
+          ]}
+        >
+          {/* Top Header */}
+          <View style={styles.headerRow}>
+            <View style={[styles.segmentedPill, { backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => {
+                  safeHaptics.impactLight();
+                  setActiveTab('card');
+                }}
+                style={[
+                  styles.segmentBtn,
+                  activeTab === 'card' && { backgroundColor: theme.cardBg },
+                ]}
+              >
+                <Ionicons
+                  name="qr-code-outline"
+                  size={14}
+                  color={activeTab === 'card' ? theme.textPrimary : theme.textSecondary}
+                />
+                <Text
+                  style={[
+                    styles.segmentText,
+                    { color: activeTab === 'card' ? theme.textPrimary : theme.textSecondary },
+                  ]}
+                >
+                  My Card
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={handleSwitchToScan}
+                style={[
+                  styles.segmentBtn,
+                  activeTab === 'scan' && { backgroundColor: theme.cardBg },
+                ]}
+              >
+                <Ionicons
+                  name="scan-outline"
+                  size={14}
+                  color={activeTab === 'scan' ? theme.textPrimary : theme.textSecondary}
+                />
+                <Text
+                  style={[
+                    styles.segmentText,
+                    { color: activeTab === 'scan' ? theme.textPrimary : theme.textSecondary },
+                  ]}
+                >
+                  Scan
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={onClose}
+              style={[styles.closeBtn, { backgroundColor: theme.cardBg, borderColor: theme.borderColor }]}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Ionicons name="close" size={18} color={theme.textPrimary} />
+            </TouchableOpacity>
+          </View>
+
+          {activeTab === 'card' ? (
+            <View style={styles.cardTabBody}>
+              {/* Capturable Punched Postage Stamp Share Card */}
+              <ViewShot
+                ref={cardRef}
+                options={{ format: 'png', quality: 1 }}
+                style={{ backgroundColor: theme.bg, padding: 10, borderRadius: 20 }}
+              >
+                <View collapsable={false} style={styles.stampOuterShadow}>
+                  <Svg
+                    width={STAMP_W}
+                    height={STAMP_H}
+                    style={StyleSheet.absoluteFill}
+                    pointerEvents="none"
+                  >
+                    <Path
+                      d={stampBorderPath}
+                      fill="#FFFDF8"
+                      stroke="rgba(0,0,0,0.12)"
+                      strokeWidth={1}
+                    />
+                    <Rect
+                      x={10}
+                      y={10}
+                      width={STAMP_W - 20}
+                      height={STAMP_H - 20}
+                      rx={8}
+                      fill="none"
+                      stroke="rgba(0,0,0,0.07)"
+                      strokeWidth={1}
+                      strokeDasharray="3 3"
+                    />
+                  </Svg>
+
+                  <View style={styles.shareCard}>
+                    <View style={styles.qrWrapper}>
+                      {renderHalftoneQr()}
+
+                      {/* Owner Edit Photo Icon Button */}
+                      {isOwner && (
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          onPress={handlePickQrPhoto}
+                          style={[styles.editQrPhotoBtn, { backgroundColor: theme.accent }]}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          accessibilityLabel="Change QR background photo"
+                        >
+                          <Ionicons name="camera" size={14} color="#FFFFFF" />
+                        </TouchableOpacity>
+                      )}
+                    </View>
+
+                    <View style={styles.cardFooter}>
+                      <View style={styles.cardIdentityRow}>
+                        {avatarUri ? (
+                          <Image source={{ uri: avatarUri }} style={styles.cardMiniAvatar} />
+                        ) : null}
+                        <View style={{ flex: 1 }}>
+                          <Text numberOfLines={1} style={styles.cardNameText}>
+                            {name}
+                          </Text>
+                          {department ? (
+                            <Text numberOfLines={1} style={styles.cardHandleText}>
+                              {department}
+                            </Text>
+                          ) : null}
+                        </View>
+                      </View>
+                    </View>
+                  </View>
+                </View>
+              </ViewShot>
+
+              {/* Halftone Style Presets + Reset */}
+              <View style={styles.controlsRow}>
+                {(
+                  [
+                    { key: 'dark', label: 'Dark Dots' },
+                    { key: 'light', label: 'Light Dots' },
+                    { key: 'accent', label: 'Accent' },
+                  ] as const
+                ).map((opt) => {
+                  const active = stylePreset === opt.key;
+                  return (
+                    <TouchableOpacity
+                      key={opt.key}
+                      activeOpacity={0.8}
+                      onPress={() => handleSelectStyle(opt.key)}
+                      style={[
+                        styles.presetChip,
+                        {
+                          backgroundColor: active ? theme.accent : theme.cardBg,
+                          borderColor: active ? theme.accent : theme.borderColor,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.presetChipText,
+                          { color: active ? '#FFFFFF' : theme.textSecondary },
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+
+                {isOwner && customPhoto && (
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={handleResetPhoto}
+                    style={[
+                      styles.presetChip,
+                      { backgroundColor: theme.cardBg, borderColor: theme.borderColor },
+                    ]}
+                  >
+                    <Ionicons name="refresh" size={12} color={theme.textSecondary} />
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              {/* Save & Share Actions */}
+              <View style={styles.actionRow}>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={handleSaveCard}
+                  style={[
+                    styles.actionBtn,
+                    { backgroundColor: theme.cardBg, borderColor: theme.borderColor },
+                  ]}
+                >
+                  {isSaving ? (
+                    <ActivityIndicator size="small" color={theme.textPrimary} />
+                  ) : (
+                    <>
+                      <Ionicons name="download-outline" size={16} color={theme.textPrimary} />
+                      <Text style={[styles.actionBtnText, { color: theme.textPrimary }]}>
+                        Save Card
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={handleShareProfile}
+                  style={[
+                    styles.actionBtn,
+                    { backgroundColor: theme.accent, borderColor: theme.accent },
+                  ]}
+                >
+                  <Ionicons name="share-outline" size={16} color="#FFFFFF" />
+                  <Text style={[styles.actionBtnText, { color: '#FFFFFF' }]}>Share</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            /* Scan Tab */
+            <View style={styles.scanTabBody}>
+              {cameraPermission?.granted ? (
+                <View style={styles.scannerBox}>
+                  <CameraView
+                    style={StyleSheet.absoluteFill}
+                    facing="back"
+                    barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                    onBarcodeScanned={hasScanned ? undefined : handleBarcodeScanned}
+                  />
+                  <View style={styles.scanReticle} pointerEvents="none" />
+                </View>
+              ) : (
+                <View
+                  style={[
+                    styles.scannerPermissionBox,
+                    { backgroundColor: theme.cardBg, borderColor: theme.borderColor },
+                  ]}
+                >
+                  <Ionicons name="camera-outline" size={34} color={theme.textSecondary} />
+                  <Text style={[styles.permTitle, { color: theme.textPrimary }]}>
+                    Camera Access Needed
+                  </Text>
+                  <Text style={[styles.permSub, { color: theme.textSecondary }]}>
+                    Allow camera access to scan a friend's ble;p QR card.
+                  </Text>
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={requestCameraPermission}
+                    style={[styles.permBtn, { backgroundColor: theme.accent }]}
+                  >
+                    <Text style={styles.permBtnText}>Enable Camera</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+              <Text style={[styles.scanHintText, { color: theme.textSecondary }]}>
+                Point at any ble;p halftone QR to open their Profile Desk
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(10, 10, 14, 0.72)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  toastPill: {
+    position: 'absolute',
+    top: 64,
+    zIndex: 100,
+    backgroundColor: '#18181B',
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 999,
+  },
+  toastText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  sheetContainer: {
+    width: '100%',
+    maxWidth: 370,
+    borderRadius: 28,
+    borderWidth: 1,
+    padding: 18,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.25,
+    shadowRadius: 24,
+    elevation: 12,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  segmentedPill: {
+    flexDirection: 'row',
+    borderRadius: 14,
+    padding: 3,
+    gap: 4,
+  },
+  segmentBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 11,
+  },
+  segmentText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  closeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardTabBody: {
+    alignItems: 'center',
+  },
+  stampOuterShadow: {
+    width: STAMP_W,
+    height: STAMP_H,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 14,
+    elevation: 6,
+  },
+  shareCard: {
+    width: STAMP_W,
+    height: STAMP_H,
+    padding: STAMP_PAD,
+    justifyContent: 'space-between',
+  },
+  qrWrapper: {
+    position: 'relative',
+  },
+  qrFrame: {
+    width: QR_SIZE,
+    height: QR_SIZE,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: '#FFFFFF',
+  },
+  editQrPhotoBtn: {
+    position: 'absolute',
+    bottom: -8,
+    right: -8,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2.5,
+    borderColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  cardFooter: {
+    marginTop: 14,
+    width: QR_SIZE,
+  },
+  cardIdentityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  cardMiniAvatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#E4E4E7',
+  },
+  cardNameText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#18181B',
+  },
+  cardHandleText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#71717A',
+    marginTop: 1,
+  },
+  controlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 14,
+  },
+  presetChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  presetChipText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  actionRow: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+    marginTop: 14,
+  },
+  actionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  actionBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  scanTabBody: {
+    alignItems: 'center',
+  },
+  scannerBox: {
+    width: QR_SIZE + 28,
+    height: QR_SIZE + 28,
+    borderRadius: 22,
+    overflow: 'hidden',
+    backgroundColor: '#09090B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scanReticle: {
+    width: QR_SIZE - 40,
+    height: QR_SIZE - 40,
+    borderRadius: 18,
+    borderWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.75)',
+  },
+  scannerPermissionBox: {
+    width: QR_SIZE + 28,
+    height: QR_SIZE + 28,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+    gap: 8,
+  },
+  permTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    marginTop: 4,
+  },
+  permSub: {
+    fontSize: 12.5,
+    textAlign: 'center',
+    lineHeight: 17,
+  },
+  permBtn: {
+    marginTop: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 12,
+  },
+  permBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  scanHintText: {
+    fontSize: 12,
+    fontWeight: '500',
+    marginTop: 14,
+    textAlign: 'center',
+  },
+});

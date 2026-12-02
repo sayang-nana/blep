@@ -1,0 +1,5 @@
+node_modules/
+.expo/
+admin-dashboard/
+legal/
+*.log

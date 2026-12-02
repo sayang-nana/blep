@@ -1,0 +1,1017 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ble;p — Cross-Campus Admin Moderation</title>
+    <style>
+      *, *::before, *::after { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background-color: #faf8f2;
+        color: #18181b;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      button, input, select { font-family: inherit; }
+      button { border: 0; background: none; }
+      .card-cream { background: #ffffff; border: 1.5px solid #eae4d7; }
+      .btn-cobalt { background: #0047ab; color: #ffffff; }
+      .btn-cobalt:hover { background: #003a8c; }
+
+      /* Layout & Sizing */
+      .min-h-screen { min-height: 100vh; }
+      .max-w-5xl { max-width: 64rem; }
+      .max-w-md { max-width: 28rem; }
+      .max-w-full { max-width: 100%; }
+      .max-h-\[90vh\] { max-height: 90vh; }
+      .mx-auto { margin-left: auto; margin-right: auto; }
+      .w-full { width: 100%; }
+      .w-9 { width: 2.25rem; }
+      .h-9 { height: 2.25rem; }
+      .w-10 { width: 2.5rem; }
+      .h-10 { height: 2.5rem; }
+      .w-11 { width: 2.75rem; }
+      .h-11 { height: 2.75rem; }
+      .w-16 { width: 4rem; }
+      .h-16 { height: 4rem; }
+      .h-11 { height: 2.75rem; }
+      .h-10 { height: 2.5rem; }
+      .h-52 { height: 13rem; }
+      .block { display: block; }
+      .inline-flex { display: inline-flex; }
+      .flex { display: flex; }
+      .flex-wrap { flex-wrap: wrap; }
+      .items-center { align-items: center; }
+      .justify-center { justify-content: center; }
+      .justify-between { justify-content: space-between; }
+      .grid { display: grid; }
+      .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+      .grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      @media (min-width: 640px) {
+        .sm\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      .gap-1 { gap: 0.25rem; }
+      .gap-1\.5 { gap: 0.375rem; }
+      .gap-2 { gap: 0.5rem; }
+      .gap-2\.5 { gap: 0.625rem; }
+      .gap-3 { gap: 0.75rem; }
+      .gap-4 { gap: 1rem; }
+      .space-y-3 > * + * { margin-top: 0.75rem; }
+      .space-y-4 > * + * { margin-top: 1rem; }
+
+      /* Spacing */
+      .p-3 { padding: 0.75rem; }
+      .p-4 { padding: 1rem; }
+      .p-5 { padding: 1.25rem; }
+      .p-6 { padding: 1.5rem; }
+      .p-8 { padding: 2rem; }
+      .p-10 { padding: 2.5rem; }
+      .px-1 { padding-left: 0.25rem; padding-right: 0.25rem; }
+      .px-1\.5 { padding-left: 0.375rem; padding-right: 0.375rem; }
+      .px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
+      .px-2\.5 { padding-left: 0.625rem; padding-right: 0.625rem; }
+      .px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
+      .px-3\.5 { padding-left: 0.875rem; padding-right: 0.875rem; }
+      .px-4 { padding-left: 1rem; padding-right: 1rem; }
+      .px-5 { padding-left: 1.25rem; padding-right: 1.25rem; }
+      .py-0\.5 { padding-top: 0.125rem; padding-bottom: 0.125rem; }
+      .py-1 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+      .py-1\.5 { padding-top: 0.375rem; padding-bottom: 0.375rem; }
+      .py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+      .py-2\.5 { padding-top: 0.625rem; padding-bottom: 0.625rem; }
+      .py-3 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+      .py-6 { padding-top: 1.5rem; padding-bottom: 1.5rem; }
+      .pt-2 { padding-top: 0.5rem; }
+      .pb-3 { padding-bottom: 0.75rem; }
+      .mt-0\.5 { margin-top: 0.125rem; }
+      .mt-1 { margin-top: 0.25rem; }
+      .mb-1 { margin-bottom: 0.25rem; }
+      .mb-1\.5 { margin-bottom: 0.375rem; }
+      .mb-2\.5 { margin-bottom: 0.625rem; }
+      .mb-3 { margin-bottom: 0.75rem; }
+      .mb-4 { margin-bottom: 1rem; }
+      .mb-5 { margin-bottom: 1.25rem; }
+      .mb-6 { margin-bottom: 1.5rem; }
+
+      /* Typography */
+      .text-center { text-align: center; }
+      .text-\[9px\] { font-size: 9px; }
+      .text-\[11px\] { font-size: 11px; }
+      .text-xs { font-size: 0.75rem; line-height: 1rem; }
+      .text-sm { font-size: 0.875rem; line-height: 1.25rem; }
+      .text-base { font-size: 1rem; line-height: 1.5rem; }
+      .text-2xl { font-size: 1.5rem; line-height: 2rem; }
+      .font-semibold { font-weight: 600; }
+      .font-bold { font-weight: 700; }
+      .font-extrabold { font-weight: 800; }
+      .uppercase { text-transform: uppercase; }
+      .italic { font-style: italic; }
+      .tracking-tight { letter-spacing: -0.025em; }
+      .tracking-wider { letter-spacing: 0.05em; }
+      .tracking-widest { letter-spacing: 0.1em; }
+
+      /* Borders & Radius */
+      .rounded-md { border-radius: 0.375rem; }
+      .rounded-lg { border-radius: 0.5rem; }
+      .rounded-xl { border-radius: 0.75rem; }
+      .rounded-2xl { border-radius: 1rem; }
+      .rounded-3xl { border-radius: 1.5rem; }
+      .rounded-full { border-radius: 9999px; }
+      .border { border-width: 1px; border-style: solid; }
+      .border-t { border-top-width: 1px; border-top-style: solid; }
+      .border-b { border-bottom-width: 1px; border-bottom-style: solid; }
+      .border-stone-100 { border-color: #f5f5f4; }
+      .border-stone-200 { border-color: #e7e5e4; }
+      .border-zinc-200 { border-color: #e4e4e7; }
+      .border-zinc-900 { border-color: #18181b; }
+      .border-emerald-200 { border-color: #a7f3d0; }
+      .border-blue-200 { border-color: #bfdbfe; }
+      .border-amber-200 { border-color: #fde68a; }
+      .border-orange-200 { border-color: #fed7aa; }
+      .border-red-200 { border-color: #fecaca; }
+
+      /* Colors */
+      .bg-white { background-color: #ffffff; }
+      .bg-\[\#FAF8F2\] { background-color: #faf8f2; }
+      .bg-stone-50 { background-color: #fafaf9; }
+      .bg-stone-100 { background-color: #f5f5f4; }
+      .bg-zinc-100 { background-color: #f4f4f5; }
+      .bg-zinc-900 { background-color: #18181b; }
+      .bg-emerald-50 { background-color: #ecfdf5; }
+      .bg-emerald-600 { background-color: #059669; }
+      .bg-blue-50 { background-color: #eff6ff; }
+      .bg-amber-50 { background-color: #fffbeb; }
+      .bg-amber-100 { background-color: #fef3c7; }
+      .bg-amber-600 { background-color: #d97706; }
+      .bg-orange-50 { background-color: #fff7ed; }
+      .bg-red-50 { background-color: #fef2f2; }
+      .bg-red-600 { background-color: #dc2626; }
+      .bg-black\/70 { background-color: rgba(0, 0, 0, 0.7); }
+      .bg-black\/80 { background-color: rgba(0, 0, 0, 0.8); }
+
+      .hover\:bg-stone-50:hover { background-color: #fafaf9; }
+      .hover\:bg-stone-200:hover { background-color: #e7e5e4; }
+      .hover\:bg-emerald-100:hover { background-color: #d1fae5; }
+      .hover\:bg-emerald-700:hover { background-color: #047857; }
+      .hover\:bg-blue-100:hover { background-color: #dbeafe; }
+      .hover\:bg-amber-200:hover { background-color: #fde68a; }
+      .hover\:bg-amber-700:hover { background-color: #b45309; }
+      .hover\:bg-red-100:hover { background-color: #fee2e2; }
+      .hover\:bg-red-700:hover { background-color: #b91c1c; }
+
+      .text-white { color: #ffffff; }
+      .text-zinc-600 { color: #52525b; }
+      .text-zinc-700 { color: #3f3f46; }
+      .text-zinc-800 { color: #27272a; }
+      .text-zinc-900 { color: #18181b; }
+      .text-stone-400 { color: #a8a29e; }
+      .text-stone-500 { color: #78716c; }
+      .text-stone-600 { color: #57534e; }
+      .text-stone-700 { color: #44403c; }
+      .text-emerald-700 { color: #047857; }
+      .text-emerald-800 { color: #065f46; }
+      .text-blue-700 { color: #1d4ed8; }
+      .text-blue-800 { color: #1e40af; }
+      .text-amber-700 { color: #b45309; }
+      .text-amber-800 { color: #92400e; }
+      .text-amber-900 { color: #78350f; }
+      .text-orange-800 { color: #9a3412; }
+      .text-red-600 { color: #dc2626; }
+      .text-red-700 { color: #b91c1c; }
+      .text-red-800 { color: #991b1b; }
+
+      /* Effects & Misc */
+      .shadow-sm { box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
+      .shadow-lg { box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1); }
+      .shadow-2xl { box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); }
+      .object-cover { object-fit: cover; }
+      .relative { position: relative; }
+      .absolute { position: absolute; }
+      .fixed { position: fixed; }
+      .inset-0 { inset: 0; }
+      .bottom-1 { bottom: 0.25rem; }
+      .right-1 { right: 0.25rem; }
+      .bottom-6 { bottom: 1.5rem; }
+      .right-6 { right: 1.5rem; }
+      .z-50 { z-index: 50; }
+      .cursor-pointer { cursor: pointer; }
+      .cursor-zoom-in { cursor: zoom-in; }
+      .cursor-zoom-out { cursor: zoom-out; }
+      .transition { transition: all 150ms ease; }
+      .disabled\:opacity-50:disabled { opacity: 0.5; cursor: not-allowed; }
+      .focus\:outline-none:focus { outline: none; }
+      .focus\:border-blue-600:focus { border-color: #2563eb; }
+    </style>
+  </head>
+  <body class="min-h-screen">
+    <div id="app"></div>
+
+    <script type="module">
+      import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+      const SUPABASE_URL = "https://kidmmwwumjcccvhtxish.supabase.co";
+      const SUPABASE_ANON_KEY = "sb_publishable_DW1ve67wVjclCA7E8eSJ-g_lS48thOV";
+      const ADMIN_EMAILS = ["esnanbiswas@gmail.com"];
+
+      const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+      const state = {
+        session: null,
+        loading: true,
+        busyId: null,
+        error: "",
+        toast: "",
+        magicSent: false,
+        activeTab: "appeals", // 'appeals' | 'reports' | 'accounts'
+        campusFilter: "all",
+        appealFilter: "pending",
+        reportFilter: "open",
+        accountFilter: "all",
+        accountSearch: "",
+        lightboxUrl: null,
+        appeals: [],
+        reports: [],
+        profiles: [],
+        pebblesById: new Map(),
+        quadsById: new Map(),
+      };
+
+      const esc = (v) =>
+        String(v ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+
+      const fmtDate = (iso) => {
+        if (!iso) return "";
+        try {
+          return new Date(iso).toLocaleString();
+        } catch {
+          return iso;
+        }
+      };
+
+      function showToast(msg) {
+        state.toast = msg;
+        render();
+        setTimeout(() => {
+          if (state.toast === msg) {
+            state.toast = "";
+            render();
+          }
+        }, 3200);
+      }
+
+      function isAdminSession(session) {
+        const email = (session?.user?.email || "").toLowerCase().trim();
+        return Boolean(email && ADMIN_EMAILS.includes(email));
+      }
+
+      async function loadAllData() {
+        if (!isAdminSession(state.session)) return;
+        state.loading = true;
+        state.error = "";
+        render();
+        try {
+          const [appealsRes, reportsRes, profilesRes, pebblesRes, quadsRes] = await Promise.all([
+            supabase.from("identity_appeals").select("*").order("created_at", { ascending: false }).limit(200),
+            supabase.from("content_reports").select("*").order("created_at", { ascending: false }).limit(200),
+            supabase.from("profiles").select("*").order("updated_at", { ascending: false }).limit(500),
+            supabase.from("pebble_vault_drops").select("id,campus_id,author_id,author_name,author_handle,media_uri,video_uri,thumbnail_uri,caption,is_under_review,created_at").limit(300),
+            supabase.from("quad_scrapbook_items").select("id,campus_id,author_id,author_name,type,media_uri,video_uri,thumbnail_uri,caption,is_under_review,created_at").limit(300),
+          ]);
+
+          const firstErr = appealsRes.error || reportsRes.error || profilesRes.error;
+          if (firstErr) {
+            state.error =
+              firstErr.message +
+              " — Make sure you ran the Section 8 Admin RLS SQL in src/lib/schema.sql on Supabase.";
+          }
+
+          state.appeals = appealsRes.data || [];
+          state.reports = reportsRes.data || [];
+          state.profiles = profilesRes.data || [];
+          state.pebblesById = new Map((pebblesRes.data || []).map((p) => [p.id, p]));
+          state.quadsById = new Map((quadsRes.data || []).map((q) => [q.id, q]));
+        } catch (err) {
+          state.error = err?.message || "Failed to load moderation data.";
+        } finally {
+          state.loading = false;
+          render();
+        }
+      }
+
+      async function handleLogin(e) {
+        e.preventDefault();
+        const email = document.getElementById("loginEmail").value.trim();
+        const password = document.getElementById("loginPassword").value;
+        state.error = "";
+        state.loading = true;
+        render();
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) {
+          state.error = error.message;
+          state.loading = false;
+          render();
+          return;
+        }
+        if (!isAdminSession(data.session)) {
+          await supabase.auth.signOut();
+          state.error = "Access denied: this account is not in ADMIN_EMAILS.";
+          state.loading = false;
+          render();
+          return;
+        }
+        state.session = data.session;
+        await loadAllData();
+      }
+
+      async function handleMagicLink() {
+        const email = document.getElementById("loginEmail").value.trim().toLowerCase();
+        if (!ADMIN_EMAILS.includes(email)) {
+          state.error = "Access denied: this email is not in ADMIN_EMAILS.";
+          render();
+          return;
+        }
+        state.error = "";
+        state.magicSent = false;
+        state.loading = true;
+        render();
+        const { error } = await supabase.auth.signInWithOtp({
+          email,
+          options: { emailRedirectTo: window.location.href.split("#")[0] },
+        });
+        state.loading = false;
+        if (error) {
+          state.error = error.message;
+        } else {
+          state.magicSent = true;
+        }
+        render();
+      }
+
+      async function handleSignOut() {
+        await supabase.auth.signOut();
+        state.session = null;
+        render();
+      }
+
+      async function handleAppealDecision(appeal, nextAccountStatus, nextAppealStatus) {
+        state.busyId = appeal.id;
+        render();
+        try {
+          const [aRes, pRes] = await Promise.all([
+            supabase.from("identity_appeals").update({ status: nextAppealStatus }).eq("id", appeal.id),
+            supabase
+              .from("profiles")
+              .update({ account_status: nextAccountStatus, updated_at: new Date().toISOString() })
+              .eq("id", appeal.user_id),
+          ]);
+          if (aRes.error || pRes.error) {
+            showToast((aRes.error || pRes.error).message);
+          } else {
+            showToast(`@${appeal.user_handle || appeal.user_id} → ${nextAccountStatus}`);
+            await loadAllData();
+          }
+        } finally {
+          state.busyId = null;
+          render();
+        }
+      }
+
+      async function handleReportGroupAction(reportIds, targetType, targetId, targetAuthorId, targetAuthorHandle, action) {
+        const primaryId = reportIds[0];
+        state.busyId = primaryId;
+        render();
+        try {
+          if (action === "dismiss") {
+            const { error } = await supabase.from("content_reports").update({ status: "dismissed" }).in("id", reportIds);
+            if (error) throw error;
+            showToast(`Dismissed ${reportIds.length} report(s).`);
+          } else if (action === "delete_post") {
+            if (targetType === "pebble") {
+              await supabase.from("pebble_stats_and_viewers").delete().eq("drop_id", targetId);
+              await supabase.from("pebble_vault_drops").delete().eq("id", targetId);
+            } else if (targetType === "quad") {
+              await supabase.from("quad_scrapbook_items").delete().eq("id", targetId);
+            }
+            const { error } = await supabase.from("content_reports").update({ status: "actioned" }).in("id", reportIds);
+            if (error) throw error;
+            showToast("Post deleted & report(s) marked actioned.");
+          } else if (action === "suspend_user") {
+            if (targetAuthorId) {
+              await supabase
+                .from("profiles")
+                .update({ account_status: "suspended", updated_at: new Date().toISOString() })
+                .eq("id", targetAuthorId);
+            }
+            const { error } = await supabase.from("content_reports").update({ status: "actioned" }).in("id", reportIds);
+            if (error) throw error;
+            showToast(`Suspended @${targetAuthorHandle || targetAuthorId}`);
+          }
+          await loadAllData();
+        } catch (err) {
+          showToast(err?.message || "Action failed.");
+        } finally {
+          state.busyId = null;
+          render();
+        }
+      }
+
+      async function handleSetAccountStatus(profile, nextStatus) {
+        state.busyId = profile.id;
+        render();
+        try {
+          const { error } = await supabase
+            .from("profiles")
+            .update({ account_status: nextStatus, updated_at: new Date().toISOString() })
+            .eq("id", profile.id);
+          if (error) throw error;
+          showToast(`@${profile.username} → ${nextStatus}`);
+          await loadAllData();
+        } catch (err) {
+          showToast(err?.message || "Update failed.");
+        } finally {
+          state.busyId = null;
+          render();
+        }
+      }
+
+      function getCampuses() {
+        const set = new Set();
+        state.profiles.forEach((p) => p.campus_id && set.add(p.campus_id));
+        state.appeals.forEach((a) => a.campus_id && set.add(a.campus_id));
+        state.reports.forEach((r) => r.campus_id && set.add(r.campus_id));
+        return Array.from(set).sort();
+      }
+
+      function statusBadge(status) {
+        const s = status || "active";
+        const map = {
+          active: "bg-emerald-50 text-emerald-700 border-emerald-200",
+          verified: "bg-blue-50 text-blue-700 border-blue-200",
+          pending: "bg-amber-50 text-amber-800 border-amber-200",
+          pending_review: "bg-amber-50 text-amber-800 border-amber-200",
+          restricted: "bg-orange-50 text-orange-800 border-orange-200",
+          suspended: "bg-red-50 text-red-700 border-red-200",
+          open: "bg-amber-50 text-amber-800 border-amber-200",
+          approved: "bg-emerald-50 text-emerald-700 border-emerald-200",
+          actioned: "bg-blue-50 text-blue-700 border-blue-200",
+          rejected: "bg-red-50 text-red-700 border-red-200",
+          dismissed: "bg-zinc-100 text-zinc-600 border-zinc-200",
+        };
+        const cls = map[s] || "bg-zinc-100 text-zinc-700 border-zinc-200";
+        return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${cls}">${esc(s)}</span>`;
+      }
+
+      function renderLogin() {
+        return `
+          <div class="min-h-screen flex items-center justify-center p-6">
+            <form id="loginForm" class="card-cream rounded-3xl p-8 w-full max-w-md shadow-sm">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-800 text-xs font-extrabold mb-4">
+                ble;p Founder Console
+              </div>
+              <h1 class="text-2xl font-extrabold tracking-tight mb-1">Admin Moderation</h1>
+              <p class="text-sm text-stone-500 mb-6">
+                Sign in with your founder Supabase Auth account to review appeals and reports across all campuses.
+              </p>
+              ${state.error ? `<div class="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">${esc(state.error)}</div>` : ""}
+              ${state.magicSent ? `<div class="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">Magic link sent! Check your ${esc("esnanbiswas@gmail.com")} inbox and click the link to sign in.</div>` : ""}
+              <label class="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">Admin Email</label>
+              <input id="loginEmail" type="email" required value="esnanbiswas@gmail.com"
+                class="w-full h-11 px-3.5 rounded-xl border border-stone-200 bg-[#FAF8F2] text-sm mb-4 focus:outline-none focus:border-blue-600" />
+              <label class="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">Password (or use Magic Link below)</label>
+              <input id="loginPassword" type="password" placeholder="App password for esnanbiswas@gmail.com"
+                class="w-full h-11 px-3.5 rounded-xl border border-stone-200 bg-[#FAF8F2] text-sm mb-5 focus:outline-none focus:border-blue-600" />
+              <button type="submit" class="btn-cobalt w-full h-11 rounded-full font-bold text-sm transition cursor-pointer mb-2.5">
+                ${state.loading ? "Signing in..." : "Sign In with Password →"}
+              </button>
+              <button id="magicLinkBtn" type="button" class="w-full h-11 rounded-full font-bold text-sm border border-stone-200 bg-white hover:bg-stone-50 text-zinc-800 transition cursor-pointer">
+                Send 1-Click Magic Link to Email
+              </button>
+            </form>
+          </div>
+        `;
+      }
+
+      function renderAppealsTab(profilesById) {
+        const items = state.appeals.filter((a) => {
+          if (state.campusFilter !== "all" && a.campus_id !== state.campusFilter) return false;
+          if (state.appealFilter !== "all" && a.status !== state.appealFilter) return false;
+          return true;
+        });
+
+        const filterPills = ["pending", "approved", "rejected", "all"]
+          .map(
+            (f) => `<button data-appeal-filter="${f}" class="px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer ${
+              state.appealFilter === f ? "bg-zinc-900 text-white border-zinc-900" : "bg-white text-stone-600 border-stone-200"
+            }">${f.toUpperCase()}</button>`
+          )
+          .join("");
+
+        if (items.length === 0) {
+          return `<div class="flex gap-2 mb-5">${filterPills}</div>
+            <div class="card-cream rounded-2xl p-10 text-center text-sm text-stone-500">No identity appeals matching this filter.</div>`;
+        }
+
+        const cards = items
+          .map((a) => {
+            const prof = profilesById.get(a.user_id) || {};
+            const busy = state.busyId === a.id;
+            return `
+              <div class="card-cream rounded-2xl p-5 shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <div class="flex items-center gap-3">
+                    ${
+                      prof.avatar_uri
+                        ? `<img src="${esc(prof.avatar_uri)}" class="w-11 h-11 rounded-full object-cover border border-stone-200" />`
+                        : `<div class="w-11 h-11 rounded-full bg-blue-50 text-blue-700 font-extrabold flex items-center justify-center text-sm">${esc((prof.name || a.user_handle || "?").slice(0, 2).toUpperCase())}</div>`
+                    }
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <span class="font-extrabold text-base">${esc(prof.name || "Unknown Name")}</span>
+                        <span class="text-xs font-semibold text-stone-500">@${esc(prof.username || a.user_handle)}</span>
+                        ${statusBadge(a.status)}
+                      </div>
+                      <div class="text-xs text-stone-500 mt-0.5">
+                        Campus: <strong>${esc(a.campus_id)}</strong> · Account: ${statusBadge(prof.account_status)} · ${esc(fmtDate(a.created_at))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                ${a.note ? `<div class="mb-4 px-3.5 py-2.5 rounded-xl bg-[#FAF8F2] border border-stone-200 text-xs text-stone-700"><strong>Note:</strong> ${esc(a.note)}</div>` : ""}
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+                  <div>
+                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-stone-500 mb-1.5">1. Campus ID Card</div>
+                    <img data-zoom="${esc(a.id_card_uri)}" src="${esc(a.id_card_uri)}" class="w-full h-52 object-cover rounded-xl border border-stone-200 cursor-zoom-in bg-stone-100" />
+                  </div>
+                  <div>
+                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-stone-500 mb-1.5">2. Live Selfie</div>
+                    <img data-zoom="${esc(a.selfie_uri)}" src="${esc(a.selfie_uri)}" class="w-full h-52 object-cover rounded-xl border border-stone-200 cursor-zoom-in bg-stone-100" />
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap gap-2.5 pt-2 border-t border-stone-100">
+                  <button data-appeal-action="approve" data-id="${esc(a.id)}" ${busy ? "disabled" : ""}
+                    class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50">
+                    ✓ Approve (Verify)
+                  </button>
+                  <button data-appeal-action="retry" data-id="${esc(a.id)}" ${busy ? "disabled" : ""}
+                    class="px-4 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-extrabold cursor-pointer disabled:opacity-50">
+                    ↻ Blurry Photo (Retry)
+                  </button>
+                  <button data-appeal-action="suspend" data-id="${esc(a.id)}" ${busy ? "disabled" : ""}
+                    class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50">
+                    ✕ Deny & Suspend
+                  </button>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+        return `<div class="flex gap-2 mb-5">${filterPills}</div><div class="space-y-4">${cards}</div>`;
+      }
+
+      function renderReportsTab(profilesById) {
+        const items = state.reports.filter((r) => {
+          if (state.campusFilter !== "all" && r.campus_id !== state.campusFilter) return false;
+          if (state.reportFilter !== "all" && r.status !== state.reportFilter) return false;
+          return true;
+        });
+
+        const filterPills = ["open", "actioned", "dismissed", "all"]
+          .map(
+            (f) => `<button data-report-filter="${f}" class="px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer ${
+              state.reportFilter === f ? "bg-zinc-900 text-white border-zinc-900" : "bg-white text-stone-600 border-stone-200"
+            }">${f.toUpperCase()}</button>`
+          )
+          .join("");
+
+        if (items.length === 0) {
+          return `<div class="flex gap-2 mb-5">${filterPills}</div>
+            <div class="card-cream rounded-2xl p-10 text-center text-sm text-stone-500">No content reports matching this filter.</div>`;
+        }
+
+        // Count total open reports per author so admin can spot repeat offenders
+        const openCountByAuthor = new Map();
+        state.reports.forEach((r) => {
+          if (r.status === "open" && r.target_author_id) {
+            openCountByAuthor.set(r.target_author_id, (openCountByAuthor.get(r.target_author_id) || 0) + 1);
+          }
+        });
+
+        // Group reports by (campus_id, target_type, target_id, status) so duplicate flags don't flood the queue
+        const groupMap = new Map();
+        items.forEach((r) => {
+          const key = `${r.campus_id}::${r.target_type}::${r.target_id}::${r.status}`;
+          if (!groupMap.has(key)) {
+            groupMap.set(key, { key, lead: r, reports: [] });
+          }
+          groupMap.get(key).reports.push(r);
+        });
+        const groups = Array.from(groupMap.values());
+
+        const cards = groups
+          .map((g) => {
+            const r = g.lead;
+            const targetProf = profilesById.get(r.target_author_id) || {};
+            const authorTotalOpen = openCountByAuthor.get(r.target_author_id) || 0;
+            const post =
+              r.target_type === "pebble"
+                ? state.pebblesById.get(r.target_id)
+                : r.target_type === "quad"
+                ? state.quadsById.get(r.target_id)
+                : null;
+            const mediaUrl = post?.thumbnail_uri || post?.media_uri || "";
+            const isVideo = Boolean(post?.video_uri);
+            const busy = state.busyId === r.id;
+
+            const uniqueReasons = Array.from(new Set(g.reports.map((x) => x.reason)));
+            const reasonBadges = uniqueReasons
+              .map((reason) => `<span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-red-50 text-red-700 border border-red-200">${esc(reason)}</span>`)
+              .join("");
+
+            const reporterLines = g.reports
+              .map((rep) => {
+                const rp = profilesById.get(rep.reporter_id);
+                const who = rp ? `${rp.name} (@${rp.username})` : rep.reporter_id;
+                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-stone-100 text-stone-700 text-[11px] font-semibold">${esc(who)}${rep.details ? ` · "${esc(rep.details)}"` : ""}</span>`;
+              })
+              .join(" ");
+
+            const reportIdsAttr = esc(JSON.stringify(g.reports.map((x) => x.id)));
+
+            return `
+              <div class="card-cream rounded-2xl p-5 shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    ${reasonBadges}
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-stone-100 text-stone-700">${esc(r.target_type === "quad" ? "Scrapbook" : r.target_type === "pebble" ? "Pebble" : "Profile")}</span>
+                    ${g.reports.length > 1 ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-blue-50 text-blue-800 border border-blue-200">${g.reports.length} reports</span>` : ""}
+                    ${post?.is_under_review ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-50 text-amber-800 border border-amber-200">Auto-Hidden (Under Review)</span>` : ""}
+                    ${statusBadge(r.status)}
+                    <span class="text-xs text-stone-500">Campus: <strong>${esc(r.campus_id)}</strong></span>
+                  </div>
+                  <span class="text-xs text-stone-400">${esc(fmtDate(r.created_at))}</span>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-[#FAF8F2] border border-stone-200 mb-3">
+                  <div class="flex items-center gap-2.5">
+                    ${
+                      targetProf.avatar_uri
+                        ? `<img src="${esc(targetProf.avatar_uri)}" onerror="this.style.display='none'" class="w-9 h-9 rounded-full object-cover border border-stone-200" />`
+                        : `<div class="w-9 h-9 rounded-full bg-blue-50 text-blue-700 font-extrabold flex items-center justify-center text-xs">${esc((targetProf.name || r.target_author_handle || "?").slice(0, 2).toUpperCase())}</div>`
+                    }
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <span class="font-extrabold text-sm">${esc(targetProf.name || r.target_author_handle || "Unknown User")}</span>
+                        <span class="text-xs text-stone-500">@${esc(targetProf.username || r.target_author_handle || "unknown")}</span>
+                        ${statusBadge(targetProf.account_status)}
+                      </div>
+                      <div class="text-[11px] text-stone-500">
+                        ${authorTotalOpen > 0 ? `${authorTotalOpen} total open report(s) on this user` : "No other open reports on this user"}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="mb-3">
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-stone-400 mb-1.5">Flagged by (${g.reports.length})</div>
+                  <div class="flex flex-wrap gap-1.5">${reporterLines}</div>
+                </div>
+
+                ${
+                  post
+                    ? `<div class="flex items-center gap-3 p-3 rounded-xl bg-stone-50 border border-stone-200 mb-4">
+                        ${
+                          mediaUrl
+                            ? `<div class="relative">
+                                 <img data-zoom="${esc(mediaUrl)}" src="${esc(mediaUrl)}" class="w-16 h-16 rounded-lg object-cover cursor-zoom-in border border-stone-200" />
+                                 ${isVideo ? `<span class="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/70 text-white text-[9px] font-bold">VIDEO</span>` : ""}
+                               </div>`
+                            : ""
+                        }
+                        <div class="text-xs text-stone-700">
+                          <div class="font-bold">${esc(post.caption || "(No caption)")}</div>
+                          <div class="text-stone-400 mt-0.5">Posted ${esc(fmtDate(post.created_at))}</div>
+                        </div>
+                      </div>`
+                    : r.target_type !== "profile"
+                    ? `<div class="mb-4 text-xs italic text-stone-400">Post preview unavailable (already deleted or expired).</div>`
+                    : ""
+                }
+
+                <div class="flex flex-wrap gap-2.5 pt-2 border-t border-stone-100">
+                  <button data-report-action="dismiss" data-group-ids="${reportIdsAttr}" data-lead-id="${esc(r.id)}" ${busy ? "disabled" : ""}
+                    class="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-extrabold cursor-pointer disabled:opacity-50">
+                    Dismiss${g.reports.length > 1 ? ` All (${g.reports.length})` : ""}
+                  </button>
+                  ${
+                    r.target_type !== "profile" && post
+                      ? `<button data-report-action="delete_post" data-group-ids="${reportIdsAttr}" data-lead-id="${esc(r.id)}" ${busy ? "disabled" : ""}
+                          class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50">
+                          Delete Post
+                        </button>`
+                      : ""
+                  }
+                  <button data-report-action="suspend_user" data-group-ids="${reportIdsAttr}" data-lead-id="${esc(r.id)}" ${busy ? "disabled" : ""}
+                    class="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50">
+                    Suspend @${esc(targetProf.username || r.target_author_handle || "user")}
+                  </button>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+        return `<div class="flex gap-2 mb-5">${filterPills}</div><div class="space-y-4">${cards}</div>`;
+      }
+
+      function renderAccountsTab() {
+        const q = state.accountSearch.toLowerCase().trim();
+        const items = state.profiles.filter((p) => {
+          if (state.campusFilter !== "all" && p.campus_id !== state.campusFilter) return false;
+          const st = p.account_status || "active";
+          if (state.accountFilter !== "all" && st !== state.accountFilter) return false;
+          if (q) {
+            const hay = `${p.name || ""} ${p.username || ""} ${p.id || ""} ${p.campus_id || ""}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        const filterPills = ["all", "active", "verified", "restricted", "pending_review", "suspended"]
+          .map(
+            (f) => `<button data-account-filter="${f}" class="px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer ${
+              state.accountFilter === f ? "bg-zinc-900 text-white border-zinc-900" : "bg-white text-stone-600 border-stone-200"
+            }">${f.toUpperCase()}</button>`
+          )
+          .join("");
+
+        const rows = items
+          .map((p) => {
+            const busy = state.busyId === p.id;
+            return `
+              <div class="card-cream rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                  ${
+                    p.avatar_uri
+                      ? `<img src="${esc(p.avatar_uri)}" onerror="this.style.display='none'" class="w-10 h-10 rounded-full object-cover border border-stone-200" />`
+                      : `<div class="w-10 h-10 rounded-full bg-blue-50 text-blue-700 font-bold flex items-center justify-center text-xs">${esc((p.name || "?").slice(0, 2).toUpperCase())}</div>`
+                  }
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <span class="font-bold text-sm">${esc(p.name)}</span>
+                      <span class="text-xs text-stone-500">@${esc(p.username)}</span>
+                      ${statusBadge(p.account_status)}
+                    </div>
+                    <div class="text-xs text-stone-400">${esc(p.campus_id)} · ${esc(p.id)}</div>
+                  </div>
+                </div>
+                <div class="flex gap-2">
+                  <button data-acct-status="active" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}
+                    class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold cursor-pointer">Active</button>
+                  <button data-acct-status="verified" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}
+                    class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold cursor-pointer">Verified</button>
+                  <button data-acct-status="suspended" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}
+                    class="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold cursor-pointer">Suspend</button>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+        return `
+          <div class="flex flex-wrap items-center gap-2 mb-4">${filterPills}</div>
+          <input id="accountSearchInput" type="text" value="${esc(state.accountSearch)}" placeholder="Search name, @username, ID, or campus..."
+            class="w-full h-10 px-3.5 rounded-xl border border-stone-200 bg-white text-sm mb-4 focus:outline-none focus:border-blue-600" />
+          <div class="space-y-3">${rows || '<div class="card-cream rounded-2xl p-8 text-center text-sm text-stone-500">No matching accounts.</div>'}</div>
+        `;
+      }
+
+      function renderDashboard() {
+        const campuses = getCampuses();
+        const profilesById = new Map(state.profiles.map((p) => [p.id, p]));
+        const pendingAppealsCount = state.appeals.filter((a) => a.status === "pending" && (state.campusFilter === "all" || a.campus_id === state.campusFilter)).length;
+        const openReportsCount = state.reports.filter((r) => r.status === "open" && (state.campusFilter === "all" || r.campus_id === state.campusFilter)).length;
+        const suspendedCount = state.profiles.filter((p) => p.account_status === "suspended" && (state.campusFilter === "all" || p.campus_id === state.campusFilter)).length;
+
+        const campusOptions = [
+          `<option value="all" ${state.campusFilter === "all" ? "selected" : ""}>All Campuses (${campuses.length})</option>`,
+          ...campuses.map((c) => `<option value="${esc(c)}" ${state.campusFilter === c ? "selected" : ""}>${esc(c)}</option>`),
+        ].join("");
+
+        let bodyHtml = "";
+        if (state.activeTab === "appeals") bodyHtml = renderAppealsTab(profilesById);
+        else if (state.activeTab === "reports") bodyHtml = renderReportsTab(profilesById);
+        else bodyHtml = renderAccountsTab();
+
+        return `
+          <div class="max-w-5xl mx-auto px-5 py-6">
+            <header class="flex flex-wrap items-center justify-between gap-4 mb-6">
+              <div>
+                <div class="text-xs font-extrabold uppercase tracking-widest text-blue-700">ble;p Moderation Console</div>
+                <h1 class="text-2xl font-extrabold tracking-tight">Cross-Campus Safety Review</h1>
+              </div>
+              <div class="flex items-center gap-3">
+                <select id="campusSelect" class="h-10 px-3 rounded-xl border border-stone-200 bg-white text-sm font-bold">
+                  ${campusOptions}
+                </select>
+                <button id="refreshBtn" class="h-10 px-4 rounded-xl border border-stone-200 bg-white text-xs font-extrabold hover:bg-stone-50 cursor-pointer">
+                  ${state.loading ? "Loading..." : "↻ Refresh"}
+                </button>
+                <button id="signOutBtn" class="h-10 px-4 rounded-xl bg-red-50 text-red-700 text-xs font-extrabold hover:bg-red-100 cursor-pointer">
+                  Log Out
+                </button>
+              </div>
+            </header>
+
+            ${state.error ? `<div class="mb-5 p-4 rounded-2xl bg-red-50 border border-red-200 text-sm font-semibold text-red-800">${esc(state.error)}</div>` : ""}
+
+            <div class="grid grid-cols-3 gap-3 mb-6">
+              <div class="card-cream rounded-2xl p-4">
+                <div class="text-xs font-bold text-stone-500">Pending Appeals</div>
+                <div class="text-2xl font-extrabold text-amber-700 mt-1">${pendingAppealsCount}</div>
+              </div>
+              <div class="card-cream rounded-2xl p-4">
+                <div class="text-xs font-bold text-stone-500">Open Reports</div>
+                <div class="text-2xl font-extrabold text-red-600 mt-1">${openReportsCount}</div>
+              </div>
+              <div class="card-cream rounded-2xl p-4">
+                <div class="text-xs font-bold text-stone-500">Suspended Accounts</div>
+                <div class="text-2xl font-extrabold text-zinc-900 mt-1">${suspendedCount}</div>
+              </div>
+            </div>
+
+            <div class="flex gap-2 border-b border-stone-200 pb-3 mb-5">
+              <button data-tab="appeals" class="px-4 py-2 rounded-full text-sm font-extrabold cursor-pointer ${state.activeTab === "appeals" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
+                Identity Appeals (${pendingAppealsCount})
+              </button>
+              <button data-tab="reports" class="px-4 py-2 rounded-full text-sm font-extrabold cursor-pointer ${state.activeTab === "reports" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
+                Content Reports (${openReportsCount})
+              </button>
+              <button data-tab="accounts" class="px-4 py-2 rounded-full text-sm font-extrabold cursor-pointer ${state.activeTab === "accounts" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
+                Accounts (${state.profiles.length})
+              </button>
+            </div>
+
+            ${bodyHtml}
+          </div>
+
+          ${
+            state.toast
+              ? `<div class="fixed bottom-6 right-6 px-4 py-3 rounded-2xl bg-zinc-900 text-white text-xs font-bold shadow-lg">${esc(state.toast)}</div>`
+              : ""
+          }
+
+          ${
+            state.lightboxUrl
+              ? `<div id="lightboxBackdrop" class="fixed inset-0 bg-black/80 flex items-center justify-center p-6 z-50 cursor-zoom-out">
+                  <img src="${esc(state.lightboxUrl)}" class="max-w-full max-h-[90vh] rounded-2xl shadow-2xl" />
+                </div>`
+              : ""
+          }
+        `;
+      }
+
+      function render() {
+        const root = document.getElementById("app");
+        root.innerHTML = isAdminSession(state.session) ? renderDashboard() : renderLogin();
+
+        const loginForm = document.getElementById("loginForm");
+        if (loginForm) loginForm.addEventListener("submit", handleLogin);
+        const magicLinkBtn = document.getElementById("magicLinkBtn");
+        if (magicLinkBtn) magicLinkBtn.addEventListener("click", handleMagicLink);
+
+        const campusSelect = document.getElementById("campusSelect");
+        if (campusSelect) {
+          campusSelect.addEventListener("change", (e) => {
+            state.campusFilter = e.target.value;
+            render();
+          });
+        }
+        const refreshBtn = document.getElementById("refreshBtn");
+        if (refreshBtn) refreshBtn.addEventListener("click", loadAllData);
+        const signOutBtn = document.getElementById("signOutBtn");
+        if (signOutBtn) signOutBtn.addEventListener("click", handleSignOut);
+
+        document.querySelectorAll("[data-tab]").forEach((el) => {
+          el.addEventListener("click", () => {
+            state.activeTab = el.getAttribute("data-tab");
+            render();
+          });
+        });
+        document.querySelectorAll("[data-appeal-filter]").forEach((el) => {
+          el.addEventListener("click", () => {
+            state.appealFilter = el.getAttribute("data-appeal-filter");
+            render();
+          });
+        });
+        document.querySelectorAll("[data-report-filter]").forEach((el) => {
+          el.addEventListener("click", () => {
+            state.reportFilter = el.getAttribute("data-report-filter");
+            render();
+          });
+        });
+        document.querySelectorAll("[data-account-filter]").forEach((el) => {
+          el.addEventListener("click", () => {
+            state.accountFilter = el.getAttribute("data-account-filter");
+            render();
+          });
+        });
+
+        const searchEl = document.getElementById("accountSearchInput");
+        if (searchEl) {
+          searchEl.addEventListener("input", (e) => {
+            state.accountSearch = e.target.value;
+            const pos = e.target.selectionStart;
+            render();
+            const next = document.getElementById("accountSearchInput");
+            if (next) {
+              next.focus();
+              next.setSelectionRange(pos, pos);
+            }
+          });
+        }
+
+        document.querySelectorAll("[data-appeal-action]").forEach((el) => {
+          el.addEventListener("click", () => {
+            const id = el.getAttribute("data-id");
+            const action = el.getAttribute("data-appeal-action");
+            const appeal = state.appeals.find((a) => a.id === id);
+            if (!appeal) return;
+            if (action === "approve") handleAppealDecision(appeal, "verified", "approved");
+            else if (action === "retry") handleAppealDecision(appeal, "restricted", "rejected");
+            else if (action === "suspend") handleAppealDecision(appeal, "suspended", "rejected");
+          });
+        });
+
+        document.querySelectorAll("[data-report-action]").forEach((el) => {
+          el.addEventListener("click", () => {
+            const leadId = el.getAttribute("data-lead-id");
+            const groupIds = JSON.parse(el.getAttribute("data-group-ids") || "[]");
+            const action = el.getAttribute("data-report-action");
+            const report = state.reports.find((r) => r.id === leadId);
+            if (report && groupIds.length > 0) {
+              handleReportGroupAction(
+                groupIds,
+                report.target_type,
+                report.target_id,
+                report.target_author_id,
+                report.target_author_handle,
+                action
+              );
+            }
+          });
+        });
+
+        document.querySelectorAll("[data-acct-status]").forEach((el) => {
+          el.addEventListener("click", () => {
+            const id = el.getAttribute("data-id");
+            const st = el.getAttribute("data-acct-status");
+            const prof = state.profiles.find((p) => p.id === id);
+            if (prof) handleSetAccountStatus(prof, st);
+          });
+        });
+
+        document.querySelectorAll("[data-zoom]").forEach((el) => {
+          el.addEventListener("click", () => {
+            state.lightboxUrl = el.getAttribute("data-zoom");
+            render();
+          });
+        });
+        const lb = document.getElementById("lightboxBackdrop");
+        if (lb) {
+          lb.addEventListener("click", () => {
+            state.lightboxUrl = null;
+            render();
+          });
+        }
+      }
+
+      supabase.auth.onAuthStateChange(async (_event, session) => {
+        state.session = session || null;
+        state.loading = false;
+        render();
+        if (isAdminSession(state.session)) {
+          await loadAllData();
+        }
+      });
+
+      (async () => {
+        const { data } = await supabase.auth.getSession();
+        state.session = data?.session || null;
+        state.loading = false;
+        render();
+        if (isAdminSession(state.session)) {
+          await loadAllData();
+        }
+      })();
+    </script>
+  </body>
+</html>

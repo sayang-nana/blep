@@ -2673,14 +2673,15 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       const pickedUri = result.assets[0].uri;
       setAvatarUri(pickedUri);
       if (effectiveIsOwner) {
-        useVaultStore.getState().setUserProfile({ avatarUri: pickedUri });
-        // Background upload to Supabase Storage bucket 'sparks-media'
-        uploadMediaToSupabase(pickedUri, 'avatars').then((cloudUrl) => {
-          if (cloudUrl) {
-            const currentId = useVaultStore.getState().currentUserId || 'user-alex';
-            syncRemoteProfile(currentId, { avatarUri: cloudUrl }).catch(() => {});
-          }
-        }).catch((err) => console.warn('Background avatar upload error:', err));
+        showToast('Uploading profile photo...');
+        const cloudUrl = await uploadMediaToSupabase(pickedUri, 'avatars');
+        if (cloudUrl) {
+          setAvatarUri(cloudUrl);
+          useVaultStore.getState().setUserProfile({ avatarUri: cloudUrl });
+          showToast('Profile photo saved!');
+        } else {
+          showToast('Upload failed — check connection and try again.');
+        }
       }
     } catch (err) {
       console.warn('Error picking avatar:', err);

@@ -235,6 +235,13 @@ export async function syncRemoteProfile(
       PEER_PROFILE_CACHE.set('nana kim', profile);
     }
 
+    const safeAvatarUri =
+      profile.avatarUri &&
+      !profile.avatarUri.startsWith('file://') &&
+      !profile.avatarUri.startsWith('content://')
+        ? profile.avatarUri
+        : undefined;
+
     await supabase.from('profiles').upsert(
       {
         id: userId,
@@ -245,7 +252,7 @@ export async function syncRemoteProfile(
         bio_tagline: profile.bioTagline || '',
         department: profile.department,
         avatar_tag: profile.avatarTag || "that's me",
-        avatar_uri: profile.avatarUri,
+        ...(safeAvatarUri !== undefined ? { avatar_uri: safeAvatarUri } : {}),
         theme_id: profile.themeId,
         placed_emojis: profile.placedEmojis || [],
         anthem: profile.anthem,

@@ -508,8 +508,19 @@ export default function App() {
             }
             useVaultStore.getState().refreshNotifications().catch(() => { });
             useVaultStore.getState().refreshFriendships().catch(() => { });
+            if (notifType === 'friend_drop' || notifType === 'pebble_reaction' || notifType === 'pebble_comment') {
+              useVaultStore.getState().initRemoteSync().catch(() => { });
+            }
           })
         : null;
+
+    // Quiet 45s foreground fallback sync in case Android puts the Realtime WebSocket to sleep
+    const fgSyncInterval = setInterval(() => {
+      if (AppState.currentState === 'active') {
+        useVaultStore.getState().refreshNotifications().catch(() => { });
+        useVaultStore.getState().initRemoteSync().catch(() => { });
+      }
+    }, 45000);
 
     const appStateSub = AppState.addEventListener('change', (nextAppState) => {
       if (nextAppState === 'active') {
@@ -531,6 +542,7 @@ export default function App() {
       unsubFriends();
       unsubNotifs();
       notifRecSub?.remove();
+      clearInterval(fgSyncInterval);
       appStateSub.remove();
     };
   }, [isAuthenticated, currentUserId, setAccountStatus, setIsCampusPassOpen]);

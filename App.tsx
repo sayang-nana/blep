@@ -35,11 +35,11 @@ if (Platform.OS !== 'web') {
   try {
     Notifications.setNotificationHandler({
       handleNotification: async () => ({
-        shouldShowAlert: true,
-        shouldPlaySound: true,
+        shouldShowAlert: false,
+        shouldPlaySound: false,
         shouldSetBadge: true,
-        shouldShowBanner: true,
-        shouldShowList: true,
+        shouldShowBanner: false,
+        shouldShowList: false,
       }),
     });
   } catch {}
@@ -483,6 +483,15 @@ export default function App() {
       useVaultStore.getState().refreshNotifications().catch(() => { });
     });
 
+    // When a push arrives while the app is open, immediately refresh notifications & friendships so InAppActivityToast fires even if Realtime lagged
+    const notifRecSub =
+      Platform.OS !== 'web'
+        ? Notifications.addNotificationReceivedListener(() => {
+            useVaultStore.getState().refreshNotifications().catch(() => { });
+            useVaultStore.getState().refreshFriendships().catch(() => { });
+          })
+        : null;
+
     const appStateSub = AppState.addEventListener('change', (nextAppState) => {
       if (nextAppState === 'active') {
         useVaultStore.getState().refreshSafetyState().catch(() => { });
@@ -502,6 +511,7 @@ export default function App() {
       unsubCampusStatus();
       unsubFriends();
       unsubNotifs();
+      notifRecSub?.remove();
       appStateSub.remove();
     };
   }, [isAuthenticated, currentUserId, setAccountStatus, setIsCampusPassOpen]);

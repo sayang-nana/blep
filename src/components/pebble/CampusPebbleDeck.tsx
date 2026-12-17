@@ -1718,14 +1718,10 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                 const capText = currentMoment.caption ? currentMoment.caption.trim() : '';
                 return (
                   <View style={styles.polaroidChinCol} pointerEvents="none">
-                    <Image
-                      source={{ uri: getLiveMomentAvatar(currentMoment) }}
-                      style={styles.polaroidChinAvatar}
-                    />
-                    <View style={styles.polaroidChinTextCol}>
-                      <Text numberOfLines={1} style={styles.polaroidChinMetaText}>
-                        {getLiveMomentAuthorName(currentMoment)} · {formatTimeAgo(currentMoment.createdAt || currentMoment.timeAgo)}
-                      </Text>
+                    <Text numberOfLines={1} style={styles.polaroidChinCaption}>
+                      {capText || 'lately'}
+                    </Text>
+                    <View style={styles.polaroidChinRightMeta}>
                       {showLoc && (
                         <View style={styles.polaroidChinLocRow}>
                           {!locHasEmoji && (
@@ -1736,13 +1732,9 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                           </Text>
                         </View>
                       )}
-                      {Boolean(capText) && (
-                        <Text numberOfLines={2} style={styles.polaroidChinCaption}>
-                          {capText}
-                        </Text>
-                      )}
+                      {showLoc && <Text style={styles.polaroidChinMetaDot}>·</Text>}
+                      <Text style={styles.polaroidChinStamp}>ble;p</Text>
                     </View>
-                    <Text style={styles.polaroidChinStamp}>ble;p</Text>
                   </View>
                 );
               })()}
@@ -3122,7 +3114,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFDF9',
     paddingTop: 10,
     paddingHorizontal: 10,
-    paddingBottom: 68,
+    paddingBottom: 46,
     borderWidth: 1,
     borderColor: 'rgba(24, 24, 27, 0.07)',
   },
@@ -3130,7 +3122,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFDF9',
     paddingTop: 10,
     paddingHorizontal: 10,
-    paddingBottom: 68,
+    paddingBottom: 46,
     borderWidth: 1,
     borderColor: 'rgba(24, 24, 27, 0.09)',
     shadowColor: '#18181B',
@@ -3149,55 +3141,52 @@ const styles = StyleSheet.create({
   },
   polaroidChinCol: {
     position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: 8,
-    height: 52,
+    left: 14,
+    right: 14,
+    bottom: 11,
+    height: 24,
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
   },
-  polaroidChinAvatar: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    marginTop: 2,
-    backgroundColor: '#E4E4E7',
-    borderWidth: 0.75,
-    borderColor: 'rgba(24, 24, 27, 0.1)',
-  },
-  polaroidChinTextCol: {
+  polaroidChinCaption: {
     flex: 1,
-    justifyContent: 'center',
+    fontSize: 14.5,
+    lineHeight: 19,
+    fontWeight: '600',
+    color: '#18181B',
+    letterSpacing: -0.2,
+  },
+  polaroidChinRightMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 0,
+  },
+  polaroidChinLocRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    maxWidth: 96,
   },
   polaroidChinMetaText: {
     fontSize: 11,
     fontWeight: '600',
     color: '#A1A1AA',
     letterSpacing: -0.1,
-    lineHeight: 14,
+    flexShrink: 1,
   },
-  polaroidChinLocRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    marginTop: 1,
-  },
-  polaroidChinCaption: {
-    fontSize: 13.5,
-    lineHeight: 17,
+  polaroidChinMetaDot: {
+    fontSize: 11,
     fontWeight: '600',
-    color: '#18181B',
-    letterSpacing: -0.15,
-    marginTop: 3,
+    color: '#D4D4D8',
   },
   polaroidChinStamp: {
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: -0.3,
     color: '#A1A1AA',
-    alignSelf: 'flex-end',
-    marginBottom: 1,
   },
   tapZoneLeft: {
     position: 'absolute',

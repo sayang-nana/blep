@@ -483,10 +483,29 @@ export default function App() {
       useVaultStore.getState().refreshNotifications().catch(() => { });
     });
 
-    // When a push arrives while the app is open, immediately refresh notifications & friendships so InAppActivityToast fires even if Realtime lagged
+    // When a push arrives while the app is open, immediately pop InAppActivityToast & refresh bell/crew state
     const notifRecSub =
       Platform.OS !== 'web'
-        ? Notifications.addNotificationReceivedListener(() => {
+        ? Notifications.addNotificationReceivedListener((notification) => {
+            const data: any = notification?.request?.content?.data || {};
+            const body = notification?.request?.content?.body || '';
+            const notifType = data?.type as any;
+            if (notifType) {
+              const rawId = data?.notifId ? String(data.notifId) : '';
+              useVaultStore.getState().showInAppToastFromPush(
+                {
+                  id: rawId ? `notif-${rawId}` : `push-${Date.now()}`,
+                  type: notifType,
+                  actorName: data?.actorName || 'Someone',
+                  actorAvatar: data?.actorAvatar || undefined,
+                  actorId: data?.actorId || undefined,
+                  targetId: data?.targetId || undefined,
+                  previewUri: data?.previewUri || undefined,
+                  message: data?.message || body || 'sent an update',
+                },
+                rawId || undefined
+              );
+            }
             useVaultStore.getState().refreshNotifications().catch(() => { });
             useVaultStore.getState().refreshFriendships().catch(() => { });
           })

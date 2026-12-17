@@ -3481,7 +3481,16 @@ export async function createCampusNotification(params: {
       params.recipientId,
       'ble;p',
       `${row.actor_name} ${params.message}`,
-      { type: params.type, targetId: params.targetId || '' }
+      {
+        notifId: id,
+        type: params.type,
+        targetId: params.targetId || '',
+        actorId: params.actorId,
+        actorName: row.actor_name,
+        actorAvatar: row.actor_avatar || '',
+        previewUri: row.target_preview_uri || '',
+        message: params.message,
+      }
     ).catch(() => {});
   } catch {}
 }

@@ -116,6 +116,7 @@ export interface VaultStoreState {
     setIsCampusPassOpen: (open: boolean) => void;
     setPendingPushAction: (action: { type: string; targetId?: string; actorId?: string; nonce: number } | null) => void;
     setInAppToast: (toast: InAppToastPayload | null) => void;
+    showInAppToastFromPush: (toast: InAppToastPayload, rawNotifId?: string) => void;
     refreshFriendships: () => Promise<void>;
     sendFriendRequestTo: (target: { id: string; handle?: string; name?: string; avatar?: string; department?: string }) => Promise<void>;
     acceptFriendRequestById: (friendshipId: string) => Promise<void>;
@@ -271,6 +272,12 @@ export const useVaultStore = create<VaultStoreState>()(
             setIsCampusPassOpen: (open: boolean) => set({ isCampusPassOpen: open }),
             setPendingPushAction: (action) => set({ pendingPushAction: action }),
             setInAppToast: (toast) => set({ inAppToast: toast }),
+            showInAppToastFromPush: (toast, rawNotifId) => {
+                const dedupeId = rawNotifId || toast.id;
+                if (dedupeId && knownToastNotifIds.has(dedupeId)) return;
+                if (dedupeId) knownToastNotifIds.add(dedupeId);
+                set({ inAppToast: toast });
+            },
             setAuthenticated: (auth: boolean, campusId?: string) => {
                 const prevCampus = normalizeCampusId(get().campusId);
                 const nextCampus = normalizeCampusId(campusId || prevCampus);

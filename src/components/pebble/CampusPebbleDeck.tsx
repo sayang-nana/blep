@@ -46,6 +46,10 @@ import { useVideoThumbnail, isVideoUrl } from '../../utils/thumbnailHelper';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
+// Easy 1-word style toggle: flip 'polaroid' <-> 'squircle' anytime to revert
+const PEBBLE_CARD_STYLE: 'polaroid' | 'squircle' = 'polaroid';
+const IS_POLAROID = PEBBLE_CARD_STYLE === 'polaroid';
+
 // Dynamic responsive bounds: slightly wider squircle (width:height = 8:9) so Pebbles feel bold without vertical overlap
 const MAX_ALLOWED_HEIGHT = Math.max(
   210,
@@ -96,38 +100,40 @@ const DeckBackCard: React.FC<{
   const [loadError, setLoadError] = useState(false);
 
   return (
-    <View style={[styles.backPebbleCardBase, style]}>
-      {displayUri && !loadError ? (
-        <Image
-          source={{ uri: displayUri }}
-          style={styles.pebbleImage}
-          resizeMode="cover"
-          onError={() => setLoadError(true)}
-        />
-      ) : (
-        <View style={styles.backPebblePlaceholder}>
-          {isVid ? (
-            <View style={styles.backPebbleVideoIconBadge}>
-              <Ionicons name="videocam" size={26} color="#FFFFFF" />
-            </View>
-          ) : (
-            <View style={styles.backPebbleAvatarFallback}>
-              {moment.authorAvatar ? (
-                <Image
-                  source={{ uri: moment.authorAvatar }}
-                  style={styles.backPebbleAvatarImg}
-                  resizeMode="cover"
-                />
-              ) : (
-                <Ionicons name="sparkles" size={24} color="#D4D4D8" />
-              )}
-            </View>
-          )}
-        </View>
-      )}
+    <View style={[styles.backPebbleCardBase, IS_POLAROID && styles.polaroidBackFrame, style]}>
+      <View style={IS_POLAROID ? styles.polaroidPhotoBox : styles.squircleMediaBox}>
+        {displayUri && !loadError ? (
+          <Image
+            source={{ uri: displayUri }}
+            style={styles.pebbleImage}
+            resizeMode="cover"
+            onError={() => setLoadError(true)}
+          />
+        ) : (
+          <View style={styles.backPebblePlaceholder}>
+            {isVid ? (
+              <View style={styles.backPebbleVideoIconBadge}>
+                <Ionicons name="videocam" size={26} color="#FFFFFF" />
+              </View>
+            ) : (
+              <View style={styles.backPebbleAvatarFallback}>
+                {moment.authorAvatar ? (
+                  <Image
+                    source={{ uri: moment.authorAvatar }}
+                    style={styles.backPebbleAvatarImg}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <Ionicons name="sparkles" size={24} color="#D4D4D8" />
+                )}
+              </View>
+            )}
+          </View>
+        )}
 
-      {/* Dimmer overlay for subtle depth */}
-      <View style={styles.backCardDimmerLight} />
+        {/* Dimmer overlay for subtle depth */}
+        <View style={styles.backCardDimmerLight} />
+      </View>
     </View>
   );
 };
@@ -737,6 +743,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
   );
   const pebbleHeight = Math.round(pebbleWidth * (9 / 8));
   const squircleRadius = Math.round(pebbleWidth * 0.27);
+  const cardRadius = IS_POLAROID ? 14 : squircleRadius;
 
   // Record viewer on remote drop stats & mark current moment as seen
   useEffect(() => {
@@ -1513,31 +1520,32 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
           }}
         >
           <View style={[styles.stackStageWrapper, { width: pebbleWidth, height: pebbleHeight }]}>
-            {/* BACK CARD 2 (Subtle Under-Layer Peeking Top-Left - Exact Pin Inspo Match) */}
+            {/* BACK CARD 2 (Subtle Under-Layer Peeking Top-Left) */}
             {thirdMoment && (
               <DeckBackCard
                 moment={thirdMoment}
-                style={[styles.backPebbleCardLeft, { width: pebbleWidth, height: pebbleHeight, borderRadius: squircleRadius }]}
+                style={[styles.backPebbleCardLeft, { width: pebbleWidth, height: pebbleHeight, borderRadius: cardRadius }]}
               />
             )}
 
-            {/* BACK CARD 1 (Main Stack Layer Peeking Top-Right - Exact Pin Inspo Match) */}
+            {/* BACK CARD 1 (Main Stack Layer Peeking Top-Right) */}
             {nextMoment && (
               <DeckBackCard
                 moment={nextMoment}
-                style={[styles.backPebbleCardRight, { width: pebbleWidth, height: pebbleHeight, borderRadius: squircleRadius }]}
+                style={[styles.backPebbleCardRight, { width: pebbleWidth, height: pebbleHeight, borderRadius: cardRadius }]}
               />
             )}
 
-            {/* FRONT HERO CARD (Instagram Smooth Tap Navigation) */}
+            {/* FRONT HERO CARD */}
             <RNAnimated.View
               key={`front-hero-${currentMoment?.id || currentIndex}`}
               style={[
                 styles.frontPebbleCard,
+                IS_POLAROID && styles.polaroidFrontFrame,
                 {
                   width: pebbleWidth,
                   height: pebbleHeight,
-                  borderRadius: squircleRadius,
+                  borderRadius: cardRadius,
                   opacity: cardOpacity,
                   transform: [
                     { translateX: cardTranslateX },
@@ -1546,7 +1554,8 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                 },
               ]}
             >
-              {currentMoment?.videoUri && !isStoryManagerOpen && !isGridModalOpen && !isProfileOpen ? (
+              <View style={IS_POLAROID ? styles.polaroidPhotoBox : styles.squircleMediaBox}>
+                {currentMoment?.videoUri && !isStoryManagerOpen && !isGridModalOpen && !isProfileOpen ? (
                 <Video
                   key={`video-${currentMoment.id}`}
                   source={{ uri: currentMoment.videoUri }}
@@ -1698,6 +1707,16 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                       </View>
                     </RNAnimated.View>
                   </TouchableOpacity>
+                </View>
+              )}
+              </View>
+
+              {IS_POLAROID && currentMoment && (
+                <View style={styles.polaroidChinRow} pointerEvents="none">
+                  <Text numberOfLines={1} style={styles.polaroidChinLeft}>
+                    @{String(getLiveMomentHandle(currentMoment)).replace(/^@/, '')} · {formatTimeAgo(currentMoment.createdAt || currentMoment.timeAgo)}
+                  </Text>
+                  <Text style={styles.polaroidChinStamp}>ble;p</Text>
                 </View>
               )}
             </RNAnimated.View>
@@ -3066,6 +3085,63 @@ const styles = StyleSheet.create({
   pebbleImage: {
     width: '100%',
     height: '100%',
+  },
+  squircleMediaBox: {
+    width: '100%',
+    height: '100%',
+    position: 'relative',
+  },
+  polaroidBackFrame: {
+    backgroundColor: '#FFFDF9',
+    paddingTop: 10,
+    paddingHorizontal: 10,
+    paddingBottom: 38,
+    borderWidth: 1,
+    borderColor: 'rgba(24, 24, 27, 0.07)',
+  },
+  polaroidFrontFrame: {
+    backgroundColor: '#FFFDF9',
+    paddingTop: 10,
+    paddingHorizontal: 10,
+    paddingBottom: 38,
+    borderWidth: 1,
+    borderColor: 'rgba(24, 24, 27, 0.09)',
+    shadowColor: '#18181B',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.14,
+    shadowRadius: 18,
+    elevation: 6,
+  },
+  polaroidPhotoBox: {
+    flex: 1,
+    width: '100%',
+    borderRadius: 6,
+    overflow: 'hidden',
+    position: 'relative',
+    backgroundColor: '#F4F4F5',
+  },
+  polaroidChinRow: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    bottom: 9,
+    height: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  polaroidChinLeft: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#52525B',
+    flex: 1,
+    marginRight: 8,
+  },
+  polaroidChinStamp: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    color: '#A1A1AA',
   },
   tapZoneLeft: {
     position: 'absolute',

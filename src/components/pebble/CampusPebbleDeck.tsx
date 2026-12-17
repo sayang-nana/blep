@@ -1718,33 +1718,31 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                 const capText = currentMoment.caption ? currentMoment.caption.trim() : '';
                 return (
                   <View style={styles.polaroidChinCol} pointerEvents="none">
-                    <View style={styles.polaroidChinTopRow}>
-                      <View style={styles.polaroidChinAuthorGroup}>
-                        <Image
-                          source={{ uri: getLiveMomentAvatar(currentMoment) }}
-                          style={styles.polaroidChinAvatar}
-                        />
-                        <Text numberOfLines={1} style={styles.polaroidChinLeft}>
-                          {getLiveMomentAuthorName(currentMoment)} · {formatTimeAgo(currentMoment.createdAt || currentMoment.timeAgo)}
-                        </Text>
-                        {showLoc && (
-                          <View style={styles.polaroidChinLocPill}>
-                            {!locHasEmoji && (
-                              <Ionicons name="location-sharp" size={10} color="#71717A" />
-                            )}
-                            <Text numberOfLines={1} style={styles.polaroidChinLocText}>
-                              {locStr}
-                            </Text>
-                          </View>
-                        )}
-                      </View>
-                    </View>
-                    <View style={styles.polaroidChinBottomRow}>
-                      <Text numberOfLines={2} style={styles.polaroidChinCaption}>
-                        {capText || ' '}
+                    <Image
+                      source={{ uri: getLiveMomentAvatar(currentMoment) }}
+                      style={styles.polaroidChinAvatar}
+                    />
+                    <View style={styles.polaroidChinTextCol}>
+                      <Text numberOfLines={1} style={styles.polaroidChinMetaText}>
+                        {getLiveMomentAuthorName(currentMoment)} · {formatTimeAgo(currentMoment.createdAt || currentMoment.timeAgo)}
                       </Text>
-                      <Text style={styles.polaroidChinStamp}>ble;p</Text>
+                      {showLoc && (
+                        <View style={styles.polaroidChinLocRow}>
+                          {!locHasEmoji && (
+                            <Ionicons name="location-sharp" size={10} color="#A1A1AA" />
+                          )}
+                          <Text numberOfLines={1} style={styles.polaroidChinMetaText}>
+                            {locStr}
+                          </Text>
+                        </View>
+                      )}
+                      {Boolean(capText) && (
+                        <Text numberOfLines={2} style={styles.polaroidChinCaption}>
+                          {capText}
+                        </Text>
+                      )}
                     </View>
+                    <Text style={styles.polaroidChinStamp}>ble;p</Text>
                   </View>
                 );
               })()}
@@ -3124,7 +3122,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFDF9',
     paddingTop: 10,
     paddingHorizontal: 10,
-    paddingBottom: 62,
+    paddingBottom: 68,
     borderWidth: 1,
     borderColor: 'rgba(24, 24, 27, 0.07)',
   },
@@ -3132,7 +3130,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFDF9',
     paddingTop: 10,
     paddingHorizontal: 10,
-    paddingBottom: 62,
+    paddingBottom: 68,
     borderWidth: 1,
     borderColor: 'rgba(24, 24, 27, 0.09)',
     shadowColor: '#18181B',
@@ -3151,74 +3149,55 @@ const styles = StyleSheet.create({
   },
   polaroidChinCol: {
     position: 'absolute',
-    left: 10,
+    left: 12,
     right: 12,
-    bottom: 7,
-    height: 49,
-    justifyContent: 'space-between',
-  },
-  polaroidChinTopRow: {
+    bottom: 8,
+    height: 52,
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    height: 20,
-  },
-  polaroidChinAuthorGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flex: 1,
+    alignItems: 'flex-start',
+    gap: 8,
   },
   polaroidChinAvatar: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    marginTop: 2,
     backgroundColor: '#E4E4E7',
     borderWidth: 0.75,
-    borderColor: 'rgba(24, 24, 27, 0.12)',
+    borderColor: 'rgba(24, 24, 27, 0.1)',
   },
-  polaroidChinLeft: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#27272A',
-    letterSpacing: -0.15,
-    flexShrink: 1,
+  polaroidChinTextCol: {
+    flex: 1,
+    justifyContent: 'center',
   },
-  polaroidChinLocPill: {
+  polaroidChinMetaText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#A1A1AA',
+    letterSpacing: -0.1,
+    lineHeight: 14,
+  },
+  polaroidChinLocRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#F4F4F5',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 9,
-    maxWidth: 110,
-  },
-  polaroidChinLocText: {
-    fontSize: 10.5,
-    fontWeight: '600',
-    color: '#52525B',
-    flexShrink: 1,
-  },
-  polaroidChinBottomRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    gap: 8,
+    marginTop: 1,
   },
   polaroidChinCaption: {
-    flex: 1,
-    fontSize: 12.5,
-    lineHeight: 15,
-    fontWeight: '500',
+    fontSize: 13.5,
+    lineHeight: 17,
+    fontWeight: '600',
     color: '#18181B',
-    letterSpacing: -0.1,
+    letterSpacing: -0.15,
+    marginTop: 3,
   },
   polaroidChinStamp: {
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: -0.3,
     color: '#A1A1AA',
+    alignSelf: 'flex-end',
+    marginBottom: 1,
   },
   tapZoneLeft: {
     position: 'absolute',

@@ -788,7 +788,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
       unsubStats();
       unsubDrops();
     };
-  }, [setMoments, addPebbleMoment, deletePebbleMoment]);
+  }, [setMoments, addPebbleMoment, deletePebbleMoment, curUserId]);
 
   // Instagram-style Tap Navigation (Silky directional slide + crossfade spring)
   const handleAdvanceNext = () => {

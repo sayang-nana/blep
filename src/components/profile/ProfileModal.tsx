@@ -27,6 +27,8 @@ import { StudentProfileData } from '../../data/mockStudentProfiles';
 import { ProfileQrModal, QrHalftoneStyle } from './ProfileQrModal';
 import { SafetyActionSheet, type SafetyTarget } from '../safety/SafetyActionSheet';
 import { LegalModal, type LegalDocType } from '../safety/LegalModal';
+import { supabase } from '../../lib/supabase';
+import { APPROVED_ADMIN_EMAILS } from '../../utils/campusAuth';
 import {
   uploadMediaToSupabase,
   syncRemoteProfile,
@@ -36,6 +38,7 @@ import {
   saveProfilePinnedPhoto,
   updateProfilePinnedPhotoOrder,
   deleteProfilePinnedPhoto,
+  fetchCampusFriendships,
 } from '../../services/backendService';
 import Animated, {
   SharedValue,
@@ -208,207 +211,207 @@ export const ProfileAnthemCard: React.FC<{
   theme,
   isDark = false,
 }) => {
-  const [progress, setProgress] = useState(0); // 0 to 1
-  const [trackBarWidth, setTrackBarWidth] = useState(160);
+    const [progress, setProgress] = useState(0); // 0 to 1
+    const [trackBarWidth, setTrackBarWidth] = useState(160);
 
-  // Smooth 60fps real-time progress tracking across the 30s hook
-  useEffect(() => {
-    if (!isPlaying) return;
+    // Smooth 60fps real-time progress tracking across the 30s hook
+    useEffect(() => {
+      if (!isPlaying) return;
 
-    let animId: number;
-    const updateProgress = () => {
-      try {
-        if (player && typeof player.currentTime === 'number') {
-          const cur = player.currentTime;
-          const dur = 30; // 30-second viral hook
-          if (cur >= dur || cur < 0) {
-            setProgress(0);
-          } else {
-            setProgress(Math.max(0, Math.min(1, cur / dur)));
+      let animId: number;
+      const updateProgress = () => {
+        try {
+          if (player && typeof player.currentTime === 'number') {
+            const cur = player.currentTime;
+            const dur = 30; // 30-second viral hook
+            if (cur >= dur || cur < 0) {
+              setProgress(0);
+            } else {
+              setProgress(Math.max(0, Math.min(1, cur / dur)));
+            }
           }
-        }
-      } catch { }
+        } catch { }
+        animId = requestAnimationFrame(updateProgress);
+      };
+
       animId = requestAnimationFrame(updateProgress);
+      return () => {
+        cancelAnimationFrame(animId);
+      };
+    }, [isPlaying, player]);
+
+    // Tap anywhere on progress bar to seek through 30s hook
+    const handleSeek = (evt: any) => {
+      if (trackBarWidth <= 0) return;
+      const tapX = evt.nativeEvent.locationX;
+      const fraction = Math.max(0, Math.min(1, tapX / trackBarWidth));
+      const targetSec = fraction * 30;
+      try {
+        player.currentTime = targetSec;
+        setProgress(fraction);
+        player.play();
+      } catch { }
+      safeHaptics.selection();
     };
 
-    animId = requestAnimationFrame(updateProgress);
-    return () => {
-      cancelAnimationFrame(animId);
-    };
-  }, [isPlaying, player]);
+    // Card background: blend theme with subtle aesthetic tint
+    const cardBgColor = isDark
+      ? theme.cardBg
+      : theme.id === 'matcha'
+        ? '#E2EBD8'
+        : theme.cardBg;
 
-  // Tap anywhere on progress bar to seek through 30s hook
-  const handleSeek = (evt: any) => {
-    if (trackBarWidth <= 0) return;
-    const tapX = evt.nativeEvent.locationX;
-    const fraction = Math.max(0, Math.min(1, tapX / trackBarWidth));
-    const targetSec = fraction * 30;
-    try {
-      player.currentTime = targetSec;
-      setProgress(fraction);
-      player.play();
-    } catch { }
-    safeHaptics.selection();
-  };
+    return (
+      <View
+        style={[
+          styles.anthemWidgetContainer,
+          {
+            backgroundColor: cardBgColor,
+            borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.08)',
+          },
+          isDocked && styles.anthemWidgetDocked,
+        ]}
+      >
+        {/* 1. Left-Side Album Artwork with Seamless Gradient Fade */}
+        <View style={styles.anthemWidgetArtworkWrap} pointerEvents="none">
+          {song.artworkUrl ? (
+            <Image
+              source={{ uri: song.artworkUrl }}
+              style={styles.anthemWidgetArtworkImg}
+              resizeMode="cover"
+            />
+          ) : (
+            <View
+              style={[
+                styles.anthemWidgetArtworkImg,
+                { backgroundColor: song.coverColor || theme.accent },
+              ]}
+            />
+          )}
 
-  // Card background: blend theme with subtle aesthetic tint
-  const cardBgColor = isDark
-    ? theme.cardBg
-    : theme.id === 'matcha'
-      ? '#E2EBD8'
-      : theme.cardBg;
-
-  return (
-    <View
-      style={[
-        styles.anthemWidgetContainer,
-        {
-          backgroundColor: cardBgColor,
-          borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.08)',
-        },
-        isDocked && styles.anthemWidgetDocked,
-      ]}
-    >
-      {/* 1. Left-Side Album Artwork with Seamless Gradient Fade */}
-      <View style={styles.anthemWidgetArtworkWrap} pointerEvents="none">
-        {song.artworkUrl ? (
-          <Image
-            source={{ uri: song.artworkUrl }}
-            style={styles.anthemWidgetArtworkImg}
-            resizeMode="cover"
-          />
-        ) : (
-          <View
-            style={[
-              styles.anthemWidgetArtworkImg,
-              { backgroundColor: song.coverColor || theme.accent },
+          {/* Soft Linear Gradient Dissolve into Card Background */}
+          <LinearGradient
+            colors={[
+              'transparent',
+              isDark ? 'rgba(24, 26, 34, 0.45)' : 'rgba(255, 255, 255, 0.45)',
+              cardBgColor,
             ]}
+            start={{ x: 0.15, y: 0.5 }}
+            end={{ x: 0.98, y: 0.5 }}
+            style={StyleSheet.absoluteFill}
           />
+
+          {/* Top-Left Floating Badge / Emoji Sticker */}
+          <View style={styles.anthemWidgetStickerBadge}>
+            <Text style={{ fontSize: 11 }}>{song.iconEmoji || '🌻'}</Text>
+          </View>
+        </View>
+
+        {/* 2. Top-Right Edit Icons (Only in Customize Mode - Just Icons, No Bulky Pills) */}
+        {isCustomizing && (
+          <View style={styles.anthemCardEditIconsRow}>
+            {onChangeTrack && (
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={onChangeTrack}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                style={[
+                  styles.anthemCardIconBtn,
+                  { backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.06)' },
+                ]}
+              >
+                <Ionicons name="swap-horizontal" size={13} color={theme.textPrimary} />
+              </TouchableOpacity>
+            )}
+
+            {onRemoveTrack && (
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={onRemoveTrack}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                style={[
+                  styles.anthemCardIconBtn,
+                  { backgroundColor: 'rgba(239, 68, 68, 0.12)' },
+                ]}
+              >
+                <Ionicons name="trash-outline" size={12} color="#EF4444" />
+              </TouchableOpacity>
+            )}
+          </View>
         )}
 
-        {/* Soft Linear Gradient Dissolve into Card Background */}
-        <LinearGradient
-          colors={[
-            'transparent',
-            isDark ? 'rgba(24, 26, 34, 0.45)' : 'rgba(255, 255, 255, 0.45)',
-            cardBgColor,
-          ]}
-          start={{ x: 0.15, y: 0.5 }}
-          end={{ x: 0.98, y: 0.5 }}
-          style={StyleSheet.absoluteFill}
-        />
-
-        {/* Top-Left Floating Badge / Emoji Sticker */}
-        <View style={styles.anthemWidgetStickerBadge}>
-          <Text style={{ fontSize: 11 }}>{song.iconEmoji || '🌻'}</Text>
-        </View>
-      </View>
-
-      {/* 2. Top-Right Edit Icons (Only in Customize Mode - Just Icons, No Bulky Pills) */}
-      {isCustomizing && (
-        <View style={styles.anthemCardEditIconsRow}>
-          {onChangeTrack && (
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={onChangeTrack}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={[
-                styles.anthemCardIconBtn,
-                { backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.06)' },
-              ]}
-            >
-              <Ionicons name="swap-horizontal" size={13} color={theme.textPrimary} />
-            </TouchableOpacity>
-          )}
-
-          {onRemoveTrack && (
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={onRemoveTrack}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={[
-                styles.anthemCardIconBtn,
-                { backgroundColor: 'rgba(239, 68, 68, 0.12)' },
-              ]}
-            >
-              <Ionicons name="trash-outline" size={12} color="#EF4444" />
-            </TouchableOpacity>
-          )}
-        </View>
-      )}
-
-      {/* 3. Centered Track Metadata & Media Controls */}
-      <View style={styles.anthemWidgetContent}>
-        {/* Song Title (Bold, Prominent) */}
-        <Text
-          style={[
-            styles.anthemWidgetTitle,
-            { color: theme.textPrimary },
-          ]}
-          numberOfLines={1}
-        >
-          {song.title}
-        </Text>
-
-        {/* Artist / Subtitle */}
-        <Text
-          style={[
-            styles.anthemWidgetArtist,
-            { color: theme.textSecondary },
-          ]}
-          numberOfLines={1}
-        >
-          {song.artist} – {song.title}
-        </Text>
-
-        {/* Interactive 30-Second Progress Bar */}
-        <TouchableOpacity
-          activeOpacity={0.9}
-          onPress={handleSeek}
-          onLayout={(e) => setTrackBarWidth(e.nativeEvent.layout.width)}
-          style={styles.anthemWidgetProgressBarTouchArea}
-        >
-          <View
+        {/* 3. Centered Track Metadata & Media Controls */}
+        <View style={styles.anthemWidgetContent}>
+          {/* Song Title (Bold, Prominent) */}
+          <Text
             style={[
-              styles.anthemWidgetProgressBarBg,
-              {
-                backgroundColor: isDark
-                  ? 'rgba(255, 255, 255, 0.18)'
-                  : 'rgba(0, 0, 0, 0.12)',
-              },
+              styles.anthemWidgetTitle,
+              { color: theme.textPrimary },
             ]}
+            numberOfLines={1}
+          >
+            {song.title}
+          </Text>
+
+          {/* Artist / Subtitle */}
+          <Text
+            style={[
+              styles.anthemWidgetArtist,
+              { color: theme.textSecondary },
+            ]}
+            numberOfLines={1}
+          >
+            {song.artist} – {song.title}
+          </Text>
+
+          {/* Interactive 30-Second Progress Bar */}
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={handleSeek}
+            onLayout={(e) => setTrackBarWidth(e.nativeEvent.layout.width)}
+            style={styles.anthemWidgetProgressBarTouchArea}
           >
             <View
               style={[
-                styles.anthemWidgetProgressBarFill,
+                styles.anthemWidgetProgressBarBg,
                 {
-                  width: `${progress * 100}%`,
-                  backgroundColor: theme.accent,
+                  backgroundColor: isDark
+                    ? 'rgba(255, 255, 255, 0.18)'
+                    : 'rgba(0, 0, 0, 0.12)',
                 },
               ]}
-            />
-          </View>
-        </TouchableOpacity>
-
-        {/* Single Center Play/Pause Button (No Spotify skipping) */}
-        <View style={styles.anthemWidgetControlsRow}>
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={onTogglePlay}
-            hitSlop={{ top: 10, bottom: 10, left: 14, right: 14 }}
-            style={styles.anthemWidgetCenterPlayBtn}
-          >
-            <Ionicons
-              name={isPlaying ? 'pause' : 'play'}
-              size={22}
-              color={theme.textPrimary}
-            />
+            >
+              <View
+                style={[
+                  styles.anthemWidgetProgressBarFill,
+                  {
+                    width: `${progress * 100}%`,
+                    backgroundColor: theme.accent,
+                  },
+                ]}
+              />
+            </View>
           </TouchableOpacity>
+
+          {/* Single Center Play/Pause Button (No Spotify skipping) */}
+          <View style={styles.anthemWidgetControlsRow}>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={onTogglePlay}
+              hitSlop={{ top: 10, bottom: 10, left: 14, right: 14 }}
+              style={styles.anthemWidgetCenterPlayBtn}
+            >
+              <Ionicons
+                name={isPlaying ? 'pause' : 'play'}
+                size={22}
+                color={theme.textPrimary}
+              />
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
-    </View>
-  );
-};
+    );
+  };
 
 
 
@@ -1283,7 +1286,7 @@ export interface ProfileModalProps {
   initialScrapbookPosts?: ScrapbookPostItem[];
   isOwner?: boolean;
   profileData?: StudentProfileData | null;
-  onOpenScannedProfile?: (identifier: string) => void;
+  onOpenScannedProfile?: (identifier: string, campusId?: string) => void;
 }
 
 export const ProfileModal: React.FC<ProfileModalProps> = ({
@@ -1311,7 +1314,74 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const storePebbleMoments = useVaultStore((s) => s.pebbleMoments);
   const hasDroppedToday = useVaultStore((s) => s.hasDroppedToday);
   const savedProfile = useVaultStore((s) => s.userProfile);
+  const friendships = useVaultStore((s) => s.friendships);
+  const sendFriendRequestTo = useVaultStore((s) => s.sendFriendRequestTo);
+  const acceptFriendRequestById = useVaultStore((s) => s.acceptFriendRequestById);
+  const removeFriendshipById = useVaultStore((s) => s.removeFriendshipById);
   const [realStats, setRealStats] = useState<UserRealStats | null>(null);
+  const [isFounderSession, setIsFounderSession] = useState(false);
+  const [isOwnerFriendsModalOpen, setIsOwnerFriendsModalOpen] = useState(false);
+  const [friendsSearchQuery, setFriendsSearchQuery] = useState('');
+  const [crewSheetTab, setCrewSheetTab] = useState<'all' | 'mutual'>('all');
+  const [friendActionConfirm, setFriendActionConfirm] = useState<{
+    mode: 'cancel' | 'unfriend';
+    friendshipId: string;
+    name: string;
+    avatar?: string;
+  } | null>(null);
+  const [peerFriendsList, setPeerFriendsList] = useState<
+    Array<{ friendshipId: string; id: string; name: string; handle: string; avatar: string; department: string }>
+  >([]);
+
+  const acceptedFriends = useMemo(() => {
+    const me = (currentUserId || '').toLowerCase().trim();
+    const myHandle = (savedProfile?.username || '').replace(/^@/, '').toLowerCase().trim();
+    const seen = new Set<string>();
+    const list: Array<{ friendshipId: string; id: string; name: string; handle: string; avatar: string; department: string }> = [];
+    for (const f of friendships || []) {
+      if (f.status !== 'accepted') continue;
+      const reqId = (f.requesterId || '').toLowerCase().trim();
+      const reqH = (f.requesterHandle || '').replace(/^@/, '').toLowerCase().trim();
+      const isRequesterMe = (me && reqId === me) || (myHandle && reqH === myHandle);
+      const id = isRequesterMe ? f.addresseeId : f.requesterId;
+      const handle = (isRequesterMe ? f.addresseeHandle : f.requesterHandle) || '';
+      const key = (handle.replace(/^@/, '').toLowerCase().trim() || id.toLowerCase().trim());
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      list.push({
+        friendshipId: f.id,
+        id,
+        name: (isRequesterMe ? f.addresseeName : f.requesterName) || 'Friend',
+        handle,
+        avatar: (isRequesterMe ? f.addresseeAvatar : f.requesterAvatar) || '',
+        department: (isRequesterMe ? f.addresseeDepartment : f.requesterDepartment) || '',
+      });
+    }
+    return list;
+  }, [friendships, currentUserId, savedProfile?.username]);
+
+  useEffect(() => {
+    if (!visible || !effectiveIsOwner) {
+      setIsFounderSession(false);
+      return;
+    }
+    useVaultStore.getState().refreshFriendships().catch(() => {});
+    let mounted = true;
+    supabase.auth
+      .getUser()
+      .then(({ data }) => {
+        if (!mounted) return;
+        const email = (data?.user?.email || '').trim().toLowerCase();
+        const matchesCurrentUser = Boolean(data?.user?.id && data.user.id === currentUserId);
+        setIsFounderSession(Boolean(email && APPROVED_ADMIN_EMAILS[email] && matchesCurrentUser));
+      })
+      .catch(() => {
+        if (mounted) setIsFounderSession(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [visible, effectiveIsOwner, currentUserId]);
 
   // Profile Identity
   const [name, setName] = useState(profileData?.name || savedProfile?.name || 'Alex Rivera');
@@ -1332,6 +1402,147 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const activeDepartment = !effectiveIsOwner ? (profileData?.department || "Campus '26") : department;
   const activeAvatarTag = !effectiveIsOwner ? (profileData?.avatarTag || "that's them") : avatarTag;
   const activeAvatarUri = !effectiveIsOwner ? (profileData?.avatarUri || avatarUri) : avatarUri;
+
+  const peerTargetId = (profileData as any)?.id || `user-${String(activeUsername || '').replace(/^@/, '').toLowerCase().trim()}`;
+  const peerFriendship = useMemo(() => {
+    if (effectiveIsOwner) return null;
+    const me = (currentUserId || '').toLowerCase().trim();
+    const myHandle = (savedProfile?.username || '').replace(/^@/, '').toLowerCase().trim();
+    const targetId = String(peerTargetId || '').toLowerCase().trim();
+    const targetHandle = String(activeUsername || '').replace(/^@/, '').toLowerCase().trim();
+    const matches = (friendships || []).filter((f) => {
+      const reqId = (f.requesterId || '').toLowerCase().trim();
+      const addrId = (f.addresseeId || '').toLowerCase().trim();
+      const reqH = (f.requesterHandle || '').replace(/^@/, '').toLowerCase().trim();
+      const addrH = (f.addresseeHandle || '').replace(/^@/, '').toLowerCase().trim();
+      const isReqMe = (me && reqId === me) || (myHandle && reqH === myHandle);
+      const isAddrMe = (me && addrId === me) || (myHandle && addrH === myHandle);
+      const isReqTarget = (targetId && reqId === targetId) || (targetHandle && reqH === targetHandle);
+      const isAddrTarget = (targetId && addrId === targetId) || (targetHandle && addrH === targetHandle);
+      return (isReqMe && isAddrTarget) || (isAddrMe && isReqTarget);
+    });
+    return matches.find((f) => f.status === 'accepted') || matches[0] || null;
+  }, [effectiveIsOwner, friendships, currentUserId, savedProfile?.username, peerTargetId, activeUsername]);
+
+  const peerFriendStatus: 'none' | 'outgoing' | 'incoming' | 'friends' = useMemo(() => {
+    if (!peerFriendship) return 'none';
+    if (peerFriendship.status === 'accepted') return 'friends';
+    const me = (currentUserId || '').toLowerCase().trim();
+    const myHandle = (savedProfile?.username || '').replace(/^@/, '').toLowerCase().trim();
+    const reqId = (peerFriendship.requesterId || '').toLowerCase().trim();
+    const reqH = (peerFriendship.requesterHandle || '').replace(/^@/, '').toLowerCase().trim();
+    return (me && reqId === me) || (myHandle && reqH === myHandle) ? 'outgoing' : 'incoming';
+  }, [peerFriendship, currentUserId, savedProfile?.username]);
+
+  useEffect(() => {
+    if (!visible || effectiveIsOwner) {
+      setPeerFriendsList([]);
+      return;
+    }
+    let mounted = true;
+    const targetId = String(peerTargetId || '').trim();
+    const targetHandle = String(activeUsername || '').replace(/^@/, '').trim();
+    fetchCampusFriendships(targetId, targetHandle)
+      .then((rows) => {
+        if (!mounted) return;
+        const tIdLower = targetId.toLowerCase();
+        const tHLower = targetHandle.toLowerCase();
+        const seen = new Set<string>();
+        const mapped: Array<{ friendshipId: string; id: string; name: string; handle: string; avatar: string; department: string }> = [];
+        for (const f of rows || []) {
+          if (f.status !== 'accepted') continue;
+          const reqId = (f.requesterId || '').toLowerCase().trim();
+          const reqH = (f.requesterHandle || '').replace(/^@/, '').toLowerCase().trim();
+          const isReqTarget = (tIdLower && reqId === tIdLower) || (tHLower && reqH === tHLower);
+          const id = isReqTarget ? f.addresseeId : f.requesterId;
+          const handle = (isReqTarget ? f.addresseeHandle : f.requesterHandle) || '';
+          const key = (handle.replace(/^@/, '').toLowerCase().trim() || id.toLowerCase().trim());
+          if (!key || seen.has(key)) continue;
+          seen.add(key);
+          mapped.push({
+            friendshipId: f.id,
+            id,
+            name: (isReqTarget ? f.addresseeName : f.requesterName) || 'Friend',
+            handle,
+            avatar: (isReqTarget ? f.addresseeAvatar : f.requesterAvatar) || '',
+            department: (isReqTarget ? f.addresseeDepartment : f.requesterDepartment) || '',
+          });
+        }
+        setPeerFriendsList(mapped);
+      })
+      .catch(() => {
+        if (mounted) setPeerFriendsList([]);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [visible, effectiveIsOwner, peerTargetId, activeUsername]);
+
+  const mutualFriends = useMemo(() => {
+    if (effectiveIsOwner) return [];
+    const myIds = new Set(acceptedFriends.map((f) => f.id.toLowerCase().trim()).filter(Boolean));
+    const myHandles = new Set(
+      acceptedFriends.map((f) => f.handle.replace(/^@/, '').toLowerCase().trim()).filter(Boolean)
+    );
+    return peerFriendsList.filter((pf) => {
+      const pId = pf.id.toLowerCase().trim();
+      const pH = pf.handle.replace(/^@/, '').toLowerCase().trim();
+      return (pId && myIds.has(pId)) || (pH && myHandles.has(pH));
+    });
+  }, [effectiveIsOwner, acceptedFriends, peerFriendsList]);
+
+  const displayedCrew = effectiveIsOwner ? acceptedFriends : peerFriendsList;
+
+  const handlePeerFriendAction = () => {
+    safeHaptics.impactLight();
+    if (peerFriendStatus === 'none') {
+      sendFriendRequestTo({
+        id: peerTargetId,
+        handle: activeUsername,
+        name: activeName,
+        avatar: activeAvatarUri,
+        department: activeDepartment,
+      });
+      showToast(`Friend request sent to ${activeName} ✨`);
+    } else if (peerFriendStatus === 'incoming' && peerFriendship) {
+      acceptFriendRequestById(peerFriendship.id);
+      showToast(`You and ${activeName} are now friends 🤝`);
+    } else if (peerFriendStatus === 'outgoing' && peerFriendship) {
+      setFriendActionConfirm({
+        mode: 'cancel',
+        friendshipId: peerFriendship.id,
+        name: activeName,
+        avatar: activeAvatarUri,
+      });
+    } else if (peerFriendStatus === 'friends' && peerFriendship) {
+      setFriendActionConfirm({
+        mode: 'unfriend',
+        friendshipId: peerFriendship.id,
+        name: activeName,
+        avatar: activeAvatarUri,
+      });
+    }
+  };
+
+  const isEshanOwner = useMemo(() => {
+    if (!effectiveIsOwner) return false;
+    if (isFounderSession) return true;
+    const uname = String(savedProfile?.username || username || '')
+      .replace(/^@/, '')
+      .trim()
+      .toLowerCase();
+    const dname = String(savedProfile?.name || name || '')
+      .trim()
+      .toLowerCase();
+    return (
+      uname === 'eshan' ||
+      uname === 'esnan' ||
+      uname.startsWith('eshan') ||
+      uname.startsWith('esnan') ||
+      dname === 'eshan' ||
+      dname.startsWith('eshan ')
+    );
+  }, [effectiveIsOwner, isFounderSession, savedProfile?.username, savedProfile?.name, username, name]);
 
   // Fetch authentic real-time stats from Supabase whenever the profile opens or target changes
   useEffect(() => {
@@ -1565,7 +1776,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 player.currentTime = activeSong.startOffset;
               }
             } catch { }
-          }).catch(() => {});
+          }).catch(() => { });
         } else {
           player.replace(preview);
         }
@@ -1742,7 +1953,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       setPeerPinnedPhotos([]);
     }
     fetchProfilePinnedPhotos({
-      id: effectiveIsOwner ? currentUserId : undefined,
+      id: effectiveIsOwner ? currentUserId : (profileData as any)?.id,
       username: activeUsername,
     }).then((rows) => {
       if (!isMounted) return;
@@ -1844,7 +2055,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     setScrapbookPosts(next);
     updateProfilePinnedPhotoOrder(
       next.map((p, i) => ({ id: p.id, sortOrder: i }))
-    ).catch(() => {});
+    ).catch(() => { });
   };
 
   const handleReplaceScrapbookPhoto = async (id: string) => {
@@ -1901,7 +2112,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     if (selectedPostForInspect?.id === id) {
       setSelectedPostForInspect(null);
     }
-    deleteProfilePinnedPhoto(id).catch(() => {});
+    deleteProfilePinnedPhoto(id).catch(() => { });
     showToast('Photo removed from desk');
   };
 
@@ -2544,7 +2755,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         const current = useVaultStore.getState().userProfile.placedEmojis || [];
         const next = current.map((it: any) => (it.id === id || it.emojiId === id ? { ...it, x, y } : it));
         useVaultStore.getState().setUserProfile({ placedEmojis: next });
-      } catch {}
+      } catch { }
     }
   };
 
@@ -2553,7 +2764,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     if (!id) return;
     try {
       safeHaptics.impactMedium();
-    } catch {}
+    } catch { }
     setPlacedEmojis((prev) => {
       const next = prev.filter((it) => it.id !== id && it.emojiId !== id);
       return next;
@@ -2574,7 +2785,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const handleAddEmoji = (preset: IosEmojiData) => {
     try {
       safeHaptics.impactLight();
-    } catch {}
+    } catch { }
 
     const seed = (placedEmojis.length * 43) % 60;
     const spawnX = Math.max(10, Math.min(STAGE_WIDTH - preset.width - 10, 20 + seed * 3.4));
@@ -2597,7 +2808,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       try {
         const current = useVaultStore.getState().userProfile.placedEmojis || [];
         useVaultStore.getState().setUserProfile({ placedEmojis: [...current, newItem] });
-      } catch {}
+      } catch { }
     }
     showToast(`Added ${preset.char}`);
   };
@@ -2709,10 +2920,123 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         );
       });
 
+  const dismissX = useRef(new RNAnimated.Value(0)).current;
+  const dismissY = useRef(new RNAnimated.Value(0)).current;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (visible) {
+      dismissX.setValue(0);
+      dismissY.setValue(0);
+    }
+  }, [visible, dismissX, dismissY]);
+
+  const headerDragDownPan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_evt, g) =>
+        g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.15,
+      onMoveShouldSetPanResponder: (_evt, g) =>
+        g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.15,
+      onPanResponderMove: (_evt, g) => {
+        if (g.dy > 0) {
+          dismissY.setValue(g.dy);
+        }
+      },
+      onPanResponderRelease: (_evt, g) => {
+        if (g.dy > 65 || g.vy > 0.4) {
+          safeHaptics.impactLight();
+          RNAnimated.timing(dismissY, {
+            toValue: Dimensions.get('window').height,
+            duration: 160,
+            useNativeDriver: true,
+          }).start(() => onCloseRef.current());
+        } else {
+          RNAnimated.spring(dismissY, {
+            toValue: 0,
+            damping: 22,
+            stiffness: 280,
+            useNativeDriver: true,
+          }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        RNAnimated.spring(dismissY, {
+          toValue: 0,
+          damping: 22,
+          stiffness: 280,
+          useNativeDriver: true,
+        }).start();
+      },
+    })
+  ).current;
+
+  const leftEdgeBackPan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponderCapture: () => false,
+      onMoveShouldSetPanResponderCapture: (_evt, g) =>
+        g.dx > 8 && Math.abs(g.dx) > Math.abs(g.dy) * 1.15,
+      onMoveShouldSetPanResponder: (_evt, g) =>
+        g.dx > 8 && Math.abs(g.dx) > Math.abs(g.dy) * 1.15,
+      onPanResponderMove: (_evt, g) => {
+        if (g.dx > 0) {
+          dismissX.setValue(g.dx);
+        }
+      },
+      onPanResponderRelease: (_evt, g) => {
+        if (g.dx > 55 || g.vx > 0.35) {
+          safeHaptics.impactLight();
+          RNAnimated.timing(dismissX, {
+            toValue: Dimensions.get('window').width,
+            duration: 160,
+            useNativeDriver: true,
+          }).start(() => onCloseRef.current());
+        } else {
+          RNAnimated.spring(dismissX, {
+            toValue: 0,
+            damping: 22,
+            stiffness: 280,
+            useNativeDriver: true,
+          }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        RNAnimated.spring(dismissX, {
+          toValue: 0,
+          damping: 22,
+          stiffness: 280,
+          useNativeDriver: true,
+        }).start();
+      },
+    })
+  ).current;
+
   return (
-    <Modal visible={visible} animationType="slide" transparent={false} statusBarTranslucent>
+    <Modal visible={visible} animationType="slide" transparent={false} statusBarTranslucent onRequestClose={onClose}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <View style={[styles.rootContainer, { backgroundColor: theme.bg, paddingTop: insets.top }]}>
+      <RNAnimated.View
+        style={[
+          styles.rootContainer,
+          {
+            backgroundColor: theme.bg,
+            paddingTop: insets.top,
+            transform: [{ translateX: dismissX }, { translateY: dismissY }],
+          },
+        ]}
+      >
+        {/* Left-edge iOS/Instagram swipe back strip */}
+        <View
+          {...leftEdgeBackPan.panHandlers}
+          style={{
+            position: 'absolute',
+            top: insets.top + 56,
+            bottom: 0,
+            left: 0,
+            width: 36,
+            zIndex: 120,
+          }}
+        />
+
         {/* Hidden Audio Player VideoView Surface (Enables Native Audio Streaming on Android/iOS) */}
         <VideoView
           player={player}
@@ -2720,8 +3044,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           nativeControls={false}
         />
 
-        {/* Top Header Bar */}
-        <View style={styles.topBar}>
+        {/* Top Header Bar (supports swipe-down to close) */}
+        <View style={styles.topBar} {...headerDragDownPan.panHandlers}>
           {/* Left: Close Button */}
           <TouchableOpacity
             activeOpacity={0.75}
@@ -2739,8 +3063,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               {isCustomizing
                 ? 'CUSTOMIZING CORNER'
                 : effectiveIsOwner
-                ? 'WELCOME TO MY CORNER'
-                : `${activeName.toUpperCase()}'S CORNER`}
+                  ? 'WELCOME TO MY CORNER'
+                  : `${activeName.toUpperCase()}'S CORNER`}
             </Text>
             <Text style={[styles.cornerTitleSpark, { color: theme.accent }]}>✦</Text>
           </View>
@@ -2843,865 +3167,1044 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             </TouchableOpacity>
           </View>
         ) : (
-        <ScrollView
-          scrollEnabled={scrollEnabled}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={[
-            styles.scrollContent,
-            { paddingBottom: insets.bottom + (isCustomizing ? 140 : 48) },
-          ]}
-        >
-          {/* ============================================================ */}
-          {/* 1. SEAMLESS CORNER CANVAS (Draggable Emojis & Avatar)        */}
-          {/* ============================================================ */}
-          <TouchableOpacity
-            activeOpacity={1}
-            onLongPress={!isCustomizing && effectiveIsOwner && !isAccountLocked ? handleToggleCustomize : undefined}
-            delayLongPress={320}
-            style={styles.deskStageWrapper}
+          <ScrollView
+            scrollEnabled={scrollEnabled}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[
+              styles.scrollContent,
+              { paddingBottom: insets.bottom + (isCustomizing ? 140 : 48) },
+            ]}
           >
-            {/* Guide hint when in customize mode */}
-            {isCustomizing && (
-              <View style={styles.decoratingGuideRow}>
-                <Ionicons name="move-outline" size={12} color={theme.textSecondary} />
-                <Text style={[styles.decoratingGuideText, { color: theme.textSecondary }]}>
-                  Drag emojis · Tap props or name to edit
-                </Text>
-              </View>
-            )}
-
-            <Animated.View
-              style={[
-                styles.cornerCanvasStage,
-                animatedCanvasStyle,
-                isCustomizing && [
-                  styles.cornerCanvasStageCustomizing,
-                  { borderColor: theme.borderColor },
-                ],
-              ]}
+            {/* ============================================================ */}
+            {/* 1. SEAMLESS CORNER CANVAS (Draggable Emojis & Avatar)        */}
+            {/* ============================================================ */}
+            <TouchableOpacity
+              activeOpacity={1}
+              onLongPress={!isCustomizing && effectiveIsOwner && !isAccountLocked ? handleToggleCustomize : undefined}
+              delayLongPress={320}
+              style={styles.deskStageWrapper}
             >
-              {/* ============================================================ */}
-              {/* ANCHORED DESK CENTERPIECE (Avatar, Tilted Pill, Name, Handle, Socials) */}
-              {/* Fixed in place: user cannot move this centerpiece!           */}
-              {/* ============================================================ */}
-              <View style={styles.anchoredCenterpiece} pointerEvents="box-none">
-                {/* 1. Squircle Avatar + Tilted Olive Pill */}
-                <View style={styles.avatarCardCenter}>
-                  <TouchableOpacity
-                    activeOpacity={isCustomizing ? 0.75 : 1}
-                    onPress={isCustomizing ? handlePickAvatar : undefined}
-                    style={[
-                      styles.avatarFrame,
-                      { borderColor: isDark ? theme.cardBg : '#FFFFFF' },
-                    ]}
-                  >
-                    <Image source={{ uri: activeAvatarUri }} style={styles.avatarPhoto} />
-                    {isCustomizing && (
-                      <View style={styles.avatarEditCameraBadge}>
-                        <Ionicons name="camera" size={13} color="#FFFFFF" />
-                      </View>
-                    )}
-                  </TouchableOpacity>
-
-                  {/* Tilted "that's me" / "that's them" Capsule Pill with Retro Pixel Cursor & Playful Wiggle */}
-                  <TouchableOpacity
-                    activeOpacity={0.85}
-                    onPress={handlePillPress}
-                    style={styles.tiltedPillAnchor}
-                  >
-                    <Animated.View style={animatedPillStyle}>
-                      <View style={styles.tiltedPillCapsule}>
-                        {isEditingBubble ? (
-                          <View style={styles.inlineBubbleEditRow}>
-                            <TextInput
-                              value={avatarTag}
-                              onChangeText={setAvatarTag}
-                              onBlur={() => setIsEditingBubble(false)}
-                              onSubmitEditing={() => setIsEditingBubble(false)}
-                              autoFocus
-                              maxLength={22}
-                              placeholder="that's me"
-                              placeholderTextColor="rgba(255,255,255,0.7)"
-                              style={styles.tiltedPillInput}
-                            />
-                            <TouchableOpacity onPress={() => setIsEditingBubble(false)}>
-                              <Ionicons name="checkmark-circle" size={13} color="#FFFFFF" />
-                            </TouchableOpacity>
-                          </View>
-                        ) : (
-                          <View style={styles.tiltedPillContent}>
-                            <Text style={styles.tiltedPillText}>{activeAvatarTag}</Text>
-                            {isCustomizing && (
-                              <Ionicons name="pencil" size={10.5} color="#FFF7D2" style={{ marginLeft: 4 }} />
-                            )}
-                          </View>
-                        )}
-                      </View>
-
-                      {/* Retro Pixel Pointer Arrow */}
-                      <View style={styles.retroCursorWrap} pointerEvents="none">
-                        <PixelCursor size={18} />
-                      </View>
-                    </Animated.View>
-                  </TouchableOpacity>
+              {/* Guide hint when in customize mode */}
+              {isCustomizing && (
+                <View style={styles.decoratingGuideRow}>
+                  <Ionicons name="move-outline" size={12} color={theme.textSecondary} />
+                  <Text style={[styles.decoratingGuideText, { color: theme.textSecondary }]}>
+                    Drag emojis · Tap props or name to edit
+                  </Text>
                 </View>
+              )}
 
-                {/* 2. "Hi, I'm {activeName}" Inside the Canvas */}
-                <View style={styles.canvasNameBlockWrap}>
-                  {isEditingName ? (
-                    <View style={styles.inlineNameEditBox}>
-                      <Text style={[styles.profileTitle, { color: theme.textPrimary }]}>Hi, I'm </Text>
-                      <TextInput
-                        value={name}
-                        onChangeText={setName}
-                        onBlur={() => setIsEditingName(false)}
-                        onSubmitEditing={() => setIsEditingName(false)}
-                        autoFocus
-                        style={[
-                          styles.inlineNameInput,
-                          {
-                            color: theme.textPrimary,
-                            borderBottomColor: theme.accent,
-                          },
-                        ]}
-                      />
-                      <TouchableOpacity
-                        onPress={() => setIsEditingName(false)}
-                        style={styles.nameDoneIconBtn}
-                      >
-                        <Ionicons name="checkmark-circle" size={20} color="#10B981" />
-                      </TouchableOpacity>
-                    </View>
-                  ) : (
+              <Animated.View
+                style={[
+                  styles.cornerCanvasStage,
+                  animatedCanvasStyle,
+                  isCustomizing && [
+                    styles.cornerCanvasStageCustomizing,
+                    { borderColor: theme.borderColor },
+                  ],
+                ]}
+              >
+                {/* ============================================================ */}
+                {/* ANCHORED DESK CENTERPIECE (Avatar, Tilted Pill, Name, Handle, Socials) */}
+                {/* Fixed in place: user cannot move this centerpiece!           */}
+                {/* ============================================================ */}
+                <View style={styles.anchoredCenterpiece} pointerEvents="box-none">
+                  {/* 1. Squircle Avatar + Tilted Olive Pill */}
+                  <View style={styles.avatarCardCenter}>
                     <TouchableOpacity
                       activeOpacity={isCustomizing ? 0.75 : 1}
-                      onPress={() => isCustomizing && setIsEditingName(true)}
-                      style={styles.titleClickWrapper}
+                      onPress={isCustomizing ? handlePickAvatar : undefined}
+                      style={[
+                        styles.avatarFrame,
+                        { borderColor: isDark ? theme.cardBg : '#FFFFFF' },
+                      ]}
                     >
-                      <Text style={[styles.profileTitle, { color: theme.textPrimary }]}>
-                        Hi, I'm {activeName}
-                      </Text>
+                      <Image source={{ uri: activeAvatarUri }} style={styles.avatarPhoto} />
                       {isCustomizing && (
-                        <View style={[styles.editPencilBadge, { backgroundColor: theme.cardBg }]}>
-                          <Ionicons name="pencil" size={13} color={theme.accent} />
+                        <View style={styles.avatarEditCameraBadge}>
+                          <Ionicons name="camera" size={13} color="#FFFFFF" />
                         </View>
                       )}
                     </TouchableOpacity>
-                  )}
-                </View>
 
-                {/* 3. Unique Handle (@username#4821 Discord style) */}
-                <View style={styles.canvasUsernameWrap}>
-                  {isEditingUsername ? (
-                    <View style={styles.inlineUsernameEditBox}>
-                      <Text style={[styles.atSymbol, { color: theme.textSecondary }]}>@</Text>
-                      <TextInput
-                        value={username}
-                        onChangeText={(txt) => setUsername(txt.toLowerCase().replace(/[^a-z0-9_.]/g, ''))}
-                        onBlur={() => setIsEditingUsername(false)}
-                        onSubmitEditing={() => setIsEditingUsername(false)}
-                        autoFocus
-                        maxLength={18}
-                        autoCapitalize="none"
-                        placeholder="username"
-                        placeholderTextColor={theme.textSecondary}
-                        style={[
-                          styles.inlineUsernameInput,
-                          { color: theme.textPrimary, borderBottomColor: theme.accent },
-                        ]}
-                      />
-                      {/* Reroll 4-digit Discriminator Tag */}
+                    {/* Tilted "that's me" / "that's them" Capsule Pill with Retro Pixel Cursor & Playful Wiggle */}
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      onPress={handlePillPress}
+                      style={styles.tiltedPillAnchor}
+                    >
+                      <Animated.View style={animatedPillStyle}>
+                        <View style={styles.tiltedPillCapsule}>
+                          {isEditingBubble ? (
+                            <View style={styles.inlineBubbleEditRow}>
+                              <TextInput
+                                value={avatarTag}
+                                onChangeText={setAvatarTag}
+                                onBlur={() => setIsEditingBubble(false)}
+                                onSubmitEditing={() => setIsEditingBubble(false)}
+                                autoFocus
+                                maxLength={22}
+                                placeholder="that's me"
+                                placeholderTextColor="rgba(255,255,255,0.7)"
+                                style={styles.tiltedPillInput}
+                              />
+                              <TouchableOpacity onPress={() => setIsEditingBubble(false)}>
+                                <Ionicons name="checkmark-circle" size={13} color="#FFFFFF" />
+                              </TouchableOpacity>
+                            </View>
+                          ) : (
+                            <View style={styles.tiltedPillContent}>
+                              <Text style={styles.tiltedPillText}>{activeAvatarTag}</Text>
+                              {isCustomizing && (
+                                <Ionicons name="pencil" size={10.5} color="#FFF7D2" style={{ marginLeft: 4 }} />
+                              )}
+                            </View>
+                          )}
+                        </View>
+
+                        {/* Retro Pixel Pointer Arrow */}
+                        <View style={styles.retroCursorWrap} pointerEvents="none">
+                          <PixelCursor size={18} />
+                        </View>
+                      </Animated.View>
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* 2. "Hi, I'm {activeName}" Inside the Canvas */}
+                  <View style={styles.canvasNameBlockWrap}>
+                    {isEditingName ? (
+                      <View style={styles.inlineNameEditBox}>
+                        <Text style={[styles.profileTitle, { color: theme.textPrimary }]}>Hi, I'm </Text>
+                        <TextInput
+                          value={name}
+                          onChangeText={setName}
+                          onBlur={() => setIsEditingName(false)}
+                          onSubmitEditing={() => setIsEditingName(false)}
+                          autoFocus
+                          style={[
+                            styles.inlineNameInput,
+                            {
+                              color: theme.textPrimary,
+                              borderBottomColor: theme.accent,
+                            },
+                          ]}
+                        />
+                        <TouchableOpacity
+                          onPress={() => setIsEditingName(false)}
+                          style={styles.nameDoneIconBtn}
+                        >
+                          <Ionicons name="checkmark-circle" size={20} color="#10B981" />
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
+                      <TouchableOpacity
+                        activeOpacity={isCustomizing ? 0.75 : 1}
+                        onPress={() => isCustomizing && setIsEditingName(true)}
+                        style={styles.titleClickWrapper}
+                      >
+                        <Text style={[styles.profileTitle, { color: theme.textPrimary }]}>
+                          Hi, I'm {activeName}
+                        </Text>
+                        {isCustomizing && (
+                          <View style={[styles.editPencilBadge, { backgroundColor: theme.cardBg }]}>
+                            <Ionicons name="pencil" size={13} color={theme.accent} />
+                          </View>
+                        )}
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  {/* 3. Unique Handle (@username#4821 Discord style) */}
+                  <View style={styles.canvasUsernameWrap}>
+                    {isEditingUsername ? (
+                      <View style={styles.inlineUsernameEditBox}>
+                        <Text style={[styles.atSymbol, { color: theme.textSecondary }]}>@</Text>
+                        <TextInput
+                          value={username}
+                          onChangeText={(txt) => setUsername(txt.toLowerCase().replace(/[^a-z0-9_.]/g, ''))}
+                          onBlur={() => setIsEditingUsername(false)}
+                          onSubmitEditing={() => setIsEditingUsername(false)}
+                          autoFocus
+                          maxLength={18}
+                          autoCapitalize="none"
+                          placeholder="username"
+                          placeholderTextColor={theme.textSecondary}
+                          style={[
+                            styles.inlineUsernameInput,
+                            { color: theme.textPrimary, borderBottomColor: theme.accent },
+                          ]}
+                        />
+                        {/* Reroll 4-digit Discriminator Tag */}
+                        <TouchableOpacity
+                          activeOpacity={0.75}
+                          onPress={handleRerollDiscriminator}
+                          style={[
+                            styles.discriminatorRerollBtn,
+                            { backgroundColor: theme.cardBg, borderColor: theme.borderColor },
+                          ]}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        >
+                          <Text style={[styles.discriminatorTagText, { color: theme.accent }]}>
+                            #{discriminator}
+                          </Text>
+                          <Ionicons name="dice-outline" size={13} color={theme.accent} />
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => setIsEditingUsername(false)}>
+                          <Ionicons name="checkmark-circle" size={18} color="#10B981" />
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
                       <TouchableOpacity
                         activeOpacity={0.75}
-                        onPress={handleRerollDiscriminator}
-                        style={[
-                          styles.discriminatorRerollBtn,
-                          { backgroundColor: theme.cardBg, borderColor: theme.borderColor },
-                        ]}
-                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        onPress={() => {
+                          if (isCustomizing) {
+                            setIsEditingUsername(true);
+                          } else {
+                            safeHaptics.impactLight();
+                            setIsQrModalOpen(true);
+                          }
+                        }}
+                        style={styles.usernamePill}
+                        hitSlop={{ top: 8, bottom: 8, left: 10, right: 10 }}
+                        accessibilityLabel={isCustomizing ? 'Edit username' : 'Open profile QR code'}
                       >
-                        <Text style={[styles.discriminatorTagText, { color: theme.accent }]}>
-                          #{discriminator}
+                        <Text style={[styles.usernameText, { color: theme.textSecondary }]}>
+                          @{activeUsername}
+                          <Text style={[styles.usernameDiscriminator, { color: theme.accent }]}>
+                            #{activeDiscriminator}
+                          </Text>
                         </Text>
-                        <Ionicons name="dice-outline" size={13} color={theme.accent} />
+                        {isCustomizing ? (
+                          <Ionicons name="pencil" size={12} color={theme.accent} style={{ marginLeft: 4.5 }} />
+                        ) : (
+                          <Ionicons name="qr-code-outline" size={13} color={theme.accent} style={{ marginLeft: 5.5 }} />
+                        )}
                       </TouchableOpacity>
-                      <TouchableOpacity onPress={() => setIsEditingUsername(false)}>
-                        <Ionicons name="checkmark-circle" size={18} color="#10B981" />
-                      </TouchableOpacity>
-                    </View>
-                  ) : (
+                    )}
+                  </View>
+
+                  {/* Student Class/Department Badge + Cross-Campus Badge (if visiting another college) */}
+                  {(Boolean(activeDepartment) || (!effectiveIsOwner && Boolean(profileData?.campusId))) && (() => {
+                    const viewerCampus = (useVaultStore.getState().campusId || 'parul.edu').trim().toLowerCase();
+                    const peerCampus = (profileData?.campusId || '').trim().toLowerCase();
+                    const isCrossCampus = !effectiveIsOwner && Boolean(peerCampus) && peerCampus !== viewerCampus;
+                    const campusLabel = peerCampus
+                      .replace(/\.(edu|ac\.in|edu\.in|org|com)$/i, '')
+                      .replace(/[._-]+/g, ' ')
+                      .replace(/\b\w/g, (ch) => ch.toUpperCase());
+                    return (
+                      <View style={styles.studentMetaBadgeRow}>
+                        {Boolean(activeDepartment) && (
+                          <View
+                            style={[
+                              styles.studentDeptBadge,
+                              { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)' },
+                            ]}
+                          >
+                            <Text style={[styles.studentDeptBadgeText, { color: theme.textSecondary }]}>
+                              {activeDepartment}
+                            </Text>
+                          </View>
+                        )}
+                        {isCrossCampus && Boolean(campusLabel) && (
+                          <View
+                            style={[
+                              styles.studentDeptBadge,
+                              {
+                                backgroundColor: isDark ? 'rgba(99,102,241,0.18)' : 'rgba(99,102,241,0.10)',
+                                borderWidth: 1,
+                                borderColor: isDark ? 'rgba(129,140,248,0.32)' : 'rgba(99,102,241,0.22)',
+                              },
+                            ]}
+                          >
+                            <Text style={[styles.studentDeptBadgeText, { color: isDark ? '#A5B4FC' : '#4F46E5' }]}>
+                              🎓 {campusLabel}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })()}
+
+                  {/* Unified Polaroid-Fan Crew Pill (Shows Crew + Mutuals, plus Embedded + Add / ✓ on Peer Desks) */}
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      alignSelf: 'center',
+                      marginTop: 8,
+                      marginBottom: 2,
+                      paddingLeft: 10,
+                      paddingRight: effectiveIsOwner ? 11 : 5,
+                      paddingVertical: 4.5,
+                      borderRadius: 24,
+                      backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.82)',
+                      borderWidth: 1,
+                      borderColor: theme.borderColor,
+                      shadowColor: '#000',
+                      shadowOpacity: 0.05,
+                      shadowRadius: 6,
+                      shadowOffset: { width: 0, height: 2 },
+                      elevation: 2,
+                    }}
+                  >
+                    {/* Left Zone: Open Crew & Mutuals Sheet */}
                     <TouchableOpacity
-                      activeOpacity={0.75}
+                      activeOpacity={0.8}
                       onPress={() => {
-                        if (isCustomizing) {
-                          setIsEditingUsername(true);
-                        } else {
-                          safeHaptics.impactLight();
-                          setIsQrModalOpen(true);
-                        }
+                        safeHaptics.impactLight();
+                        setFriendsSearchQuery('');
+                        setCrewSheetTab(!effectiveIsOwner && mutualFriends.length > 0 ? 'mutual' : 'all');
+                        setIsOwnerFriendsModalOpen(true);
                       }}
-                      style={styles.usernamePill}
-                      hitSlop={{ top: 8, bottom: 8, left: 10, right: 10 }}
-                      accessibilityLabel={isCustomizing ? 'Edit username' : 'Open profile QR code'}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 8,
+                        paddingVertical: 1.5,
+                        paddingRight: effectiveIsOwner ? 0 : 8,
+                      }}
                     >
-                      <Text style={[styles.usernameText, { color: theme.textSecondary }]}>
-                        @{activeUsername}
-                        <Text style={[styles.usernameDiscriminator, { color: theme.accent }]}>
-                          #{activeDiscriminator}
+                      {/* Mini Fanned Polaroid Stack (Dynamic width so 1/2/3 cards hug tightly) */}
+                      {(() => {
+                        const previewList =
+                          !effectiveIsOwner && mutualFriends.length > 0
+                            ? mutualFriends.slice(0, 3)
+                            : displayedCrew.slice(0, 3);
+                        const stackWidth =
+                          previewList.length <= 1 ? 24 : previewList.length === 2 ? 31 : 38;
+                        return (
+                          <View style={{ width: stackWidth, height: 26, justifyContent: 'center', alignItems: 'center' }}>
+                            {previewList.length === 0 ? (
+                              <View
+                                style={{
+                                  width: 24,
+                                  height: 24,
+                                  borderRadius: 7,
+                                  backgroundColor: `${theme.accent}18`,
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  transform: [{ rotate: '-6deg' }],
+                                }}
+                              >
+                                <Ionicons name="people" size={13} color={theme.accent} />
+                              </View>
+                            ) : (
+                              previewList.map((f, idx) => {
+                                const tilts = previewList.length === 1 ? ['-4deg'] : ['-10deg', '3deg', '11deg'];
+                                const offsets = [
+                                  { left: 0, top: 2 },
+                                  { left: 7, top: 0 },
+                                  { left: 14, top: 2 },
+                                ];
+                                return (
+                                  <View
+                                    key={f.friendshipId || f.id}
+                                    style={{
+                                      position: 'absolute',
+                                      left: offsets[idx]?.left ?? idx * 7,
+                                      top: offsets[idx]?.top ?? 1,
+                                      width: 20,
+                                      height: 24,
+                                      padding: 1.5,
+                                      paddingBottom: 3.5,
+                                      borderRadius: 4,
+                                      backgroundColor: '#FFFFFF',
+                                      borderWidth: 0.5,
+                                      borderColor: 'rgba(0,0,0,0.12)',
+                                      shadowColor: '#000',
+                                      shadowOpacity: 0.14,
+                                      shadowRadius: 2,
+                                      shadowOffset: { width: 0, height: 1 },
+                                      elevation: 2 + idx,
+                                      transform: [{ rotate: tilts[idx] || '0deg' }],
+                                    }}
+                                  >
+                                    {f.avatar ? (
+                                      <Image source={{ uri: f.avatar }} style={{ width: '100%', height: '100%', borderRadius: 2 }} />
+                                    ) : (
+                                      <View
+                                        style={{
+                                          width: '100%',
+                                          height: '100%',
+                                          borderRadius: 2,
+                                          backgroundColor: theme.accent,
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                        }}
+                                      >
+                                        <Text style={{ color: '#FFFFFF', fontSize: 7, fontWeight: '800' }}>
+                                          {f.name.slice(0, 1).toUpperCase()}
+                                        </Text>
+                                      </View>
+                                    )}
+                                  </View>
+                                );
+                              })
+                            )}
+                          </View>
+                        );
+                      })()}
+
+                      <View style={{ justifyContent: 'center' }}>
+                        <Text style={{ fontSize: 12.5, fontWeight: '800', color: theme.textPrimary, letterSpacing: -0.1, lineHeight: 15 }}>
+                          {displayedCrew.length} Crew
                         </Text>
-                      </Text>
-                      {isCustomizing ? (
-                        <Ionicons name="pencil" size={12} color={theme.accent} style={{ marginLeft: 4.5 }} />
-                      ) : (
-                        <Ionicons name="qr-code-outline" size={13} color={theme.accent} style={{ marginLeft: 5.5 }} />
+                        {!effectiveIsOwner && mutualFriends.length > 0 && (
+                          <Text style={{ fontSize: 10.5, fontWeight: '600', color: theme.textSecondary, opacity: 0.78, lineHeight: 13 }}>
+                            {mutualFriends.length} mutual
+                          </Text>
+                        )}
+                      </View>
+
+                      {effectiveIsOwner && (
+                        <Ionicons name="chevron-forward" size={13} color={theme.textSecondary} />
                       )}
                     </TouchableOpacity>
-                  )}
+
+                    {/* Right Zone (Peer Desk Only): Compact Icon-Only Relationship Chip */}
+                    {!effectiveIsOwner && (
+                      <>
+                        <View
+                          style={{
+                            width: StyleSheet.hairlineWidth,
+                            height: 18,
+                            backgroundColor: theme.borderColor,
+                            marginRight: 6,
+                          }}
+                        />
+                        <TouchableOpacity
+                          activeOpacity={0.82}
+                          onPress={handlePeerFriendAction}
+                          accessibilityLabel={
+                            peerFriendStatus === 'friends'
+                              ? 'Friends'
+                              : peerFriendStatus === 'outgoing'
+                              ? 'Request sent'
+                              : peerFriendStatus === 'incoming'
+                              ? 'Accept friend request'
+                              : 'Add friend'
+                          }
+                          style={{
+                            width: 28,
+                            height: 28,
+                            borderRadius: 14,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            backgroundColor:
+                              peerFriendStatus === 'friends'
+                                ? isDark
+                                  ? 'rgba(16, 185, 129, 0.22)'
+                                  : '#ECFDF5'
+                                : peerFriendStatus === 'outgoing'
+                                ? isDark
+                                  ? 'rgba(255,255,255,0.1)'
+                                  : '#F4F4F5'
+                                : theme.accent,
+                          }}
+                        >
+                          <Ionicons
+                            name={
+                              peerFriendStatus === 'friends'
+                                ? 'checkmark'
+                                : peerFriendStatus === 'outgoing'
+                                ? 'time-outline'
+                                : 'person-add'
+                            }
+                            size={13.5}
+                            color={
+                              peerFriendStatus === 'friends'
+                                ? '#10B981'
+                                : peerFriendStatus === 'outgoing'
+                                ? theme.textSecondary
+                                : '#FFFFFF'
+                            }
+                          />
+                        </TouchableOpacity>
+                      </>
+                    )}
+                  </View>
+
+                  {/* 4. Minimalist Dynamic Social Links Row (Discord / Bento Style) */}
+                  <View style={styles.canvasSocialsRow}>
+                    {activeSocials.map((link) => {
+                      const cfg =
+                        SOCIAL_PLATFORMS.find((p) => p.id === link.platform) ||
+                        SOCIAL_PLATFORMS[0];
+                      return (
+                        <TouchableOpacity
+                          key={link.id}
+                          activeOpacity={0.65}
+                          onPress={() => handleSocialPress(link)}
+                          style={styles.socialTile}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                          <Ionicons name={cfg.iconName} size={19} color={theme.textPrimary} />
+                        </TouchableOpacity>
+                      );
+                    })}
+
+                    {/* Add Link (+) button in Customize Mode */}
+                    {isCustomizing && (
+                      <TouchableOpacity
+                        activeOpacity={0.75}
+                        onPress={handleOpenAddSocial}
+                        style={[
+                          styles.socialAddTile,
+                          { borderColor: theme.borderColor, backgroundColor: theme.cardBg },
+                        ]}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        <Ionicons name="add" size={14} color={theme.accent} />
+                      </TouchableOpacity>
+                    )}
+                  </View>
                 </View>
 
-                {/* Student Class/Department Badge */}
-                {Boolean(activeDepartment) && (
-                  <View style={styles.studentMetaBadgeRow}>
+                {/* Draggable Real Apple iOS Emojis */}
+                {(activeEmojis || []).map((it) => (
+                  <DraggableIosEmoji
+                    key={it.id}
+                    item={it as PlacedIosEmoji}
+                    onUpdatePosition={handleUpdateEmojiPosition}
+                    onRemove={handleRemoveEmoji}
+                    onTap={handleTapEmoji}
+                    isCustomizing={isCustomizing && effectiveIsOwner}
+                    isEditable={isCustomizing && effectiveIsOwner}
+                    stageWidth={STAGE_WIDTH}
+                    stageHeight={STAGE_HEIGHT}
+                    setScrollEnabled={setScrollEnabled}
+                    animatedVinylStyle={animatedVinylStyle}
+                    isPlayingSong={isPlayingSong}
+                    hasSong={Boolean(activeSong)}
+                  />
+                ))}
+              </Animated.View>
+            </TouchableOpacity>
+
+            {/* In-Place Customize Drawer (Always Open Under Canvas in Customize Mode) */}
+            {isCustomizing && (
+              <View
+                style={[
+                  styles.presetDrawerContainer,
+                  {
+                    backgroundColor: theme.cardBg,
+                    borderColor: theme.borderColor,
+                    borderBottomLeftRadius: 0,
+                    borderBottomRightRadius: 0,
+                    borderBottomWidth: StyleSheet.hairlineWidth,
+                    marginBottom: 0,
+                  },
+                ]}
+              >
+                {/* 1. Ambience Color Palette Row */}
+                <View style={styles.customizeDrawerHeader}>
+                  <View style={styles.paletteHeaderLeft}>
+                    <Ionicons name="color-palette" size={13} color={theme.accent} />
+                    <Text style={[styles.paletteHeaderText, { color: theme.textSecondary }]}>
+                      AMBIENCE
+                    </Text>
+                  </View>
+
+                  {/* Swatches */}
+                  <View style={styles.themeSwatchesRow}>
+                    {CORNER_THEMES.map((t) => {
+                      const isSelected = theme.id === t.id;
+                      return (
+                        <TouchableOpacity
+                          key={t.id}
+                          activeOpacity={0.75}
+                          onPress={() => {
+                            safeHaptics.selection();
+                            setTheme(t);
+                            if (effectiveIsOwner) {
+                              useVaultStore.getState().setUserProfile({ themeId: t.id });
+                            }
+                          }}
+                          style={[
+                            styles.themeCircleBtn,
+                            {
+                              backgroundColor: t.bg,
+                              borderColor: isSelected ? theme.accent : theme.borderColor,
+                            },
+                            isSelected && styles.themeCircleSelected,
+                          ]}
+                        >
+                          <View style={[styles.themeInnerDot, { backgroundColor: t.accent }]} />
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  {/* Reset Canvas Button */}
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={handleResetDesk}
+                    style={[styles.resetDeskBtn, { borderColor: theme.borderColor, backgroundColor: theme.bg }]}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  >
+                    <Ionicons name="refresh" size={11} color={theme.textSecondary} />
+                    <Text style={[styles.resetDeskText, { color: theme.textSecondary }]}>Reset</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={[styles.drawerDivider, { backgroundColor: theme.borderColor }]} />
+                {/* Category Tabs */}
+                <View style={styles.presetCategoryRow}>
+                  <View style={styles.presetFilterTabs}>
+                    {(['all', 'genz', 'gear', 'lifestyle', 'vibes'] as const).map((cat) => (
+                      <TouchableOpacity
+                        key={cat}
+                        activeOpacity={0.8}
+                        onPress={() => {
+                          safeHaptics.selection();
+                          setActiveCategory(cat);
+                        }}
+                        style={[
+                          styles.presetTabBtn,
+                          activeCategory === cat && { backgroundColor: theme.accent },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.presetTabBtnText,
+                            {
+                              color:
+                                activeCategory === cat
+                                  ? isDark
+                                    ? '#09090B'
+                                    : '#FFFFFF'
+                                  : theme.textSecondary,
+                            },
+                          ]}
+                        >
+                          {cat === 'genz' ? 'GEN Z' : cat.toUpperCase()}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+
+                {/* Horizontal Shelf of iOS Emojis */}
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.presetsScrollContent}
+                >
+                  {filteredPresets.map((preset) => (
+                    <TouchableOpacity
+                      key={preset.id}
+                      activeOpacity={0.8}
+                      onPress={() => handleAddEmoji(preset)}
+                      style={[
+                        styles.presetEmojiTile,
+                        { backgroundColor: theme.bg, borderColor: theme.borderColor },
+                      ]}
+                    >
+                      <IosEmoji char={preset.char} code={preset.code} size={28} />
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+
+            {/* ============================================================ */}
+            {/* 2. PROFILE ANTHEM (Docked with Zero Gap to Emoji Drawer)      */}
+            {/* ============================================================ */}
+            {(activeSong || isCustomizing) && (
+              <View
+                style={[
+                  styles.sectionBlock,
+                  isCustomizing && {
+                    marginTop: 0,
+                    marginBottom: 18,
+                  },
+                ]}
+              >
+                {activeSong ? (
+                  <ProfileAnthemCard
+                    song={activeSong as ProfileSong}
+                    player={player}
+                    isPlaying={isPlayingSong}
+                    onTogglePlay={handleToggleSong}
+                    onChangeTrack={() => {
+                      setAuditioningSongKey(selectedSong ? getSongKey(selectedSong) : null);
+                      setIsSongSheetOpen(true);
+                    }}
+                    onRemoveTrack={handleRemoveAnthem}
+                    isCustomizing={isCustomizing}
+                    isDocked={isCustomizing}
+                    theme={theme}
+                    isDark={isDark}
+                  />
+                ) : isCustomizing ? (
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => {
+                      setAuditioningSongKey(null);
+                      setIsSongSheetOpen(true);
+                    }}
+                    style={[
+                      styles.anthemEmptyCard,
+                      {
+                        backgroundColor: theme.cardBg,
+                        borderColor: theme.borderColor,
+                        borderTopLeftRadius: 0,
+                        borderTopRightRadius: 0,
+                        borderTopWidth: 0,
+                        marginTop: 0,
+                      },
+                    ]}
+                  >
                     <View
                       style={[
-                        styles.studentDeptBadge,
+                        styles.anthemEmptyIconWrap,
+                        { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : theme.accent + '15' },
+                      ]}
+                    >
+                      <Ionicons name="musical-notes" size={18} color={theme.accent} />
+                    </View>
+                    <Text style={[styles.anthemEmptyTitle, { color: theme.textPrimary }]}>
+                      Pick a song
+                    </Text>
+                    <View
+                      style={[
+                        styles.anthemEmptyAddIcon,
+                        { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' },
+                      ]}
+                    >
+                      <Ionicons name="add" size={16} color={theme.textPrimary} />
+                    </View>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            )}
+
+            {/* ============================================================ */}
+            {/* 4. REAL-TIME CAMPUS STATS BAR (High-Signal Campus Flex)     */}
+            {/* ============================================================ */}
+            <View style={styles.sectionBlock}>
+              <View style={[styles.statsRow, { backgroundColor: theme.cardBg, borderColor: theme.borderColor }]}>
+                {/* 1. Day Streak */}
+                <View style={styles.statCol}>
+                  <View style={styles.statIconWrap}>
+                    <Ionicons name="flame" size={17} color="#F97316" />
+                  </View>
+                  <Text style={[styles.statValue, { color: theme.textPrimary }]}>{effectiveStreak}</Text>
+                  <Text style={[styles.statLabel, { color: theme.textSecondary }]}>Day Streak</Text>
+                  <Text
+                    style={[
+                      styles.statSubBadge,
+                      { color: activeHasDroppedToday ? '#10B981' : theme.textSecondary },
+                    ]}
+                  >
+                    {activeHasDroppedToday ? '● ACTIVE' : 'DROP TODAY'}
+                  </Text>
+                </View>
+
+                <View style={[styles.statDivider, { backgroundColor: theme.borderColor }]} />
+
+                {/* 2. Campus Reach (Audience & Views on Deck) */}
+                <View style={styles.statCol}>
+                  <View style={styles.statIconWrap}>
+                    <Ionicons name="eye-outline" size={17} color="#0284C7" />
+                  </View>
+                  <Text style={[styles.statValue, { color: theme.textPrimary }]}>{effectiveReach}</Text>
+                  <Text style={[styles.statLabel, { color: theme.textSecondary }]}>Campus Reach</Text>
+                  <Text style={[styles.statSubBadge, { color: '#0284C7' }]}>EYES ON DECK</Text>
+                </View>
+
+                <View style={[styles.statDivider, { backgroundColor: theme.borderColor }]} />
+
+                {/* 3. Real-Time Reactions (Pebble + Quad) */}
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={handleReactionsInfo}
+                  style={styles.statCol}
+                  accessibilityLabel="Reactions breakdown"
+                >
+                  <View style={styles.statIconWrap}>
+                    <Ionicons name="flash" size={16} color="#EAB308" />
+                  </View>
+                  <Text style={[styles.statValue, { color: theme.textPrimary }]}>{activeReactions}</Text>
+                  <Text style={[styles.statLabel, { color: theme.textSecondary }]}>Reactions</Text>
+                  <Text style={[styles.statSubBadge, { color: '#EAB308' }]}>PEBBLE + QUAD</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* ============================================================ */}
+            {/* 5. SCRAPBOOK PHOTO STRIP / POLAROID CAROUSEL FOOTER          */}
+            {/* ============================================================ */}
+            {/* ============================================================ */}
+            {/* 5. PINNED DESK: 2-COLUMN GRID POLAROID STYLE                 */}
+            {/* ============================================================ */}
+            {(!effectiveIsOwner && deskPolaroids.length === 0) ? null : (
+              <View style={styles.sectionBlock}>
+                <View style={styles.sectionHeaderRow}>
+                  <View style={styles.scrapbookHeaderLeft}>
+                    <Text style={[styles.sectionSectionTitle, { color: theme.textPrimary }]}>PINNED DESK</Text>
+                    <View
+                      style={[
+                        styles.scrapbookCountTag,
                         { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)' },
                       ]}
                     >
-                      <Text style={[styles.studentDeptBadgeText, { color: theme.textSecondary }]}>
-                        {activeDepartment}
+                      <Text style={[styles.scrapbookCountTagText, { color: theme.textSecondary }]}>
+                        {deskPolaroids.length} pinned
                       </Text>
                     </View>
                   </View>
-                )}
 
-                {/* Student Bio Tagline (Editable in Customize Mode) */}
-                {isEditingBio ? (
-                  <View style={styles.inlineBioEditBox}>
-                    <TextInput
-                      value={bioTagline}
-                      onChangeText={setBioTagline}
-                      onBlur={() => setIsEditingBio(false)}
-                      onSubmitEditing={() => setIsEditingBio(false)}
-                      autoFocus
-                      maxLength={70}
-                      placeholder="Add a bio tagline..."
-                      placeholderTextColor={theme.textSecondary}
-                      style={[
-                        styles.inlineBioInput,
-                        {
-                          color: theme.textPrimary,
-                          borderBottomColor: theme.accent,
-                        },
-                      ]}
-                    />
-                    <TouchableOpacity
-                      onPress={() => setIsEditingBio(false)}
-                      style={styles.bioDoneIconBtn}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityLabel="Done editing bio"
-                    >
-                      <Ionicons name="checkmark-circle" size={18} color="#10B981" />
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <TouchableOpacity
-                    activeOpacity={isCustomizing ? 0.75 : 1}
-                    onPress={() => isCustomizing && setIsEditingBio(true)}
-                    style={styles.bioClickWrapper}
-                    disabled={!isCustomizing}
-                  >
-                    <Text numberOfLines={2} style={[styles.studentBioText, { color: theme.textSecondary }]}>
-                      {activeBio || (isCustomizing ? 'Add a bio tagline...' : '')}
-                    </Text>
-                    {isCustomizing && (
-                      <View style={[styles.editPencilBadge, { backgroundColor: theme.cardBg, width: 20, height: 20, borderRadius: 10, marginLeft: 4 }]}>
-                        <Ionicons name="pencil" size={10} color={theme.accent} />
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                )}
-
-                {/* 4. Minimalist Dynamic Social Links Row (Discord / Bento Style) */}
-                <View style={styles.canvasSocialsRow}>
-                  {activeSocials.map((link) => {
-                    const cfg =
-                      SOCIAL_PLATFORMS.find((p) => p.id === link.platform) ||
-                      SOCIAL_PLATFORMS[0];
-                    return (
+                  {effectiveIsOwner && (
+                    <View style={styles.scrapbookHeaderRightActions}>
+                      {/* Manage Desk Snaps Button */}
                       <TouchableOpacity
-                        key={link.id}
-                        activeOpacity={0.65}
-                        onPress={() => handleSocialPress(link)}
-                        style={styles.socialTile}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      >
-                        <Ionicons name={cfg.iconName} size={19} color={theme.textPrimary} />
-                      </TouchableOpacity>
-                    );
-                  })}
-
-                  {/* Add Link (+) button in Customize Mode */}
-                  {isCustomizing && (
-                    <TouchableOpacity
-                      activeOpacity={0.75}
-                      onPress={handleOpenAddSocial}
-                      style={[
-                        styles.socialAddTile,
-                        { borderColor: theme.borderColor, backgroundColor: theme.cardBg },
-                      ]}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    >
-                      <Ionicons name="add" size={14} color={theme.accent} />
-                    </TouchableOpacity>
-                  )}
-                </View>
-              </View>
-
-              {/* Draggable Real Apple iOS Emojis */}
-              {(activeEmojis || []).map((it) => (
-                <DraggableIosEmoji
-                  key={it.id}
-                  item={it as PlacedIosEmoji}
-                  onUpdatePosition={handleUpdateEmojiPosition}
-                  onRemove={handleRemoveEmoji}
-                  onTap={handleTapEmoji}
-                  isCustomizing={isCustomizing && effectiveIsOwner}
-                  isEditable={isCustomizing && effectiveIsOwner}
-                  stageWidth={STAGE_WIDTH}
-                  stageHeight={STAGE_HEIGHT}
-                  setScrollEnabled={setScrollEnabled}
-                  animatedVinylStyle={animatedVinylStyle}
-                  isPlayingSong={isPlayingSong}
-                  hasSong={Boolean(activeSong)}
-                />
-              ))}
-            </Animated.View>
-          </TouchableOpacity>
-
-          {/* In-Place Customize Drawer (Always Open Under Canvas in Customize Mode) */}
-          {isCustomizing && (
-            <View
-              style={[
-                styles.presetDrawerContainer,
-                {
-                  backgroundColor: theme.cardBg,
-                  borderColor: theme.borderColor,
-                  borderBottomLeftRadius: 0,
-                  borderBottomRightRadius: 0,
-                  borderBottomWidth: StyleSheet.hairlineWidth,
-                  marginBottom: 0,
-                },
-              ]}
-            >
-              {/* 1. Ambience Color Palette Row */}
-              <View style={styles.customizeDrawerHeader}>
-                <View style={styles.paletteHeaderLeft}>
-                  <Ionicons name="color-palette" size={13} color={theme.accent} />
-                  <Text style={[styles.paletteHeaderText, { color: theme.textSecondary }]}>
-                    AMBIENCE
-                  </Text>
-                </View>
-
-                {/* Swatches */}
-                <View style={styles.themeSwatchesRow}>
-                  {CORNER_THEMES.map((t) => {
-                    const isSelected = theme.id === t.id;
-                    return (
-                      <TouchableOpacity
-                        key={t.id}
                         activeOpacity={0.75}
                         onPress={() => {
-                          safeHaptics.selection();
-                          setTheme(t);
-                          if (effectiveIsOwner) {
-                            useVaultStore.getState().setUserProfile({ themeId: t.id });
-                          }
+                          safeHaptics.impactLight();
+                          setIsScrapbookManagerOpen(true);
                         }}
                         style={[
-                          styles.themeCircleBtn,
+                          styles.manageSnapHeaderBtn,
                           {
-                            backgroundColor: t.bg,
-                            borderColor: isSelected ? theme.accent : theme.borderColor,
+                            borderColor: theme.borderColor,
+                            backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.03)',
                           },
-                          isSelected && styles.themeCircleSelected,
                         ]}
                       >
-                        <View style={[styles.themeInnerDot, { backgroundColor: t.accent }]} />
+                        <Ionicons name="options-outline" size={13} color={theme.textSecondary} />
+                        <Text style={[styles.manageSnapHeaderText, { color: theme.textSecondary }]}>
+                          Manage
+                        </Text>
                       </TouchableOpacity>
-                    );
-                  })}
-                </View>
 
-                {/* Reset Canvas Button */}
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={handleResetDesk}
-                  style={[styles.resetDeskBtn, { borderColor: theme.borderColor, backgroundColor: theme.bg }]}
-                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                >
-                  <Ionicons name="refresh" size={11} color={theme.textSecondary} />
-                  <Text style={[styles.resetDeskText, { color: theme.textSecondary }]}>Reset</Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={[styles.drawerDivider, { backgroundColor: theme.borderColor }]} />
-              {/* Category Tabs */}
-              <View style={styles.presetCategoryRow}>
-                <View style={styles.presetFilterTabs}>
-                  {(['all', 'genz', 'gear', 'lifestyle', 'vibes'] as const).map((cat) => (
-                    <TouchableOpacity
-                      key={cat}
-                      activeOpacity={0.8}
-                      onPress={() => {
-                        safeHaptics.selection();
-                        setActiveCategory(cat);
-                      }}
-                      style={[
-                        styles.presetTabBtn,
-                        activeCategory === cat && { backgroundColor: theme.accent },
-                      ]}
-                    >
-                      <Text
+                      {/* Pin Snap Button */}
+                      <TouchableOpacity
+                        activeOpacity={0.75}
+                        onPress={handleAddScrapbookSnap}
                         style={[
-                          styles.presetTabBtnText,
+                          styles.addSnapHeaderBtn,
                           {
-                            color:
-                              activeCategory === cat
-                                ? isDark
-                                  ? '#09090B'
-                                  : '#FFFFFF'
-                                : theme.textSecondary,
+                            borderColor: theme.accent,
+                            backgroundColor: isDark ? 'rgba(217, 119, 6, 0.15)' : 'rgba(217, 119, 6, 0.08)',
                           },
                         ]}
                       >
-                        {cat === 'genz' ? 'GEN Z' : cat.toUpperCase()}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                        <Ionicons name="add" size={14} color={theme.accent} />
+                        <Text style={[styles.addSnapHeaderText, { color: theme.accent }]}>Pin</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
                 </View>
-              </View>
 
-              {/* Horizontal Shelf of iOS Emojis */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.presetsScrollContent}
-              >
-                {filteredPresets.map((preset) => (
+                {/* Zero Posts State */}
+                {deskPolaroids.length === 0 ? (
                   <TouchableOpacity
-                    key={preset.id}
                     activeOpacity={0.8}
-                    onPress={() => handleAddEmoji(preset)}
+                    onPress={handleAddScrapbookSnap}
                     style={[
-                      styles.presetEmojiTile,
-                      { backgroundColor: theme.bg, borderColor: theme.borderColor },
+                      styles.scrapbookEmptyBox,
+                      { backgroundColor: theme.cardBg, borderColor: theme.borderColor },
                     ]}
                   >
-                    <IosEmoji char={preset.char} code={preset.code} size={28} />
+                    <View
+                      style={[
+                        styles.scrapbookEmptyIconWrap,
+                        { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)' },
+                      ]}
+                    >
+                      <Ionicons name="camera-outline" size={24} color={theme.textSecondary} />
+                    </View>
+                    <Text style={[styles.scrapbookEmptyTitle, { color: theme.textPrimary }]}>
+                      No polaroids pinned to desk
+                    </Text>
+                    <Text style={[styles.scrapbookEmptySub, { color: theme.textSecondary }]}>
+                      Pin up to 4 of your favorite photos to customize your profile
+                    </Text>
+                    <View style={[styles.scrapbookEmptyBtn, { backgroundColor: theme.accent }]}>
+                      <Ionicons name="add" size={15} color="#FFFFFF" />
+                      <Text style={styles.scrapbookEmptyBtnText}>Pin your first photo</Text>
+                    </View>
                   </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-          )}
+                ) : deskPolaroids.length === 1 ? (
+                  /* Single Photo Hero Showcase (Natural Ratio, Centered) */
+                  (() => {
+                    const post = deskPolaroids[0];
+                    const rotAngle = post.rotation || '-1.2deg';
+                    const safeRatio = Math.min(Math.max(post.aspectRatio || 0.8, 0.68), 1.45);
+                    return (
+                      <TouchableOpacity
+                        key={post.id}
+                        activeOpacity={0.88}
+                        onPress={() => {
+                          safeHaptics.impactLight();
+                          setSelectedPostForInspect(post);
+                        }}
+                        style={[
+                          styles.polaroidGridCard,
+                          styles.polaroidSingleHeroCard,
+                          { transform: [{ rotate: rotAngle }] },
+                        ]}
+                      >
+                        <View style={styles.polaroidCardWashiTape} />
+                        <View style={[styles.polaroidSinglePhotoWrap, { aspectRatio: safeRatio }]}>
+                          <Image
+                            source={{ uri: post.imageUri }}
+                            style={styles.polaroidGridPhotoImg}
+                            resizeMode="cover"
+                          />
+                          {isCustomizing && !post.isFeedDrop && (
+                            <TouchableOpacity
+                              activeOpacity={0.8}
+                              onPress={(e) => {
+                                e.stopPropagation?.();
+                                handleRemoveScrapbookPost(post.id);
+                              }}
+                              style={styles.polaroidGridDeleteBtn}
+                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            >
+                              <Ionicons name="close" size={12} color="#FFFFFF" />
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                        <View style={styles.polaroidGridChin}>
+                          {post.caption ? (
+                            <Text numberOfLines={2} style={styles.polaroidGridCaption}>
+                              {post.caption}
+                            </Text>
+                          ) : (
+                            <Text style={styles.polaroidFilmStamp}>NO. 01</Text>
+                          )}
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })()
+                ) : (
+                  /* 2-Column Grid Polaroid Style (2 to 4 photos) */
+                  <View style={styles.polaroidTwoColGrid}>
+                    {[0, 1].map((colOffset) => (
+                      <View key={`col-${colOffset}`} style={styles.polaroidGridCol}>
+                        {deskPolaroids.filter((_, i) => i % 2 === colOffset).map((post, colIdx) => {
+                          const globalIdx = colIdx * 2 + colOffset;
+                          const rotAngle = post.rotation || (globalIdx % 2 === 0 ? '-1.8deg' : '1.5deg');
 
-          {/* ============================================================ */}
-          {/* 2. PROFILE ANTHEM (Docked with Zero Gap to Emoji Drawer)      */}
-          {/* ============================================================ */}
-          {(activeSong || isCustomizing) && (
-            <View
-              style={[
-                styles.sectionBlock,
-                isCustomizing && {
-                  marginTop: 0,
-                  marginBottom: 18,
-                },
-              ]}
-            >
-              {activeSong ? (
-                <ProfileAnthemCard
-                  song={activeSong as ProfileSong}
-                  player={player}
-                  isPlaying={isPlayingSong}
-                  onTogglePlay={handleToggleSong}
-                  onChangeTrack={() => {
-                    setAuditioningSongKey(selectedSong ? getSongKey(selectedSong) : null);
-                    setIsSongSheetOpen(true);
-                  }}
-                  onRemoveTrack={handleRemoveAnthem}
-                  isCustomizing={isCustomizing}
-                  isDocked={isCustomizing}
-                  theme={theme}
-                  isDark={isDark}
-                />
-              ) : isCustomizing ? (
+                          return (
+                            <TouchableOpacity
+                              key={post.id}
+                              activeOpacity={0.88}
+                              onPress={() => {
+                                safeHaptics.impactLight();
+                                setSelectedPostForInspect(post);
+                              }}
+                              style={[
+                                styles.polaroidGridCard,
+                                { transform: [{ rotate: rotAngle }] },
+                              ]}
+                            >
+                              {/* Washi Tape Strip */}
+                              <View style={styles.polaroidCardWashiTape} />
+
+                              {/* Image Box */}
+                              <View style={styles.polaroidGridPhotoWrap}>
+                                <Image
+                                  source={{ uri: post.imageUri }}
+                                  style={styles.polaroidGridPhotoImg}
+                                  resizeMode="cover"
+                                />
+
+                                {/* Customize Delete Button */}
+                                {isCustomizing && !post.isFeedDrop && (
+                                  <TouchableOpacity
+                                    activeOpacity={0.8}
+                                    onPress={(e) => {
+                                      e.stopPropagation?.();
+                                      handleRemoveScrapbookPost(post.id);
+                                    }}
+                                    style={styles.polaroidGridDeleteBtn}
+                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                  >
+                                    <Ionicons name="close" size={12} color="#FFFFFF" />
+                                  </TouchableOpacity>
+                                )}
+                              </View>
+
+                              {/* Polaroid Bottom Chin */}
+                              <View style={styles.polaroidGridChin}>
+                                {post.caption ? (
+                                  <Text numberOfLines={2} style={styles.polaroidGridCaption}>
+                                    {post.caption}
+                                  </Text>
+                                ) : (
+                                  <Text style={styles.polaroidFilmStamp}>
+                                    NO. 0{globalIdx + 1}
+                                  </Text>
+                                )}
+                              </View>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+            )}
+
+            {isEshanOwner && (
+              <View style={{ marginHorizontal: 20, marginTop: 20, marginBottom: 36, gap: 10 }}>
                 <TouchableOpacity
                   activeOpacity={0.8}
                   onPress={() => {
-                    setAuditioningSongKey(null);
-                    setIsSongSheetOpen(true);
+                    try { safeHaptics.impactLight(); } catch { }
+                    onClose();
+                    useVaultStore.getState().setIsCampusPassOpen(true);
                   }}
-                  style={[
-                    styles.anthemEmptyCard,
-                    {
-                      backgroundColor: theme.cardBg,
-                      borderColor: theme.borderColor,
-                      borderTopLeftRadius: 0,
-                      borderTopRightRadius: 0,
-                      borderTopWidth: 0,
-                      marginTop: 0,
-                    },
-                  ]}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    paddingVertical: 14,
+                    borderRadius: 16,
+                    borderWidth: 1,
+                    borderColor: 'rgba(139, 92, 246, 0.4)',
+                    backgroundColor: 'rgba(139, 92, 246, 0.1)',
+                  }}
                 >
-                  <View
-                    style={[
-                      styles.anthemEmptyIconWrap,
-                      { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : theme.accent + '15' },
-                    ]}
-                  >
-                    <Ionicons name="musical-notes" size={18} color={theme.accent} />
-                  </View>
-                  <Text style={[styles.anthemEmptyTitle, { color: theme.textPrimary }]}>
-                    Pick a song
+                  <Ionicons name="swap-horizontal" size={18} color="#8B5CF6" />
+                  <Text style={{ color: '#8B5CF6', fontSize: 14, fontWeight: '700' }}>
+                    Switch Student Account (Dev)
                   </Text>
-                  <View
-                    style={[
-                      styles.anthemEmptyAddIcon,
-                      { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' },
-                    ]}
-                  >
-                    <Ionicons name="add" size={16} color={theme.textPrimary} />
-                  </View>
                 </TouchableOpacity>
-              ) : null}
-            </View>
-          )}
 
-          {/* ============================================================ */}
-          {/* 4. REAL-TIME CAMPUS STATS BAR (High-Signal Campus Flex)     */}
-          {/* ============================================================ */}
-          <View style={styles.sectionBlock}>
-            <View style={[styles.statsRow, { backgroundColor: theme.cardBg, borderColor: theme.borderColor }]}>
-              {/* 1. Day Streak */}
-              <View style={styles.statCol}>
-                <View style={styles.statIconWrap}>
-                  <Ionicons name="flame" size={17} color="#F97316" />
-                </View>
-                <Text style={[styles.statValue, { color: theme.textPrimary }]}>{effectiveStreak}</Text>
-                <Text style={[styles.statLabel, { color: theme.textSecondary }]}>Day Streak</Text>
-                <Text
-                  style={[
-                    styles.statSubBadge,
-                    { color: activeHasDroppedToday ? '#10B981' : theme.textSecondary },
-                  ]}
-                >
-                  {activeHasDroppedToday ? '● ACTIVE' : 'DROP TODAY'}
-                </Text>
-              </View>
-
-              <View style={[styles.statDivider, { backgroundColor: theme.borderColor }]} />
-
-              {/* 2. Campus Reach (Audience & Views on Deck) */}
-              <View style={styles.statCol}>
-                <View style={styles.statIconWrap}>
-                  <Ionicons name="eye-outline" size={17} color="#0284C7" />
-                </View>
-                <Text style={[styles.statValue, { color: theme.textPrimary }]}>{effectiveReach}</Text>
-                <Text style={[styles.statLabel, { color: theme.textSecondary }]}>Campus Reach</Text>
-                <Text style={[styles.statSubBadge, { color: '#0284C7' }]}>EYES ON DECK</Text>
-              </View>
-
-              <View style={[styles.statDivider, { backgroundColor: theme.borderColor }]} />
-
-              {/* 3. Real-Time Reactions (Pebble + Quad) */}
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={handleReactionsInfo}
-                style={styles.statCol}
-                accessibilityLabel="Reactions breakdown"
-              >
-                <View style={styles.statIconWrap}>
-                  <Ionicons name="flash" size={16} color="#EAB308" />
-                </View>
-                <Text style={[styles.statValue, { color: theme.textPrimary }]}>{activeReactions}</Text>
-                <Text style={[styles.statLabel, { color: theme.textSecondary }]}>Reactions</Text>
-                <Text style={[styles.statSubBadge, { color: '#EAB308' }]}>PEBBLE + QUAD</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* ============================================================ */}
-          {/* 5. SCRAPBOOK PHOTO STRIP / POLAROID CAROUSEL FOOTER          */}
-          {/* ============================================================ */}
-          {/* ============================================================ */}
-          {/* 5. PINNED DESK: 2-COLUMN GRID POLAROID STYLE                 */}
-          {/* ============================================================ */}
-          {(!effectiveIsOwner && deskPolaroids.length === 0) ? null : (
-            <View style={styles.sectionBlock}>
-              <View style={styles.sectionHeaderRow}>
-                <View style={styles.scrapbookHeaderLeft}>
-                  <Text style={[styles.sectionSectionTitle, { color: theme.textPrimary }]}>PINNED DESK</Text>
-                  <View
-                    style={[
-                      styles.scrapbookCountTag,
-                      { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)' },
-                    ]}
-                  >
-                    <Text style={[styles.scrapbookCountTagText, { color: theme.textSecondary }]}>
-                      {deskPolaroids.length} pinned
-                    </Text>
-                  </View>
-                </View>
-
-                {effectiveIsOwner && (
-                  <View style={styles.scrapbookHeaderRightActions}>
-                    {/* Manage Desk Snaps Button */}
-                    <TouchableOpacity
-                      activeOpacity={0.75}
-                      onPress={() => {
-                        safeHaptics.impactLight();
-                        setIsScrapbookManagerOpen(true);
-                      }}
-                      style={[
-                        styles.manageSnapHeaderBtn,
-                        {
-                          borderColor: theme.borderColor,
-                          backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.03)',
-                        },
-                      ]}
-                    >
-                      <Ionicons name="options-outline" size={13} color={theme.textSecondary} />
-                      <Text style={[styles.manageSnapHeaderText, { color: theme.textSecondary }]}>
-                        Manage
-                      </Text>
-                    </TouchableOpacity>
-
-                    {/* Pin Snap Button */}
-                    <TouchableOpacity
-                      activeOpacity={0.75}
-                      onPress={handleAddScrapbookSnap}
-                      style={[
-                        styles.addSnapHeaderBtn,
-                        {
-                          borderColor: theme.accent,
-                          backgroundColor: isDark ? 'rgba(217, 119, 6, 0.15)' : 'rgba(217, 119, 6, 0.08)',
-                        },
-                      ]}
-                    >
-                      <Ionicons name="add" size={14} color={theme.accent} />
-                      <Text style={[styles.addSnapHeaderText, { color: theme.accent }]}>Pin</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
-
-              {/* Zero Posts State */}
-              {deskPolaroids.length === 0 ? (
                 <TouchableOpacity
                   activeOpacity={0.8}
-                  onPress={handleAddScrapbookSnap}
-                  style={[
-                    styles.scrapbookEmptyBox,
-                    { backgroundColor: theme.cardBg, borderColor: theme.borderColor },
-                  ]}
+                  onPress={() => {
+                    try { safeHaptics.impactMedium(); } catch { }
+                    onClose();
+                    useVaultStore.getState().signOut();
+                  }}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    paddingVertical: 14,
+                    borderRadius: 16,
+                    borderWidth: 1,
+                    borderColor: 'rgba(239, 68, 68, 0.35)',
+                    backgroundColor: 'rgba(239, 68, 68, 0.08)',
+                  }}
                 >
-                  <View
-                    style={[
-                      styles.scrapbookEmptyIconWrap,
-                      { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)' },
-                    ]}
-                  >
-                    <Ionicons name="camera-outline" size={24} color={theme.textSecondary} />
-                  </View>
-                  <Text style={[styles.scrapbookEmptyTitle, { color: theme.textPrimary }]}>
-                    No polaroids pinned to desk
+                  <Ionicons name="log-out-outline" size={18} color="#EF4444" />
+                  <Text style={{ color: '#EF4444', fontSize: 14, fontWeight: '700' }}>
+                    Log Out
                   </Text>
-                  <Text style={[styles.scrapbookEmptySub, { color: theme.textSecondary }]}>
-                    Pin up to 4 of your favorite photos to customize your profile
-                  </Text>
-                  <View style={[styles.scrapbookEmptyBtn, { backgroundColor: theme.accent }]}>
-                    <Ionicons name="add" size={15} color="#FFFFFF" />
-                    <Text style={styles.scrapbookEmptyBtnText}>Pin your first photo</Text>
-                  </View>
                 </TouchableOpacity>
-              ) : deskPolaroids.length === 1 ? (
-                /* Single Photo Hero Showcase (Natural Ratio, Centered) */
-                (() => {
-                  const post = deskPolaroids[0];
-                  const rotAngle = post.rotation || '-1.2deg';
-                  const safeRatio = Math.min(Math.max(post.aspectRatio || 0.8, 0.68), 1.45);
-                  return (
-                    <TouchableOpacity
-                      key={post.id}
-                      activeOpacity={0.88}
-                      onPress={() => {
-                        safeHaptics.impactLight();
-                        setSelectedPostForInspect(post);
-                      }}
-                      style={[
-                        styles.polaroidGridCard,
-                        styles.polaroidSingleHeroCard,
-                        { transform: [{ rotate: rotAngle }] },
-                      ]}
-                    >
-                      <View style={styles.polaroidCardWashiTape} />
-                      <View style={[styles.polaroidSinglePhotoWrap, { aspectRatio: safeRatio }]}>
-                        <Image
-                          source={{ uri: post.imageUri }}
-                          style={styles.polaroidGridPhotoImg}
-                          resizeMode="cover"
-                        />
-                        {isCustomizing && !post.isFeedDrop && (
-                          <TouchableOpacity
-                            activeOpacity={0.8}
-                            onPress={(e) => {
-                              e.stopPropagation?.();
-                              handleRemoveScrapbookPost(post.id);
-                            }}
-                            style={styles.polaroidGridDeleteBtn}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          >
-                            <Ionicons name="close" size={12} color="#FFFFFF" />
-                          </TouchableOpacity>
-                        )}
-                      </View>
-                      <View style={styles.polaroidGridChin}>
-                        {post.caption ? (
-                          <Text numberOfLines={2} style={styles.polaroidGridCaption}>
-                            {post.caption}
-                          </Text>
-                        ) : (
-                          <Text style={styles.polaroidFilmStamp}>NO. 01</Text>
-                        )}
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })()
-              ) : (
-                /* 2-Column Grid Polaroid Style (2 to 4 photos) */
-                <View style={styles.polaroidTwoColGrid}>
-                  {[0, 1].map((colOffset) => (
-                    <View key={`col-${colOffset}`} style={styles.polaroidGridCol}>
-                      {deskPolaroids.filter((_, i) => i % 2 === colOffset).map((post, colIdx) => {
-                        const globalIdx = colIdx * 2 + colOffset;
-                        const rotAngle = post.rotation || (globalIdx % 2 === 0 ? '-1.8deg' : '1.5deg');
-
-                        return (
-                          <TouchableOpacity
-                            key={post.id}
-                            activeOpacity={0.88}
-                            onPress={() => {
-                              safeHaptics.impactLight();
-                              setSelectedPostForInspect(post);
-                            }}
-                            style={[
-                              styles.polaroidGridCard,
-                              { transform: [{ rotate: rotAngle }] },
-                            ]}
-                          >
-                            {/* Washi Tape Strip */}
-                            <View style={styles.polaroidCardWashiTape} />
-
-                            {/* Image Box */}
-                            <View style={styles.polaroidGridPhotoWrap}>
-                              <Image
-                                source={{ uri: post.imageUri }}
-                                style={styles.polaroidGridPhotoImg}
-                                resizeMode="cover"
-                              />
-
-                              {/* Customize Delete Button */}
-                              {isCustomizing && !post.isFeedDrop && (
-                                <TouchableOpacity
-                                  activeOpacity={0.8}
-                                  onPress={(e) => {
-                                    e.stopPropagation?.();
-                                    handleRemoveScrapbookPost(post.id);
-                                  }}
-                                  style={styles.polaroidGridDeleteBtn}
-                                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                >
-                                  <Ionicons name="close" size={12} color="#FFFFFF" />
-                                </TouchableOpacity>
-                              )}
-                            </View>
-
-                            {/* Polaroid Bottom Chin */}
-                            <View style={styles.polaroidGridChin}>
-                              {post.caption ? (
-                                <Text numberOfLines={2} style={styles.polaroidGridCaption}>
-                                  {post.caption}
-                                </Text>
-                              ) : (
-                                <Text style={styles.polaroidFilmStamp}>
-                                  NO. 0{globalIdx + 1}
-                                </Text>
-                              )}
-                            </View>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  ))}
-                </View>
-              )}
-            </View>
-          )}
-
-          {effectiveIsOwner && (
-            <View style={{ marginHorizontal: 20, marginTop: 20, marginBottom: 36, gap: 10 }}>
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => {
-                  try { safeHaptics.impactLight(); } catch {}
-                  onClose();
-                  useVaultStore.getState().setIsCampusPassOpen(true);
-                }}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  paddingVertical: 14,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: 'rgba(139, 92, 246, 0.4)',
-                  backgroundColor: 'rgba(139, 92, 246, 0.1)',
-                }}
-              >
-                <Ionicons name="swap-horizontal" size={18} color="#8B5CF6" />
-                <Text style={{ color: '#8B5CF6', fontSize: 14, fontWeight: '700' }}>
-                  Switch Student Account (Dev)
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => {
-                  try { safeHaptics.impactMedium(); } catch {}
-                  onClose();
-                  useVaultStore.getState().signOut();
-                }}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  paddingVertical: 14,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: 'rgba(239, 68, 68, 0.35)',
-                  backgroundColor: 'rgba(239, 68, 68, 0.08)',
-                }}
-              >
-                <Ionicons name="log-out-outline" size={18} color="#EF4444" />
-                <Text style={{ color: '#EF4444', fontSize: 14, fontWeight: '700' }}>
-                  Log Out
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </ScrollView>
+              </View>
+            )}
+          </ScrollView>
         )}
 
         {/* ============================================================ */}
@@ -4355,8 +4858,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                                 i < scrapbookPosts.length
                                   ? theme.accent
                                   : isDark
-                                  ? 'rgba(255,255,255,0.15)'
-                                  : '#E5E7EB',
+                                    ? 'rgba(255,255,255,0.15)'
+                                    : '#E5E7EB',
                             },
                           ]}
                         />
@@ -4541,6 +5044,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           username={activeUsername}
           discriminator={activeDiscriminator}
           department={activeDepartment}
+          campusId={effectiveIsOwner ? (useVaultStore.getState().campusId || 'parul.edu') : profileData?.campusId}
           avatarUri={activeAvatarUri}
           qrPhotoUri={effectiveIsOwner ? savedProfile?.qrPhotoUri : profileData?.qrPhotoUri}
           qrStyle={((effectiveIsOwner ? savedProfile?.qrStyle : profileData?.qrStyle) as QrHalftoneStyle) || 'dark'}
@@ -4556,12 +5060,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     useVaultStore.getState().setUserProfile({ qrPhotoUri: cloudUrl });
                   }
                 })
-                .catch(() => {});
+                .catch(() => { });
             }
           }}
-          onScanProfile={(identifier) => {
+          onScanProfile={(identifier, scannedCampusId) => {
             setIsQrModalOpen(false);
-            onOpenScannedProfile?.(identifier);
+            onOpenScannedProfile?.(identifier, scannedCampusId);
           }}
         />
 
@@ -5238,6 +5742,464 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           onClose={() => setLegalDoc(null)}
         />
 
+        {/* Themed Campus Crew Polaroid Grid Modal */}
+        <Modal
+          visible={isOwnerFriendsModalOpen}
+          transparent={false}
+          animationType="slide"
+          onRequestClose={() => setIsOwnerFriendsModalOpen(false)}
+        >
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: theme.bg,
+              paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 36 : 12),
+              paddingBottom: insets.bottom,
+            }}
+          >
+            {/* Header */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, gap: 12 }}>
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => setIsOwnerFriendsModalOpen(false)}
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 18,
+                  backgroundColor: theme.cardBg,
+                  borderWidth: 1,
+                  borderColor: theme.borderColor,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="arrow-back" size={19} color={theme.textPrimary} />
+              </TouchableOpacity>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 19, fontWeight: '800', color: theme.textPrimary, letterSpacing: -0.3 }}>
+                  {effectiveIsOwner ? 'Your Crew' : `${activeName.split(' ')[0]}'s Crew`}
+                </Text>
+                <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                  {displayedCrew.length} {displayedCrew.length === 1 ? 'friend' : 'friends'}
+                  {!effectiveIsOwner && mutualFriends.length > 0 ? ` · ${mutualFriends.length} mutual` : ''}
+                </Text>
+              </View>
+              {!effectiveIsOwner && (
+                <TouchableOpacity
+                  activeOpacity={0.82}
+                  onPress={handlePeerFriendAction}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 5,
+                    paddingHorizontal: 13,
+                    paddingVertical: 8,
+                    borderRadius: 16,
+                    backgroundColor:
+                      peerFriendStatus === 'friends'
+                        ? isDark
+                          ? 'rgba(16, 185, 129, 0.22)'
+                          : '#ECFDF5'
+                        : peerFriendStatus === 'outgoing'
+                        ? theme.cardBg
+                        : theme.accent,
+                    borderWidth: 1,
+                    borderColor:
+                      peerFriendStatus === 'friends'
+                        ? 'rgba(16, 185, 129, 0.4)'
+                        : peerFriendStatus === 'outgoing'
+                        ? theme.borderColor
+                        : theme.accent,
+                  }}
+                >
+                  <Ionicons
+                    name={
+                      peerFriendStatus === 'friends'
+                        ? 'checkmark-circle'
+                        : peerFriendStatus === 'outgoing'
+                        ? 'time-outline'
+                        : 'person-add'
+                    }
+                    size={14}
+                    color={
+                      peerFriendStatus === 'friends'
+                        ? '#10B981'
+                        : peerFriendStatus === 'outgoing'
+                        ? theme.textSecondary
+                        : '#FFFFFF'
+                    }
+                  />
+                  <Text
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: '800',
+                      color:
+                        peerFriendStatus === 'friends'
+                          ? '#10B981'
+                          : peerFriendStatus === 'outgoing'
+                          ? theme.textSecondary
+                          : '#FFFFFF',
+                    }}
+                  >
+                    {peerFriendStatus === 'friends'
+                      ? 'Friends'
+                      : peerFriendStatus === 'outgoing'
+                      ? 'Requested'
+                      : peerFriendStatus === 'incoming'
+                      ? 'Accept'
+                      : 'Add Friend'}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {/* Mutual | All Crew Filter on Peer Desks */}
+            {!effectiveIsOwner && mutualFriends.length > 0 && (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  marginHorizontal: 18,
+                  marginBottom: 12,
+                  padding: 3,
+                  borderRadius: 16,
+                  backgroundColor: theme.cardBg,
+                  borderWidth: 1,
+                  borderColor: theme.borderColor,
+                }}
+              >
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => setCrewSheetTab('mutual')}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 8,
+                    borderRadius: 13,
+                    alignItems: 'center',
+                    backgroundColor: crewSheetTab === 'mutual' ? theme.accent : 'transparent',
+                  }}
+                >
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: crewSheetTab === 'mutual' ? '#FFFFFF' : theme.textSecondary }}>
+                    Mutual ({mutualFriends.length})
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => setCrewSheetTab('all')}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 8,
+                    borderRadius: 13,
+                    alignItems: 'center',
+                    backgroundColor: crewSheetTab === 'all' ? theme.accent : 'transparent',
+                  }}
+                >
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: crewSheetTab === 'all' ? '#FFFFFF' : theme.textSecondary }}>
+                    All Crew ({displayedCrew.length})
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {displayedCrew.length > 4 && (
+              <View style={{ paddingHorizontal: 18, marginBottom: 12 }}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    backgroundColor: theme.cardBg,
+                    borderWidth: 1,
+                    borderColor: theme.borderColor,
+                    borderRadius: 14,
+                    paddingHorizontal: 12,
+                    height: 40,
+                    gap: 8,
+                  }}
+                >
+                  <Ionicons name="search" size={16} color={theme.textSecondary} />
+                  <TextInput
+                    value={friendsSearchQuery}
+                    onChangeText={setFriendsSearchQuery}
+                    placeholder="Find a friend..."
+                    placeholderTextColor={theme.textSecondary}
+                    style={{ flex: 1, fontSize: 14, color: theme.textPrimary }}
+                  />
+                </View>
+              </View>
+            )}
+
+            <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+              {(() => {
+                const baseList =
+                  !effectiveIsOwner && crewSheetTab === 'mutual' ? mutualFriends : displayedCrew;
+                const filtered = baseList.filter((f) => {
+                  const q = friendsSearchQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  return f.name.toLowerCase().includes(q) || f.handle.toLowerCase().includes(q);
+                });
+
+                if (filtered.length === 0) {
+                  return (
+                    <View style={{ alignItems: 'center', paddingTop: 56, paddingHorizontal: 28, gap: 10 }}>
+                      <View
+                        style={{
+                          width: 58,
+                          height: 58,
+                          borderRadius: 29,
+                          backgroundColor: theme.cardBg,
+                          borderWidth: 1,
+                          borderColor: theme.borderColor,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Ionicons name="people-outline" size={26} color={theme.accent} />
+                      </View>
+                      <Text style={{ fontSize: 16, fontWeight: '800', color: theme.textPrimary }}>
+                        No friends here yet
+                      </Text>
+                      <Text style={{ fontSize: 13.5, color: theme.textSecondary, textAlign: 'center', lineHeight: 19 }}>
+                        Tap Add Friend on any classmate’s Desk or scan their QR code to grow your crew.
+                      </Text>
+                    </View>
+                  );
+                }
+
+                const mutualSet = new Set(mutualFriends.map((m) => m.id.toLowerCase()));
+                return (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 }}>
+                    {filtered.map((friend, idx) => {
+                      const tilt = idx % 2 === 0 ? '-1.2deg' : '1.2deg';
+                      const isMutual = !effectiveIsOwner && mutualSet.has(friend.id.toLowerCase());
+                      return (
+                        <TouchableOpacity
+                          key={friend.friendshipId || friend.id}
+                          activeOpacity={0.84}
+                          onPress={() => {
+                            safeHaptics.impactLight();
+                            setIsOwnerFriendsModalOpen(false);
+                            onOpenScannedProfile?.(friend.handle || friend.id);
+                          }}
+                          style={{
+                            width: '48%',
+                            padding: 10,
+                            paddingBottom: 14,
+                            borderRadius: 16,
+                            backgroundColor: theme.cardBg,
+                            borderWidth: 1,
+                            borderColor: theme.borderColor,
+                            shadowColor: '#000',
+                            shadowOpacity: 0.08,
+                            shadowRadius: 8,
+                            shadowOffset: { width: 0, height: 3 },
+                            elevation: 3,
+                            transform: [{ rotate: tilt }],
+                          }}
+                        >
+                          {/* Photo Frame */}
+                          <View
+                            style={{
+                              width: '100%',
+                              aspectRatio: 1,
+                              borderRadius: 11,
+                              overflow: 'hidden',
+                              backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : '#F4F4F5',
+                              marginBottom: 9,
+                            }}
+                          >
+                            {friend.avatar ? (
+                              <Image source={{ uri: friend.avatar }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                            ) : (
+                              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: `${theme.accent}20` }}>
+                                <Text style={{ fontSize: 24, fontWeight: '800', color: theme.accent }}>
+                                  {friend.name.slice(0, 2).toUpperCase()}
+                                </Text>
+                              </View>
+                            )}
+                            {isMutual && (
+                              <View
+                                style={{
+                                  position: 'absolute',
+                                  top: 6,
+                                  left: 6,
+                                  paddingHorizontal: 7,
+                                  paddingVertical: 3,
+                                  borderRadius: 8,
+                                  backgroundColor: 'rgba(24, 24, 27, 0.78)',
+                                }}
+                              >
+                                <Text style={{ color: '#FFFFFF', fontSize: 9.5, fontWeight: '800' }}>MUTUAL</Text>
+                              </View>
+                            )}
+                            {effectiveIsOwner && (
+                              <TouchableOpacity
+                                activeOpacity={0.8}
+                                onPress={(e) => {
+                                  e.stopPropagation?.();
+                                  safeHaptics.impactLight();
+                                  setFriendActionConfirm({
+                                    mode: 'unfriend',
+                                    friendshipId: friend.friendshipId,
+                                    name: friend.name,
+                                    avatar: friend.avatar,
+                                  });
+                                }}
+                                style={{
+                                  position: 'absolute',
+                                  top: 6,
+                                  right: 6,
+                                  width: 24,
+                                  height: 24,
+                                  borderRadius: 12,
+                                  backgroundColor: 'rgba(24, 24, 27, 0.68)',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                <Ionicons name="close" size={13} color="#FFFFFF" />
+                              </TouchableOpacity>
+                            )}
+                          </View>
+
+                          <Text numberOfLines={1} style={{ fontSize: 14.5, fontWeight: '800', color: theme.textPrimary }}>
+                            {friend.name}
+                          </Text>
+                          <Text numberOfLines={1} style={{ fontSize: 12, color: theme.textSecondary, marginTop: 1 }}>
+                            {friend.handle ? `@${friend.handle.replace(/^@/, '')}` : 'Campus crew'}
+                          </Text>
+                          {Boolean(friend.department) && (
+                            <Text numberOfLines={1} style={{ fontSize: 10.5, fontWeight: '700', color: theme.accent, marginTop: 4 }}>
+                              {friend.department}
+                            </Text>
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                );
+              })()}
+            </ScrollView>
+          </View>
+        </Modal>
+
+        {/* Themed Friend Action Confirmation Sheet (Cancel Request / Unfriend) */}
+        <Modal
+          visible={Boolean(friendActionConfirm)}
+          transparent
+          animationType="fade"
+          statusBarTranslucent
+          onRequestClose={() => setFriendActionConfirm(null)}
+        >
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => setFriendActionConfirm(null)}
+            style={{
+              flex: 1,
+              backgroundColor: 'rgba(0, 0, 0, 0.45)',
+              justifyContent: 'center',
+              alignItems: 'center',
+              paddingHorizontal: 28,
+            }}
+          >
+            <TouchableOpacity
+              activeOpacity={1}
+              onPress={(e) => e.stopPropagation?.()}
+              style={{
+                width: '100%',
+                maxWidth: 320,
+                borderRadius: 24,
+                backgroundColor: theme.cardBg,
+                borderWidth: 1,
+                borderColor: theme.borderColor,
+                padding: 20,
+                alignItems: 'center',
+                shadowColor: '#000',
+                shadowOpacity: 0.18,
+                shadowRadius: 18,
+                shadowOffset: { width: 0, height: 8 },
+                elevation: 10,
+              }}
+            >
+              {friendActionConfirm?.avatar ? (
+                <Image
+                  source={{ uri: friendActionConfirm.avatar }}
+                  style={{ width: 52, height: 52, borderRadius: 26, marginBottom: 12 }}
+                />
+              ) : (
+                <View
+                  style={{
+                    width: 52,
+                    height: 52,
+                    borderRadius: 26,
+                    backgroundColor: `${theme.accent}18`,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginBottom: 12,
+                  }}
+                >
+                  <Ionicons
+                    name={friendActionConfirm?.mode === 'cancel' ? 'time-outline' : 'person-remove-outline'}
+                    size={24}
+                    color={theme.accent}
+                  />
+                </View>
+              )}
+
+              <Text style={{ fontSize: 17, fontWeight: '800', color: theme.textPrimary, textAlign: 'center' }}>
+                {friendActionConfirm?.mode === 'cancel'
+                  ? `Cancel request to ${friendActionConfirm.name}?`
+                  : `Remove ${friendActionConfirm?.name} from Crew?`}
+              </Text>
+              <Text style={{ fontSize: 13, color: theme.textSecondary, textAlign: 'center', lineHeight: 18, marginTop: 6, marginBottom: 18 }}>
+                {friendActionConfirm?.mode === 'cancel'
+                  ? 'You can always send them another request later.'
+                  : 'You won’t see each other’s Friends-only Pebbles anymore.'}
+              </Text>
+
+              <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => setFriendActionConfirm(null)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 11,
+                    borderRadius: 14,
+                    backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : '#F4F4F5',
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ fontSize: 13.5, fontWeight: '700', color: theme.textPrimary }}>Keep</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  activeOpacity={0.82}
+                  onPress={() => {
+                    if (!friendActionConfirm) return;
+                    safeHaptics.impactMedium();
+                    const target = friendActionConfirm;
+                    setFriendActionConfirm(null);
+                    removeFriendshipById(target.friendshipId);
+                    showToast(
+                      target.mode === 'cancel'
+                        ? `Cancelled request to ${target.name}`
+                        : `Removed ${target.name} from Crew`
+                    );
+                  }}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 11,
+                    borderRadius: 14,
+                    backgroundColor: '#EF4444',
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#FFFFFF' }}>
+                    {friendActionConfirm?.mode === 'cancel' ? 'Cancel' : 'Remove'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
+
         {/* Delete Account Confirmation Modal */}
         <Modal
           visible={isDeleteConfirmOpen}
@@ -5351,7 +6313,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             <Text style={styles.floatingToastText}>{toastMessage}</Text>
           </View>
         )}
-      </View>
+      </RNAnimated.View>
     </Modal>
   );
 };

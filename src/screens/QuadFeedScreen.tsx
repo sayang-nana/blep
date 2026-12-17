@@ -165,6 +165,7 @@ export interface CanvasItem {
   mediaUri?: string;
   videoUri?: string;
   thumbnailUri?: string;
+  isMirrored?: boolean;
   authorName?: string;
   authorAvatar?: string;
   authorClass?: string;
@@ -2483,7 +2484,7 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
                   ) : (
                     <Video
                       source={{ uri: resolvedVideoUri }}
-                      style={StyleSheet.absoluteFill}
+                      style={[StyleSheet.absoluteFill, item.isMirrored && { transform: [{ scaleX: -1 }] }]}
                       resizeMode={ResizeMode.COVER}
                       isLooping
                       isMuted={true}
@@ -2497,7 +2498,7 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
                     <Video
                       source={{ uri: resolvedVideoUri }}
                       fallbackUri={validImageThumb}
-                      style={StyleSheet.absoluteFill}
+                      style={[StyleSheet.absoluteFill, item.isMirrored && { transform: [{ scaleX: -1 }] }]}
                       resizeMode={ResizeMode.COVER}
                       isLooping
                       isMuted={true}
@@ -2625,7 +2626,7 @@ export interface QuadFeedScreenProps {
   onClearFreshDrop?: () => void;
 }
 
-export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = ({
+export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
   boardItems: externalBoardItems,
   onUpdateBoardItems: externalOnUpdateBoardItems,
   posts: externalPosts,
@@ -4277,21 +4278,20 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = ({
   const handleSaveTextBubble = (data: TextBubbleData) => {
     if (editingTextBubbleItem) {
       // Edit existing text bubble
+      const updatedBubble: CanvasItem = {
+        ...editingTextBubbleItem,
+        bubbleText: data.text,
+        bubbleStyle: data.style,
+        bubbleColor: data.color,
+        bubbleTextColor: data.textColor,
+        bubbleFillMode: data.fillMode,
+        bubbleAlign: data.alignment,
+        bubbleFontSize: data.fontSize,
+      };
       setBoardItems((prev) =>
-        prev.map((it) => {
-          if (it.id !== editingTextBubbleItem.id) return it;
-          return {
-            ...it,
-            bubbleText: data.text,
-            bubbleStyle: data.style,
-            bubbleColor: data.color,
-            bubbleTextColor: data.textColor,
-            bubbleFillMode: data.fillMode,
-            bubbleAlign: data.alignment,
-            bubbleFontSize: data.fontSize,
-          };
-        })
+        prev.map((it) => (it.id === editingTextBubbleItem.id ? { ...it, ...updatedBubble } : it))
       );
+      saveRemoteQuadSnap(updatedBubble).catch(() => {});
       setEditingTextBubbleItem(null);
       showWarningToast('✨ Text Bubble updated!', 'checkmark-circle');
       return;
@@ -4373,6 +4373,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = ({
     imageUrl?: string;
     videoUri?: string;
     mediaType?: 'photo' | 'video';
+    isMirrored?: boolean;
     type?: string;
     thumbnailUri?: string;
     caption?: string;
@@ -4417,6 +4418,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = ({
       mediaUri: resolvedMediaUri,
       thumbnailUri: initialThumb || (isVideo ? undefined : resolvedMediaUri),
       videoUri: resolvedVideoUri,
+      isMirrored: Boolean(data.isMirrored),
       authorName: currentUserName,
       authorAvatar: currentUser.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
       caption: (data.caption || data.captionText)?.trim() || 'Campus moment',
@@ -4441,7 +4443,15 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = ({
 
     setBoardItems((prev) => [newCard, ...prev]);
     setFreshDropId(newCard.id);
-    saveRemoteQuadSnap(newCard).catch(() => {});
+    const needsCloudUpload = Boolean(
+      data.uri &&
+        (data.uri.startsWith('file://') ||
+          data.uri.startsWith('content://') ||
+          data.uri.startsWith('blob:'))
+    );
+    if (!needsCloudUpload) {
+      saveRemoteQuadSnap(newCard).catch(() => {});
+    }
     setIsSnapModalVisible(false);
 
     // Background upload to Supabase Storage bucket 'sparks-media'
@@ -4450,14 +4460,19 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = ({
         let cloudMediaUrl = data.uri;
         let cloudThumbUrl = initialThumb;
 
-        if (data.uri && (data.uri.startsWith('file://') || data.uri.startsWith('content://') || data.uri.startsWith('blob:'))) {
+        if (needsCloudUpload && data.uri) {
           const res = await uploadMediaToSupabase(data.uri, 'snaps');
-          if (res) cloudMediaUrl = res;
+          if (!res) {
+            console.warn('Snap media upload failed; skipping remote save.');
+            return;
+          }
+          cloudMediaUrl = res;
         }
 
         if (isVideo && initialThumb && (initialThumb.startsWith('file://') || initialThumb.startsWith('content://') || initialThumb.startsWith('blob:'))) {
           const thumbRes = await uploadMediaToSupabase(initialThumb, 'snaps');
           if (thumbRes) cloudThumbUrl = thumbRes;
+          else cloudThumbUrl = undefined;
         }
 
         if (cloudMediaUrl !== data.uri || cloudThumbUrl !== initialThumb) {
@@ -4822,7 +4837,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = ({
       />
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   // Required Freeform Canvas Viewport & Board

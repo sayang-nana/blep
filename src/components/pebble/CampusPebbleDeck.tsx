@@ -6,19 +6,26 @@ import {
   StyleSheet,
   TouchableOpacity,
   Dimensions,
+  useWindowDimensions,
   Animated as RNAnimated,
   Modal,
   ScrollView,
   Platform,
   StatusBar,
+  TextInput,
+  KeyboardAvoidingView,
+  Keyboard,
+  Pressable,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { PebbleMoment } from '../../types/pebble';
+import { PebbleMoment, PebbleComment } from '../../types/pebble';
 import { getStudentProfile, isCurrentUser } from '../../data/mockStudentProfiles';
 import { CampusMomentUploadModal } from './CampusMomentUploadModal';
+import { NotificationsModal } from '../safety/NotificationsModal';
+import type { NavTabKey } from '../navigation/FloatingNavBar';
 import { SafetyActionSheet, type SafetyTarget } from '../safety/SafetyActionSheet';
 import { useVaultStore } from '../../store/vaultStore';
 import {
@@ -28,6 +35,10 @@ import {
   subscribePebbleDrops,
   fetchRemoteProfile,
   PEER_PROFILE_CACHE,
+  fetchPebbleComments,
+  addPebbleComment,
+  togglePebbleCommentLike,
+  subscribePebbleComments,
 } from '../../services/backendService';
 import { Video, ResizeMode } from '../quad/SafeVideo';
 import { formatTimeAgo } from '../../utils/timeAgo';
@@ -35,20 +46,24 @@ import { useVideoThumbnail, isVideoUrl } from '../../utils/thumbnailHelper';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
-// Dynamic responsive bounds: 4:5 squircle portrait (width:height = 4:5)
-// Wider video capture area with more visual information while preserving clearance for bottom reaction dock
-const MAX_ALLOWED_HEIGHT = Math.round(SCREEN_HEIGHT * 0.45);
-const PEBBLE_WIDTH = Math.min(
-  SCREEN_WIDTH - 68,
-  316,
-  Math.round(MAX_ALLOWED_HEIGHT * (4 / 5))
+// Dynamic responsive bounds: slightly wider squircle (width:height = 8:9) so Pebbles feel bold without vertical overlap
+const MAX_ALLOWED_HEIGHT = Math.max(
+  210,
+  Math.min(Math.round(SCREEN_HEIGHT * 0.37), SCREEN_HEIGHT - 450)
 );
-const PEBBLE_HEIGHT = Math.round(PEBBLE_WIDTH * (5 / 4));
+const PEBBLE_WIDTH = Math.min(
+  SCREEN_WIDTH - 62,
+  308,
+  Math.round(MAX_ALLOWED_HEIGHT * (8 / 9))
+);
+const PEBBLE_HEIGHT = Math.round(PEBBLE_WIDTH * (9 / 8));
+const SQUIRCLE_RADIUS = Math.round(PEBBLE_WIDTH * 0.27);
 
 const CUSTOM_REACTION_EMOJIS = ['🔥', '✨', '😂', '⚡', '🎉', '😭', '💯', '🫡', '👀', '🤌', '🫶', '💀', '💖', '🫠', '🥳', '🚀'];
 
 interface CampusPebbleDeckProps {
   onOpenProfile?: (author?: PebbleMoment) => void;
+  onNavigateTab?: (tab: NavTabKey) => void;
   isProfileOpen?: boolean;
 }
 
@@ -176,42 +191,123 @@ const CampusGridCardThumb: React.FC<{ item: PebbleMoment }> = ({ item }) => {
   );
 };
 
-export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
+export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
   onOpenProfile,
+  onNavigateTab,
   isProfileOpen = false,
 }) => {
   const rawMoments = useVaultStore((state) => state.pebbleMoments);
   const blockedUsers = useVaultStore((state) => state.blockedUsers);
   const hiddenPostIds = useVaultStore((state) => state.hiddenPostIds);
+  const friendships = useVaultStore((state) => state.friendships);
+  const notifications = useVaultStore((state) => state.notifications);
+  const seenRequestIds = useVaultStore((state) => state.seenRequestIds);
+  const pendingPushAction = useVaultStore((state) => state.pendingPushAction);
+  const setPendingPushAction = useVaultStore((state) => state.setPendingPushAction);
+  const currentUserId = useVaultStore((state) => state.currentUserId);
+  const userProfile = useVaultStore((state) => state.userProfile);
+  const seenMomentIds = useVaultStore((state) => state.seenMomentIds);
+  const [pebbleFeedTab, setPebbleFeedTab] = useState<'campus' | 'friends'>('campus');
+  const [isNotifsModalOpen, setIsNotifsModalOpen] = useState(false);
+  const [notifsInitialView, setNotifsInitialView] = useState<'main' | 'requests'>('main');
+  const lastHandledPushNonceRef = useRef<number>(0);
+
+  const incomingRequests = useMemo(() => {
+    const me = (currentUserId || '').toLowerCase().trim();
+    const myHandle = (userProfile?.username || '').replace(/^@/, '').toLowerCase().trim();
+    return (friendships || []).filter((f) => {
+      if (f.status !== 'pending') return false;
+      const addrId = (f.addresseeId || '').toLowerCase().trim();
+      const addrH = (f.addresseeHandle || '').replace(/^@/, '').toLowerCase().trim();
+      return (me && addrId === me) || (myHandle && addrH === myHandle);
+    });
+  }, [friendships, currentUserId, userProfile?.username]);
+
+  const unreadNotifsCount = useMemo(
+    () =>
+      (notifications || []).filter((n) => !n.isRead).length +
+      incomingRequests.filter((r) => !(seenRequestIds || []).includes(r.id)).length,
+    [notifications, incomingRequests, seenRequestIds]
+  );
   const now = Date.now();
   const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
-  const moments = useMemo(() => {
+
+  const friendKeys = useMemo(() => {
+    const ids = new Set<string>();
+    const handles = new Set<string>();
+    const me = (currentUserId || '').toLowerCase().trim();
+    for (const f of friendships || []) {
+      if (f.status !== 'accepted') continue;
+      const reqId = (f.requesterId || '').toLowerCase().trim();
+      const addrId = (f.addresseeId || '').toLowerCase().trim();
+      if (reqId === me) {
+        if (addrId) ids.add(addrId);
+        const h = (f.addresseeHandle || '').replace(/^@/, '').toLowerCase().trim();
+        if (h) handles.add(h);
+      } else if (addrId === me) {
+        if (reqId) ids.add(reqId);
+        const h = (f.requesterHandle || '').replace(/^@/, '').toLowerCase().trim();
+        if (h) handles.add(h);
+      }
+    }
+    return { ids, handles };
+  }, [friendships, currentUserId]);
+
+  const { campusMoments, friendsMoments } = useMemo(() => {
     const blockedIds = new Set(blockedUsers.map((b) => b.blockedId.toLowerCase()));
     const blockedHandles = new Set(
       blockedUsers.map((b) => b.blockedHandle.replace(/^@/, '').toLowerCase()).filter(Boolean)
     );
     const hiddenSet = new Set(hiddenPostIds);
-    return (rawMoments || []).filter((m) => {
+
+    const activeCampusId = (useVaultStore.getState().campusId || 'parul.edu').trim().toLowerCase();
+    const campus: PebbleMoment[] = [];
+    const friends: PebbleMoment[] = [];
+
+    for (const m of rawMoments || []) {
       const created = m.createdAt ? Number(m.createdAt) : now;
-      if ((now - created) >= TWENTY_FOUR_HOURS_MS) return false;
-      if (hiddenSet.has(m.id)) return false;
+      if ((now - created) >= TWENTY_FOUR_HOURS_MS) continue;
+      if (hiddenSet.has(m.id)) continue;
       const aId = (m.authorId || '').toLowerCase().trim();
       const aHandle = (m.authorHandle || '').replace(/^@/, '').toLowerCase().trim();
-      if (aId && blockedIds.has(aId)) return false;
-      if (aHandle && blockedHandles.has(aHandle)) return false;
-      return true;
-    });
-  }, [rawMoments, blockedUsers, hiddenPostIds, now]);
+      if (aId && blockedIds.has(aId)) continue;
+      if (aHandle && blockedHandles.has(aHandle)) continue;
+
+      const isMine = isCurrentUser(m);
+      const isFriend =
+        isMine ||
+        (aId && friendKeys.ids.has(aId)) ||
+        (aHandle && friendKeys.handles.has(aHandle));
+      const dropCampus = (m.campusId || '').trim().toLowerCase();
+      const isSameCampus = !dropCampus || dropCampus === activeCampusId;
+
+      if (isSameCampus && (m.audience !== 'friends' || isFriend)) {
+        campus.push(m);
+      }
+      if (isFriend) {
+        friends.push(m);
+      }
+    }
+
+    return { campusMoments: campus, friendsMoments: friends };
+  }, [rawMoments, blockedUsers, hiddenPostIds, friendKeys, now]);
+
+  const moments = pebbleFeedTab === 'friends' ? friendsMoments : campusMoments;
+  const unseenFriendsCount = useMemo(
+    () => friendsMoments.filter((m) => !isCurrentUser(m) && !seenMomentIds.includes(m.id)).length,
+    [friendsMoments, seenMomentIds]
+  );
   const setMoments = useVaultStore((state) => state.setPebbleMoments);
   const addPebbleMoment = useVaultStore((state) => state.addPebbleMoment);
   const vaultDrops = useVaultStore((state) => state.vaultDrops);
   const deletePebbleMoment = useVaultStore((state) => state.deletePebbleMoment);
   const hasCompletedPebbleStack = useVaultStore((state) => state.hasCompletedPebbleStack);
   const setHasCompletedPebbleStack = useVaultStore((state) => state.setHasCompletedPebbleStack);
-  const seenMomentIds = useVaultStore((state) => state.seenMomentIds);
   const markMomentSeen = useVaultStore((state) => state.markMomentSeen);
   const resetSeenMoments = useVaultStore((state) => state.resetSeenMoments);
-  const userProfile = useVaultStore((state) => state.userProfile);
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
+  const [stageHeight, setStageHeight] = useState(0);
+  const [metaHeight, setMetaHeight] = useState(0);
   const insets = useSafeAreaInsets();
   const androidStatusBar = Platform.OS === 'android' ? (StatusBar.currentHeight || 36) : 0;
   const safeTop = Math.max(
@@ -228,6 +324,37 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
   });
   const [isGridModalOpen, setIsGridModalOpen] = useState(false);
   const [isSnapModalOpen, setIsSnapModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!pendingPushAction || pendingPushAction.nonce === lastHandledPushNonceRef.current) return;
+    lastHandledPushNonceRef.current = pendingPushAction.nonce;
+    const { type, targetId } = pendingPushAction;
+    setPendingPushAction(null);
+
+    if (type === 'friend_request') {
+      setNotifsInitialView('requests');
+      setIsNotifsModalOpen(true);
+      return;
+    }
+    if (type === 'friend_accept') {
+      setNotifsInitialView('main');
+      setIsNotifsModalOpen(true);
+      return;
+    }
+    if (type === 'friend_drop' || type === 'pebble_reaction' || type === 'pebble_comment') {
+      const targetTab = type === 'friend_drop' ? 'friends' : 'campus';
+      const targetList = targetTab === 'friends' ? friendsMoments : campusMoments;
+      const idx = targetId ? targetList.findIndex((m) => m.id === targetId) : -1;
+      setPebbleFeedTab(targetTab);
+      setIsPaused(false);
+      if (idx >= 0) {
+        setCurrentIndex(idx);
+      } else if (targetList.length > 0) {
+        const firstUnseen = targetList.findIndex((m) => !seenMomentIds.includes(m.id));
+        setCurrentIndex(firstUnseen >= 0 ? firstUnseen : 0);
+      }
+    }
+  }, [pendingPushAction, friendsMoments, campusMoments, seenMomentIds, setPendingPushAction]);
   const [isCustomReactionOpen, setIsCustomReactionOpen] = useState(false);
   const [floatingReaction, setFloatingReaction] = useState<{ id: number; emoji: string } | null>(null);
   const [isMuted, setIsMuted] = useState(false); // Sound plays by default
@@ -239,7 +366,19 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isStoryMuted, setIsStoryMuted] = useState(false);
+  const [storyTab, setStoryTab] = useState<'viewers' | 'comments'>('viewers');
+  const [storyComments, setStoryComments] = useState<PebbleComment[]>([]);
   const [safetyTarget, setSafetyTarget] = useState<SafetyTarget | null>(null);
+
+  // Story-style Cycling Comments & Reactions Sheet State
+  const [dropComments, setDropComments] = useState<PebbleComment[]>([]);
+  const [isCommentsSheetOpen, setIsCommentsSheetOpen] = useState(false);
+  const [commentInput, setCommentInput] = useState('');
+  const [replyTargetHandle, setReplyTargetHandle] = useState<string | null>(null);
+  const [isSubmittingComment, setIsSubmittingComment] = useState(false);
+  const [cycleIndex, setCycleIndex] = useState(0);
+  const cycleAnim = useRef(new RNAnimated.Value(1)).current;
+  const commentInputRef = useRef<any>(null);
 
   // Dynamically resolve real peer/own avatars so drops never display stale mock photos
   const getLiveMomentAvatar = useCallback(
@@ -575,6 +714,30 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
   const nextMoment = currentIndex + 1 < moments.length ? moments[currentIndex + 1] : null;
   const thirdMoment = currentIndex + 2 < moments.length ? moments[currentIndex + 2] : null;
 
+  // Dynamic responsive sizing across all handheld phones (accounts for 3-button nav, notches, and caption height)
+  const safeBottomPad = Math.max(94, insets.bottom + 72);
+  const reservedMeta = metaHeight > 0 ? metaHeight + 14 : 132;
+  const estimatedMaxCardHeight = winHeight - (safeTop + 44 + 46 + 182 + safeBottomPad + reservedMeta);
+  const measuredMaxCardHeight =
+    stageHeight > 0 && !isOwnDrop
+      ? stageHeight - 10 - reservedMeta
+      : estimatedMaxCardHeight;
+  const maxAllowedHeight = Math.max(
+    150,
+    Math.min(
+      Math.round(winHeight * 0.37),
+      estimatedMaxCardHeight,
+      measuredMaxCardHeight
+    )
+  );
+  const pebbleWidth = Math.min(
+    winWidth - 62,
+    308,
+    Math.round(maxAllowedHeight * (8 / 9))
+  );
+  const pebbleHeight = Math.round(pebbleWidth * (9 / 8));
+  const squircleRadius = Math.round(pebbleWidth * 0.27);
+
   // Record viewer on remote drop stats & mark current moment as seen
   useEffect(() => {
     if (currentMoment?.id) {
@@ -826,11 +989,162 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
     );
 
     recordDropReaction(currentMoment.id, emoji, {
-      id: 'user-alex',
+      id: curUserId || 'user-alex',
       name: userProfile.name,
       handle: '@' + String(userProfile.username).replace(/^@/, ''),
       avatar: userProfile.avatarUri,
     }).catch(() => {});
+  };
+
+  // Load & subscribe to live comments for the active Pebble
+  useEffect(() => {
+    const dropId = !isAtEnd ? currentMoment?.id : undefined;
+    setCycleIndex(0);
+    setReplyTargetHandle(null);
+    if (!dropId) {
+      setDropComments([]);
+      return;
+    }
+    let cancelled = false;
+    const load = async () => {
+      const list = await fetchPebbleComments(dropId);
+      if (!cancelled) setDropComments(list);
+    };
+    load();
+    const unsub = subscribePebbleComments(dropId, () => {
+      load();
+    });
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [currentMoment?.id, isAtEnd]);
+
+  // Load & subscribe to live comments for the selected drop inside Post Analytics / Drop Stack
+  useEffect(() => {
+    const dropId = isStoryManagerOpen ? currentDrop?.id : undefined;
+    if (!dropId) {
+      setStoryComments([]);
+      return;
+    }
+    let cancelled = false;
+    const load = async () => {
+      const list = await fetchPebbleComments(dropId);
+      if (!cancelled) setStoryComments(list);
+    };
+    load();
+    const unsub = subscribePebbleComments(dropId, () => {
+      load();
+    });
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [isStoryManagerOpen, currentDrop?.id]);
+
+  // Combined cycling items: newest comments + peer emoji reactions
+  const cyclingItems = useMemo(() => {
+    const commentNodes = [...dropComments]
+      .reverse()
+      .map((c) => ({
+        id: c.id,
+        kind: 'comment' as const,
+        avatar: c.authorAvatar,
+        handle: c.authorHandle,
+        text: c.body,
+      }));
+
+    const reactionNodes = (currentMoment?.viewers || [])
+      .filter((v) => Boolean(v.reaction))
+      .map((v, idx) => ({
+        id: `rx-${v.id || v.handle || idx}-${v.reaction}`,
+        kind: 'reaction' as const,
+        avatar: v.avatar,
+        handle: v.handle,
+        text: v.reaction || '❤️',
+      }));
+
+    return [...commentNodes, ...reactionNodes];
+  }, [dropComments, currentMoment?.viewers]);
+
+  // Smoothly cycle through peers' comments and reactions every 3.2s
+  useEffect(() => {
+    if (isAtEnd || isCommentsSheetOpen || cyclingItems.length <= 1) {
+      cycleAnim.setValue(1);
+      return;
+    }
+    const timer = setInterval(() => {
+      RNAnimated.timing(cycleAnim, {
+        toValue: 0,
+        duration: 160,
+        useNativeDriver: true,
+      }).start(() => {
+        setCycleIndex((prev) => (prev + 1) % cyclingItems.length);
+        RNAnimated.timing(cycleAnim, {
+          toValue: 1,
+          duration: 210,
+          useNativeDriver: true,
+        }).start();
+      });
+    }, 3200);
+    return () => clearInterval(timer);
+  }, [isAtEnd, isCommentsSheetOpen, cyclingItems.length, cycleAnim]);
+
+  const activeCycleItem =
+    cyclingItems.length > 0 ? cyclingItems[cycleIndex % cyclingItems.length] : null;
+
+  const handleSubmitComment = async () => {
+    const trimmed = commentInput.trim();
+    if (!trimmed || !currentMoment?.id || isSubmittingComment) return;
+    setIsSubmittingComment(true);
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch {}
+    const curUid = useVaultStore.getState()?.currentUserId || 'user-alex';
+    const created = await addPebbleComment({
+      dropId: currentMoment.id,
+      author: {
+        id: curUid,
+        name: userProfile.name || 'Student',
+        handle: '@' + String(userProfile.username || 'student').replace(/^@/, ''),
+        avatar: userProfile.avatarUri || '',
+      },
+      body: trimmed,
+      replyToHandle: replyTargetHandle || undefined,
+      dropAuthorId: currentMoment.authorId,
+      dropPreviewUri: currentMoment.thumbnailUri || currentMoment.imageUri,
+    });
+    if (created) {
+      setDropComments((prev) =>
+        prev.some((c) => c.id === created.id) ? prev : [...prev, created]
+      );
+      setCommentInput('');
+      setReplyTargetHandle(null);
+    }
+    setIsSubmittingComment(false);
+  };
+
+  const handleToggleCommentLike = async (commentId: string) => {
+    const curUid = useVaultStore.getState()?.currentUserId || 'user-alex';
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch {}
+    setDropComments((prev) =>
+      prev.map((c) => {
+        if (c.id !== commentId) return c;
+        const hasLiked = c.likedBy.includes(curUid);
+        return {
+          ...c,
+          likedBy: hasLiked ? c.likedBy.filter((id) => id !== curUid) : [...c.likedBy, curUid],
+        };
+      })
+    );
+    const updated = await togglePebbleCommentLike(commentId, curUid);
+    if (updated) {
+      setDropComments((prev) =>
+        prev.map((c) => (c.id === commentId ? { ...c, likedBy: updated } : c))
+      );
+    }
   };
 
   const handlePostNewSnap = (data: {
@@ -838,6 +1152,8 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
     caption?: string;
     mediaType: 'photo' | 'video';
     videoUri?: string;
+    isMirrored?: boolean;
+    audience?: 'campus' | 'friends';
     location?: string;
   }) => {
     setIsSnapModalOpen(false);
@@ -854,6 +1170,8 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
       imageUri: data.uri,
       videoUri: isVideo ? (data.videoUri || data.uri) : undefined,
       mediaType: isVideo ? 'video' : 'photo',
+      audience: data.audience || 'campus',
+      isMirrored: data.isMirrored,
       duration: isVideo ? 15 : undefined,
       caption: data.caption || 'campus lately ✨',
       location: data.location || undefined,
@@ -875,6 +1193,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
       mediaUri: data.uri,
       videoUri: isVideo ? (data.videoUri || data.uri) : undefined,
       mediaType: isVideo ? 'video' : 'photo',
+      audience: data.audience || 'campus',
       caption: data.caption || 'Campus lately',
       teaserHook: data.caption || 'Campus lately',
       location: data.location || undefined,
@@ -887,7 +1206,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
   };
 
   return (
-    <View style={styles.canvasContainer}>
+    <View style={[styles.canvasContainer, { paddingBottom: Math.max(94, insets.bottom + 72) }]}>
       <StatusBar barStyle="dark-content" {...({ backgroundColor: '#FFFFFF', translucent: Platform.OS === 'android' } as any)} />
 
       {/* 1. Header Bar: Profile on Left, "Campus lately:" Centered, Grid/Camera on Right */}
@@ -1012,11 +1331,37 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
         <View style={styles.headerRightIcons}>
           <TouchableOpacity
             activeOpacity={0.7}
-            onPress={() => setIsGridModalOpen(true)}
+            onPress={() => {
+              try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+              setNotifsInitialView('main');
+              setIsNotifsModalOpen(true);
+            }}
             style={styles.headerIconBtn}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="grid-outline" size={20} color="#1C1917" />
+            <Ionicons name="notifications-outline" size={21} color="#1C1917" />
+            {unreadNotifsCount > 0 && (
+              <View
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  right: 0,
+                  minWidth: 18,
+                  height: 18,
+                  borderRadius: 9,
+                  paddingHorizontal: 4,
+                  backgroundColor: '#EF4444',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderWidth: 1.5,
+                  borderColor: '#FFFFFF',
+                }}
+              >
+                <Text style={{ color: '#FFFFFF', fontSize: 10.5, fontWeight: '800', includeFontPadding: false }}>
+                  {unreadNotifsCount > 99 ? '99+' : unreadNotifsCount}
+                </Text>
+              </View>
+            )}
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -1030,15 +1375,149 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
         </View>
       </View>
 
+      {/* Campus | Friends Segmented Switcher */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignSelf: 'center',
+          backgroundColor: '#F4F4F5',
+          borderRadius: 20,
+          padding: 3,
+          marginTop: 2,
+          marginBottom: 10,
+        }}
+      >
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => {
+            if (pebbleFeedTab === 'campus') return;
+            try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+            setPebbleFeedTab('campus');
+            cardTranslateX.setValue(0);
+            cardScale.setValue(1);
+            cardOpacity.setValue(1);
+            setIsPaused(false);
+            const firstUnseen = campusMoments.findIndex((m) => !seenMomentIds.includes(m.id));
+            setCurrentIndex(firstUnseen >= 0 ? firstUnseen : campusMoments.length);
+          }}
+          style={{
+            paddingHorizontal: 16,
+            paddingVertical: 6,
+            borderRadius: 17,
+            backgroundColor: pebbleFeedTab === 'campus' ? '#18181B' : 'transparent',
+          }}
+        >
+          <Text
+            style={{
+              fontSize: 12.5,
+              fontWeight: '700',
+              color: pebbleFeedTab === 'campus' ? '#FFFFFF' : '#71717A',
+            }}
+          >
+            Campus
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => {
+            if (pebbleFeedTab === 'friends') return;
+            try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+            setPebbleFeedTab('friends');
+            cardTranslateX.setValue(0);
+            cardScale.setValue(1);
+            cardOpacity.setValue(1);
+            setIsPaused(false);
+            const firstUnseen = friendsMoments.findIndex((m) => !seenMomentIds.includes(m.id));
+            setCurrentIndex(firstUnseen >= 0 ? firstUnseen : friendsMoments.length);
+          }}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 5,
+            paddingHorizontal: 16,
+            paddingVertical: 6,
+            borderRadius: 17,
+            backgroundColor: pebbleFeedTab === 'friends' ? '#18181B' : 'transparent',
+          }}
+        >
+          <Text
+            style={{
+              fontSize: 12.5,
+              fontWeight: '700',
+              color: pebbleFeedTab === 'friends' ? '#FFFFFF' : '#71717A',
+            }}
+          >
+            Friends
+          </Text>
+          {unseenFriendsCount > 0 && (
+            <View
+              style={{
+                minWidth: 16,
+                height: 16,
+                borderRadius: 8,
+                paddingHorizontal: 4,
+                backgroundColor: pebbleFeedTab === 'friends' ? '#8B5CF6' : '#6366F1',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '800' }}>
+                {unseenFriendsCount}
+              </Text>
+            </View>
+          )}
+        </TouchableOpacity>
+      </View>
+
+      {pebbleFeedTab === 'friends' && incomingRequests.length > 0 && (
+        <TouchableOpacity
+          activeOpacity={0.82}
+          onPress={() => {
+            try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+            setNotifsInitialView('requests');
+            setIsNotifsModalOpen(true);
+          }}
+          style={{
+            alignSelf: 'center',
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+            paddingHorizontal: 14,
+            paddingVertical: 6,
+            borderRadius: 16,
+            backgroundColor: '#F5F3FF',
+            borderWidth: 1,
+            borderColor: '#DDD6FE',
+            marginBottom: 6,
+          }}
+        >
+          <Ionicons name="person-add" size={13} color="#6D28D9" />
+          <Text style={{ fontSize: 12, fontWeight: '700', color: '#6D28D9' }}>
+            {incomingRequests.length === 1
+              ? '1 new friend request · Review →'
+              : `${incomingRequests.length} new friend requests · Review →`}
+          </Text>
+        </TouchableOpacity>
+      )}
+
       {/* 2. Central Pebble Stack Area */}
       {!isAtEnd ? (
-        <View style={styles.centerStage}>
-          <View style={styles.stackStageWrapper}>
+        <View
+          style={styles.centerStage}
+          onLayout={(e) => {
+            const h = Math.round(e.nativeEvent.layout.height);
+            if (Math.abs(h - stageHeight) > 2) {
+              setStageHeight(h);
+            }
+          }}
+        >
+          <View style={[styles.stackStageWrapper, { width: pebbleWidth, height: pebbleHeight }]}>
             {/* BACK CARD 2 (Subtle Under-Layer Peeking Top-Left - Exact Pin Inspo Match) */}
             {thirdMoment && (
               <DeckBackCard
                 moment={thirdMoment}
-                style={styles.backPebbleCardLeft}
+                style={[styles.backPebbleCardLeft, { width: pebbleWidth, height: pebbleHeight, borderRadius: squircleRadius }]}
               />
             )}
 
@@ -1046,7 +1525,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
             {nextMoment && (
               <DeckBackCard
                 moment={nextMoment}
-                style={styles.backPebbleCardRight}
+                style={[styles.backPebbleCardRight, { width: pebbleWidth, height: pebbleHeight, borderRadius: squircleRadius }]}
               />
             )}
 
@@ -1056,6 +1535,9 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
               style={[
                 styles.frontPebbleCard,
                 {
+                  width: pebbleWidth,
+                  height: pebbleHeight,
+                  borderRadius: squircleRadius,
                   opacity: cardOpacity,
                   transform: [
                     { translateX: cardTranslateX },
@@ -1069,7 +1551,10 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
                   key={`video-${currentMoment.id}`}
                   source={{ uri: currentMoment.videoUri }}
                   fallbackUri={currentMoment.imageUri && !currentMoment.imageUri.endsWith('.mp4') ? currentMoment.imageUri : undefined}
-                  style={styles.pebbleImage}
+                  style={[
+                    styles.pebbleImage,
+                    currentMoment.isMirrored && { transform: [{ scaleX: -1 }] },
+                  ]}
                   resizeMode={ResizeMode.COVER}
                   isLooping
                   isMuted={isMuted}
@@ -1078,7 +1563,14 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
               ) : (
                 <Image
                   key={`image-${currentMoment?.id}`}
-                  source={{ uri: currentMoment?.imageUri && !currentMoment.imageUri.endsWith('.mp4') ? currentMoment.imageUri : (currentMoment?.videoUri ? undefined : 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=500') }}
+                  source={{
+                    uri:
+                      currentMoment?.imageUri && !currentMoment.imageUri.endsWith('.mp4')
+                        ? currentMoment.imageUri
+                        : currentMoment?.videoUri
+                          ? undefined
+                          : 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=500',
+                  }}
                   style={styles.pebbleImage}
                   resizeMode="cover"
                 />
@@ -1145,6 +1637,69 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
                 onPress={handleAdvanceNext}
                 accessibilityLabel="Next moment"
               />
+
+              {/* Instagram-Story Style Bottom-Left Cycling Comment & Reaction Pill (Only when comments/reactions exist) */}
+              {activeCycleItem && (
+                <View style={styles.cyclingPillAnchor} pointerEvents="box-none">
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={(e) => {
+                      e.stopPropagation?.();
+                      try {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      } catch {}
+                      setIsCommentsSheetOpen(true);
+                    }}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityLabel="Open Pebble comments and reactions"
+                  >
+                    <RNAnimated.View
+                      style={[
+                        styles.cyclingPillRow,
+                        {
+                          opacity: cycleAnim,
+                          transform: [
+                            {
+                              translateY: cycleAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [6, 0],
+                              }),
+                            },
+                          ],
+                        },
+                      ]}
+                    >
+                      {activeCycleItem.avatar ? (
+                        <Image
+                          source={{ uri: activeCycleItem.avatar }}
+                          style={styles.cyclingPillAvatar}
+                        />
+                      ) : (
+                        <View style={[styles.cyclingPillAvatar, styles.cyclingPillAvatarFallback]}>
+                          <Text style={styles.cyclingPillAvatarInitial}>
+                            {(activeCycleItem.handle || 'S').replace(/^@/, '').charAt(0).toUpperCase()}
+                          </Text>
+                        </View>
+                      )}
+                      <View style={styles.cyclingSpeechBubble}>
+                        <Text
+                          numberOfLines={1}
+                          style={
+                            activeCycleItem.kind === 'reaction'
+                              ? styles.cyclingEmojiText
+                              : styles.cyclingCommentText
+                          }
+                        >
+                          {activeCycleItem.text}
+                        </Text>
+                        {cyclingItems.length > 1 && (
+                          <Text style={styles.cyclingMoreCount}>+{cyclingItems.length - 1}</Text>
+                        )}
+                      </View>
+                    </RNAnimated.View>
+                  </TouchableOpacity>
+                </View>
+              )}
             </RNAnimated.View>
           </View>
 
@@ -1157,7 +1712,15 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
             const hasEmoji = hasLocation && /^\p{Extended_Pictographic}/u.test(locationStr);
 
             return (
-              <View style={styles.metaRowWrapper}>
+              <View
+                style={styles.metaRowWrapper}
+                onLayout={(e) => {
+                  const h = Math.round(e.nativeEvent.layout.height);
+                  if (Math.abs(h - metaHeight) > 2) {
+                    setMetaHeight(h);
+                  }
+                }}
+              >
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, maxWidth: '100%' }}>
                 {!isCurrentUser(currentMoment) && <View style={{ width: 34 }} />}
                 {/* Profile Pill: Large Crisp Username on Top, Department Below (Always dead-center) */}
@@ -1253,31 +1816,52 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
           <View style={styles.caughtUpHeaderCompact}>
             <View style={styles.caughtUpTitleRow}>
               <View style={styles.caughtUpTitleLeft}>
-                <Text style={styles.caughtUpTitleText}>That's all in campus rn ✌️</Text>
+                <Text style={styles.caughtUpTitleText}>
+                  {pebbleFeedTab === 'friends'
+                    ? moments.length === 0
+                      ? 'Catch up with friends ✨'
+                      : 'All caught up with friends ✌️'
+                    : "That's all in campus rn ✌️"}
+                </Text>
                 <View style={styles.caughtUpCountTag}>
                   <Text style={styles.caughtUpCountTagText}>{moments.length}</Text>
                 </View>
               </View>
 
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={() => {
-                  try {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                  } catch { }
-                  resetSeenMoments();
-                  cardTranslateX.setValue(0);
-                  cardScale.setValue(1);
-                  cardOpacity.setValue(1);
-                  setIsPaused(false);
-                  setCurrentIndex(0);
-                }}
-                style={styles.caughtUpTopRewindBtn}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Ionicons name="reload" size={11} color="#71717A" />
-                <Text style={styles.caughtUpTopRewindText}>Replay</Text>
-              </TouchableOpacity>
+              {pebbleFeedTab === 'friends' && moments.length === 0 ? (
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+                    setPebbleFeedTab('campus');
+                    const firstUnseen = campusMoments.findIndex((m) => !seenMomentIds.includes(m.id));
+                    setCurrentIndex(firstUnseen >= 0 ? firstUnseen : campusMoments.length);
+                  }}
+                  style={styles.caughtUpTopRewindBtn}
+                >
+                  <Text style={styles.caughtUpTopRewindText}>Campus →</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => {
+                    try {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    } catch { }
+                    resetSeenMoments();
+                    cardTranslateX.setValue(0);
+                    cardScale.setValue(1);
+                    cardOpacity.setValue(1);
+                    setIsPaused(false);
+                    setCurrentIndex(0);
+                  }}
+                  style={styles.caughtUpTopRewindBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons name="reload" size={11} color="#71717A" />
+                  <Text style={styles.caughtUpTopRewindText}>Replay</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
 
@@ -1287,6 +1871,50 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.caughtUpScrollContent}
           >
+            {pebbleFeedTab === 'friends' && moments.length === 0 && (
+              <View
+                style={{
+                  marginHorizontal: 16,
+                  marginTop: 20,
+                  padding: 24,
+                  borderRadius: 24,
+                  backgroundColor: '#F4F4F5',
+                  alignItems: 'center',
+                  gap: 10,
+                }}
+              >
+                <Ionicons name="people-outline" size={32} color="#6366F1" />
+                <Text style={{ fontSize: 16, fontWeight: '800', color: '#18181B', textAlign: 'center' }}>
+                  {friendKeys.ids.size === 0
+                    ? 'Add classmates to catch up with friends'
+                    : 'Your friends are quiet right now'}
+                </Text>
+                <Text style={{ fontSize: 13, color: '#71717A', textAlign: 'center', lineHeight: 19 }}>
+                  {friendKeys.ids.size === 0
+                    ? 'Swipe from the right edge to open Campus Members or tap any classmate’s Desk to add them.'
+                    : 'When your accepted friends drop a 24h Pebble, it will show up right here.'}
+                </Text>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    setPebbleFeedTab('campus');
+                    const firstUnseen = campusMoments.findIndex((m) => !seenMomentIds.includes(m.id));
+                    setCurrentIndex(firstUnseen >= 0 ? firstUnseen : campusMoments.length);
+                  }}
+                  style={{
+                    marginTop: 6,
+                    paddingHorizontal: 18,
+                    paddingVertical: 10,
+                    borderRadius: 18,
+                    backgroundColor: '#18181B',
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>
+                    Explore Campus Deck →
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
             <View style={styles.caughtUpTwoColGrid}>
               {moments.map((m, idx) => (
                 <TouchableOpacity
@@ -1403,63 +2031,89 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
 
       {/* 5. Signature Pentagon Reaction Dock (Matching Instagram Lately 1:1) - For Peer Drops */}
       {!isAtEnd && !isOwnDrop && (
-        <View style={styles.reactionPentagonWrapper}>
-          {/* Top Apex: Heart ❤️ (Offset along Y-axis towards card) */}
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => handleReactionPress('❤️')}
-            style={styles.pentagonHeartBtn}
+        <View style={styles.peerActionDock}>
+          <View style={styles.reactionPentagonWrapper}>
+            {/* Top Apex: Heart ❤️ (Offset along Y-axis towards card) */}
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => handleReactionPress('❤️')}
+              style={styles.pentagonHeartBtn}
+            >
+              <Text style={styles.pentagonHeartEmoji}>❤️</Text>
+            </TouchableOpacity>
+
+            {/* Middle Row: Left 😍 and Right ➕ (Reaction of User's Choice) */}
+            <View style={styles.pentagonMiddleRow}>
+              {/* Upper Left: 😍 */}
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => handleReactionPress('😍')}
+                style={styles.pentagonCircleBtn}
+              >
+                <Text style={styles.pentagonEmoji}>😍</Text>
+              </TouchableOpacity>
+
+              {/* Upper Right: ➕ (Custom Reaction of User's Choice) */}
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => setIsCustomReactionOpen(true)}
+                style={[styles.pentagonCircleBtn, styles.pentagonPlusBtn]}
+              >
+                <Ionicons name="add" size={25} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Bottom Row: Lower-Left 🥹 and Lower-Right 🔥 (Campus Spark - No Camera!) */}
+            <View style={styles.pentagonBottomRow}>
+              {/* Bottom Left: 🥹 */}
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => handleReactionPress('🥹')}
+                style={styles.pentagonCircleBtnBottom}
+              >
+                <Text style={styles.pentagonEmojiBottom}>🥹</Text>
+              </TouchableOpacity>
+
+              {/* Bottom Right: 🔥 */}
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => handleReactionPress('🔥')}
+                style={styles.pentagonCircleBtnBottom}
+              >
+                <Text style={styles.pentagonEmojiBottom}>🔥</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Clean IG-Lately Style Reply Pill Below Pentagon (Pressable + full-width parent so first tap always opens) */}
+          <Pressable
+            hitSlop={{ top: 8, bottom: 8, left: 10, right: 10 }}
+            onPress={() => {
+              try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+              setIsCommentsSheetOpen(true);
+            }}
+            style={({ pressed }) => [
+              styles.replyBarBelowBtn,
+              { width: Math.min(winWidth - 44, 332) },
+              pressed && { opacity: 0.78 },
+            ]}
           >
-            <Text style={styles.pentagonHeartEmoji}>❤️</Text>
-          </TouchableOpacity>
-
-          {/* Middle Row: Left 😍 and Right ➕ (Reaction of User's Choice) */}
-          <View style={styles.pentagonMiddleRow}>
-            {/* Upper Left: 😍 */}
-            <TouchableOpacity
-              activeOpacity={0.75}
-              onPress={() => handleReactionPress('😍')}
-              style={styles.pentagonCircleBtn}
-            >
-              <Text style={styles.pentagonEmoji}>😍</Text>
-            </TouchableOpacity>
-
-            {/* Upper Right: ➕ (Custom Reaction of User's Choice) */}
-            <TouchableOpacity
-              activeOpacity={0.75}
-              onPress={() => setIsCustomReactionOpen(true)}
-              style={[styles.pentagonCircleBtn, styles.pentagonPlusBtn]}
-            >
-              <Ionicons name="add" size={25} color="#FFFFFF" />
-            </TouchableOpacity>
-          </View>
-
-          {/* Bottom Row: Lower-Left 🥹 and Lower-Right 🔥 (Campus Spark - No Camera!) */}
-          <View style={styles.pentagonBottomRow}>
-            {/* Bottom Left: 🥹 */}
-            <TouchableOpacity
-              activeOpacity={0.75}
-              onPress={() => handleReactionPress('🥹')}
-              style={styles.pentagonCircleBtnBottom}
-            >
-              <Text style={styles.pentagonEmojiBottom}>🥹</Text>
-            </TouchableOpacity>
-
-            {/* Bottom Right: 🔥 */}
-            <TouchableOpacity
-              activeOpacity={0.75}
-              onPress={() => handleReactionPress('🔥')}
-              style={styles.pentagonCircleBtnBottom}
-            >
-              <Text style={styles.pentagonEmojiBottom}>🔥</Text>
-            </TouchableOpacity>
-          </View>
+            <Text numberOfLines={1} pointerEvents="none" style={styles.replyBarBelowText}>
+              Reply to @{String(getLiveMomentHandle(currentMoment)).replace(/^@/, '')}...
+            </Text>
+            {cyclingItems.length > 0 && (
+              <View pointerEvents="none" style={styles.replyBarCountPill}>
+                <Ionicons name="chatbubble" size={10} color="#52525B" />
+                <Text style={styles.replyBarCountText}>{cyclingItems.length}</Text>
+              </View>
+            )}
+          </Pressable>
         </View>
       )}
 
       {/* 6. Instagram-Style Owner Activity Bar - Displayed on your own drop */}
       {!isAtEnd && isOwnDrop && (
-        <View style={styles.ownerActivityDock}>
+        <View style={[styles.ownerActivityDock, { width: pebbleWidth }]}>
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={() => {
@@ -1523,6 +2177,247 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
           </View>
         </TouchableOpacity>
       </Modal>
+
+      {/* ================= INSTAGRAM-STYLE COMMENTS & REACTIONS SHEET ================= */}
+      <Modal
+        visible={isCommentsSheetOpen}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => {
+          Keyboard.dismiss();
+          setIsCommentsSheetOpen(false);
+        }}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.commentsBackdrop}
+        >
+          <TouchableOpacity
+            activeOpacity={1}
+            style={{ flex: 1 }}
+            onPress={() => {
+              Keyboard.dismiss();
+              setIsCommentsSheetOpen(false);
+            }}
+          />
+          <View style={[styles.commentsSheet, { paddingBottom: Math.max(insets.bottom, 14) }]}>
+            <View style={styles.commentsDragHandle} />
+            <View style={styles.commentsHeader}>
+              <Text style={styles.commentsHeaderTitle}>
+                Comments & Reactions
+                {cyclingItems.length > 0 ? ` (${cyclingItems.length})` : ''}
+              </Text>
+              <TouchableOpacity
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setIsCommentsSheetOpen(false);
+                }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons name="close" size={20} color="#A1A1AA" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              style={styles.commentsScroll}
+              contentContainerStyle={styles.commentsScrollContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              {dropComments.length === 0 &&
+              (currentMoment?.viewers || []).filter((v) => Boolean(v.reaction)).length === 0 ? (
+                <View style={styles.commentsEmptyBox}>
+                  <Ionicons name="chatbubbles-outline" size={28} color="#52525B" />
+                  <Text style={styles.commentsEmptyTitle}>No notes yet</Text>
+                  <Text style={styles.commentsEmptySub}>
+                    Drop a quick comment or reaction below!
+                  </Text>
+                </View>
+              ) : (
+                <>
+                  {dropComments.map((c) => {
+                    const curUid = useVaultStore.getState()?.currentUserId || 'user-alex';
+                    const isLiked = c.likedBy.includes(curUid);
+                    const cleanHandle = String(c.authorHandle || '@student').replace(/^@/, '');
+                    return (
+                      <View key={c.id} style={styles.commentRow}>
+                        {c.authorAvatar ? (
+                          <Image source={{ uri: c.authorAvatar }} style={styles.commentAvatar} />
+                        ) : (
+                          <View style={[styles.commentAvatar, styles.cyclingPillAvatarFallback]}>
+                            <Text style={styles.cyclingPillAvatarInitial}>
+                              {cleanHandle.charAt(0).toUpperCase()}
+                            </Text>
+                          </View>
+                        )}
+                        <View style={styles.commentBodyCol}>
+                          <View style={styles.commentMetaRow}>
+                            <Text style={styles.commentHandle}>@{cleanHandle}</Text>
+                            <Text style={styles.commentTime}>{formatTimeAgo(c.createdAt)}</Text>
+                          </View>
+                          <Text style={styles.commentText}>
+                            {c.replyToHandle ? (
+                              <Text style={styles.commentReplyTag}>{c.replyToHandle} </Text>
+                            ) : null}
+                            {c.body}
+                          </Text>
+                          <TouchableOpacity
+                            onPress={() => {
+                              setReplyTargetHandle(`@${cleanHandle}`);
+                              setTimeout(() => commentInputRef.current?.focus(), 80);
+                            }}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 12 }}
+                          >
+                            <Text style={styles.commentReplyBtnText}>Reply</Text>
+                          </TouchableOpacity>
+                        </View>
+                        <TouchableOpacity
+                          onPress={() => handleToggleCommentLike(c.id)}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          style={styles.commentLikeCol}
+                        >
+                          <Ionicons
+                            name={isLiked ? 'heart' : 'heart-outline'}
+                            size={16}
+                            color={isLiked ? '#F43F5E' : '#71717A'}
+                          />
+                          {c.likedBy.length > 0 && (
+                            <Text style={[styles.commentLikeCount, isLiked && { color: '#F43F5E' }]}>
+                              {c.likedBy.length}
+                            </Text>
+                          )}
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })}
+
+                  {(currentMoment?.viewers || [])
+                    .filter((v) => Boolean(v.reaction))
+                    .map((v, idx) => {
+                      const cleanHandle = String(v.handle || '@student').replace(/^@/, '');
+                      return (
+                        <View key={`sheet-rx-${v.id || cleanHandle}-${idx}`} style={styles.commentRow}>
+                          {v.avatar ? (
+                            <Image source={{ uri: v.avatar }} style={styles.commentAvatar} />
+                          ) : (
+                            <View style={[styles.commentAvatar, styles.cyclingPillAvatarFallback]}>
+                              <Text style={styles.cyclingPillAvatarInitial}>
+                                {cleanHandle.charAt(0).toUpperCase()}
+                              </Text>
+                            </View>
+                          )}
+                          <View style={styles.commentBodyCol}>
+                            <View style={styles.commentMetaRow}>
+                              <Text style={styles.commentHandle}>@{cleanHandle}</Text>
+                              {Boolean((v as any).viewedAt || v.timeAgo) && (
+                                <Text style={styles.commentTime}>
+                                  {formatTimeAgo((v as any).viewedAt || v.timeAgo)}
+                                </Text>
+                              )}
+                            </View>
+                            <Text style={styles.commentReactionEmoji}>{v.reaction}</Text>
+                            <TouchableOpacity
+                              onPress={() => {
+                                setReplyTargetHandle(`@${cleanHandle}`);
+                                setTimeout(() => commentInputRef.current?.focus(), 80);
+                              }}
+                              hitSlop={{ top: 6, bottom: 6, left: 6, right: 12 }}
+                            >
+                              <Text style={styles.commentReplyBtnText}>Reply</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      );
+                    })}
+                </>
+              )}
+            </ScrollView>
+
+            {/* Quick Emoji Reaction Bar (Screenshot-matched) */}
+            <View style={styles.commentsEmojiBar}>
+              {['❤️', '🙌', '🔥', '👏', '🥹', '😍', '😮', '😂'].map((em) => (
+                <TouchableOpacity
+                  key={`quick-em-${em}`}
+                  activeOpacity={0.75}
+                  onPress={() => handleReactionPress(em)}
+                  style={styles.commentsEmojiBtn}
+                >
+                  <Text style={styles.commentsEmojiText}>{em}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {replyTargetHandle && (
+              <View style={styles.replyingBanner}>
+                <Text style={styles.replyingBannerText}>
+                  Replying to <Text style={{ fontWeight: '700', color: '#E4E4E7' }}>{replyTargetHandle}</Text>
+                </Text>
+                <TouchableOpacity onPress={() => setReplyTargetHandle(null)}>
+                  <Ionicons name="close-circle" size={16} color="#A1A1AA" />
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* Comment Composer Row */}
+            <View style={styles.commentInputRow}>
+              {userProfile.avatarUri ? (
+                <Image source={{ uri: userProfile.avatarUri }} style={styles.commentInputAvatar} />
+              ) : (
+                <View style={[styles.commentInputAvatar, styles.cyclingPillAvatarFallback]}>
+                  <Text style={styles.cyclingPillAvatarInitial}>
+                    {(userProfile.name || 'U').charAt(0).toUpperCase()}
+                  </Text>
+                </View>
+              )}
+              <TextInput
+                ref={commentInputRef}
+                value={commentInput}
+                onChangeText={setCommentInput}
+                placeholder="Add a comment or @mention friends..."
+                placeholderTextColor="#71717A"
+                style={styles.commentTextInput}
+                maxLength={220}
+                returnKeyType="send"
+                onSubmitEditing={handleSubmitComment}
+              />
+              {commentInput.trim().length > 0 && (
+                <TouchableOpacity
+                  onPress={handleSubmitComment}
+                  disabled={isSubmittingComment}
+                  style={styles.commentSendBtn}
+                >
+                  <Ionicons name="arrow-up" size={16} color="#18181B" />
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* ================= INSTAGRAM-STYLE NOTIFICATIONS & REQUESTS MODAL ================= */}
+      <NotificationsModal
+        visible={isNotifsModalOpen}
+        initialView={notifsInitialView}
+        onClose={() => setIsNotifsModalOpen(false)}
+        onOpenProfile={(author) => onOpenProfile?.(author as any)}
+        onOpenScrapbook={() => onNavigateTab?.('feed')}
+        onOpenPebble={(dropId, preferFriends) => {
+          const targetTab = preferFriends ? 'friends' : 'campus';
+          const targetList = targetTab === 'friends' ? friendsMoments : campusMoments;
+          const idx = dropId ? targetList.findIndex((m) => m.id === dropId) : -1;
+          setPebbleFeedTab(targetTab);
+          cardTranslateX.setValue(0);
+          cardScale.setValue(1);
+          cardOpacity.setValue(1);
+          setIsPaused(false);
+          if (idx >= 0) {
+            setCurrentIndex(idx);
+          } else {
+            const firstUnseen = targetList.findIndex((m) => !seenMomentIds.includes(m.id));
+            setCurrentIndex(firstUnseen >= 0 ? firstUnseen : 0);
+          }
+        }}
+      />
 
       {/* ================= BIRD'S EYE VIEW GRID MODAL (Light Mode) ================= */}
       <Modal
@@ -1779,10 +2674,10 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
                 )}
               </View>
 
-              {/* Minimal Metrics Row (Clean 3 Columns, No Harsh Borders) */}
+              {/* 3-Column IG-Style Insights Summary: Views · Reactions · Comments */}
               <View style={styles.storyMetricsCard}>
                 <View style={styles.storyMetricTile}>
-                  <Text style={styles.storyMetricVal}>{currentDrop?.viewsCount}</Text>
+                  <Text style={styles.storyMetricVal}>{currentDrop?.viewsCount || 0}</Text>
                   <Text style={styles.storyMetricLbl}>views</Text>
                 </View>
                 <View style={styles.storyMetricDivider} />
@@ -1792,71 +2687,150 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
                 </View>
                 <View style={styles.storyMetricDivider} />
                 <View style={styles.storyMetricTile}>
-                  <Text style={styles.storyMetricVal}>
-                    {activeReactionList.length > 0 ? `${activeReactionList[0].emoji} ${activeReactionList[0].count}` : '—'}
+                  <Text style={styles.storyMetricVal}>{storyComments.length}</Text>
+                  <Text style={styles.storyMetricLbl}>comments</Text>
+                </View>
+              </View>
+
+              {/* Segmented Insights Switcher: Viewers & Reactions | Comments */}
+              <View style={styles.storyTabsRow}>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => setStoryTab('viewers')}
+                  style={[styles.storyTabBtn, storyTab === 'viewers' && styles.storyTabBtnActive]}
+                >
+                  <Ionicons name="eye-outline" size={14} color={storyTab === 'viewers' ? '#FFFFFF' : '#71717A'} />
+                  <Text style={[styles.storyTabText, storyTab === 'viewers' && styles.storyTabTextActive]}>
+                    Viewers ({currentDrop?.viewers.length || 0})
                   </Text>
-                  <Text style={styles.storyMetricLbl}>top reaction</Text>
-                </View>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => setStoryTab('comments')}
+                  style={[styles.storyTabBtn, storyTab === 'comments' && styles.storyTabBtnActive]}
+                >
+                  <Ionicons name="chatbubble-outline" size={13} color={storyTab === 'comments' ? '#FFFFFF' : '#71717A'} />
+                  <Text style={[styles.storyTabText, storyTab === 'comments' && styles.storyTabTextActive]}>
+                    Comments ({storyComments.length})
+                  </Text>
+                </TouchableOpacity>
               </View>
 
-              {/* Reactions Section */}
-              <View style={styles.storyReactionsSection}>
-                <Text style={styles.storySectionTitle}>REACTIONS</Text>
-                {activeReactionList.length > 0 ? (
-                  <View style={styles.storyReactionsRow}>
-                    {activeReactionList.map((r) => (
-                      <View key={r.emoji} style={styles.storyReactionPill}>
-                        <Text style={styles.storyReactionEmoji}>{r.emoji}</Text>
-                        <Text style={styles.storyReactionCount}>{r.count}</Text>
+              {storyTab === 'viewers' ? (
+                <>
+                  {/* Reactions Breakdown */}
+                  <View style={styles.storyReactionsSection}>
+                    <Text style={styles.storySectionTitle}>REACTIONS</Text>
+                    {activeReactionList.length > 0 ? (
+                      <View style={styles.storyReactionsRow}>
+                        {activeReactionList.map((r) => (
+                          <View key={r.emoji} style={styles.storyReactionPill}>
+                            <Text style={styles.storyReactionEmoji}>{r.emoji}</Text>
+                            <Text style={styles.storyReactionCount}>{r.count}</Text>
+                          </View>
+                        ))}
                       </View>
-                    ))}
+                    ) : (
+                      <View style={styles.storyEmptyReactionsBox}>
+                        <Text style={styles.storyEmptyReactionsText}>
+                          No reactions yet · Peers can react while viewing on the deck
+                        </Text>
+                      </View>
+                    )}
                   </View>
-                ) : (
-                  <View style={styles.storyEmptyReactionsBox}>
-                    <Text style={styles.storyEmptyReactionsText}>
-                      No reactions yet · Peers can react while viewing on the deck
-                    </Text>
-                  </View>
-                )}
-              </View>
 
-              {/* Recent Viewers List */}
-              <View style={styles.storyViewersSection}>
-                <View style={styles.storyViewersHeaderRow}>
-                  <Text style={styles.storySectionTitle}>VIEWERS</Text>
-                  <Text style={styles.storyViewersCountTag}>{currentDrop?.viewers.length || 0}</Text>
-                </View>
-                {(currentDrop?.viewers || []).length === 0 ? (
-                  <View style={styles.storyEmptyReactionsBox}>
-                    <Text style={styles.storyEmptyReactionsText}>
-                      No viewers yet · Views will appear here as peers discover your drop
-                    </Text>
-                  </View>
-                ) : (
-                  (currentDrop?.viewers || []).map((viewer, idx) => (
-                    <View
-                      key={viewer.id}
-                      style={[
-                        styles.storyViewerItem,
-                        idx === (currentDrop?.viewers.length || 0) - 1 && { borderBottomWidth: 0 },
-                      ]}
-                    >
-                      <Image source={{ uri: viewer.avatar }} style={styles.storyViewerAvatar} />
-                      <View style={styles.storyViewerInfo}>
-                        <Text style={styles.storyViewerName}>{viewer.name}</Text>
-                        <Text style={styles.storyViewerHandle}>@{String(viewer.handle).replace(/^@/, '')} · {formatTimeAgo((viewer as any).viewedAt || viewer.timeAgo)}</Text>
-                      </View>
-                      {viewer.reaction ? (
-                        <View style={styles.storyViewerReactionBadge}>
-                          <Text style={styles.storyViewerReactionText}>{viewer.reaction}</Text>
-                        </View>
-                      ) : (
-                        <Ionicons name="eye-outline" size={14} color="#A1A1AA" />
-                      )}
+                  {/* Recent Viewers List with Real Timestamps & Reaction Badges */}
+                  <View style={styles.storyViewersSection}>
+                    <View style={styles.storyViewersHeaderRow}>
+                      <Text style={styles.storySectionTitle}>VIEWERS</Text>
+                      <Text style={styles.storyViewersCountTag}>{currentDrop?.viewers.length || 0}</Text>
                     </View>
-                  ))
-                )}
-              </View>
+                    {(currentDrop?.viewers || []).length === 0 ? (
+                      <View style={styles.storyEmptyReactionsBox}>
+                        <Text style={styles.storyEmptyReactionsText}>
+                          No viewers yet · Views will appear here as peers discover your drop
+                        </Text>
+                      </View>
+                    ) : (
+                      (currentDrop?.viewers || []).map((viewer, idx) => (
+                        <View
+                          key={`${viewer.id}-${idx}`}
+                          style={[
+                            styles.storyViewerItem,
+                            idx === (currentDrop?.viewers.length || 0) - 1 && { borderBottomWidth: 0 },
+                          ]}
+                        >
+                          <Image source={{ uri: viewer.avatar }} style={styles.storyViewerAvatar} />
+                          <View style={styles.storyViewerInfo}>
+                            <Text style={styles.storyViewerName}>{viewer.name}</Text>
+                            <Text style={styles.storyViewerHandle}>
+                              @{String(viewer.handle).replace(/^@/, '')} · {formatTimeAgo((viewer as any).viewedAt || viewer.timeAgo)}
+                            </Text>
+                          </View>
+                          {viewer.reaction ? (
+                            <View style={styles.storyViewerReactionBadge}>
+                              <Text style={styles.storyViewerReactionText}>{viewer.reaction}</Text>
+                            </View>
+                          ) : (
+                            <Ionicons name="eye-outline" size={14} color="#A1A1AA" />
+                          )}
+                        </View>
+                      ))
+                    )}
+                  </View>
+                </>
+              ) : (
+                <View style={styles.storyViewersSection}>
+                  <View style={styles.storyViewersHeaderRow}>
+                    <Text style={styles.storySectionTitle}>COMMENTS</Text>
+                    <Text style={styles.storyViewersCountTag}>{storyComments.length}</Text>
+                  </View>
+                  {storyComments.length === 0 ? (
+                    <View style={styles.storyEmptyReactionsBox}>
+                      <Text style={styles.storyEmptyReactionsText}>
+                        No comments yet · Peers can leave notes from the Reply bar
+                      </Text>
+                    </View>
+                  ) : (
+                    storyComments.map((c, idx) => (
+                      <View
+                        key={c.id}
+                        style={[
+                          styles.storyViewerItem,
+                          idx === storyComments.length - 1 && { borderBottomWidth: 0 },
+                        ]}
+                      >
+                        <Image
+                          source={{ uri: c.authorAvatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100' }}
+                          style={styles.storyViewerAvatar}
+                        />
+                        <View style={styles.storyViewerInfo}>
+                          <Text style={styles.storyViewerName}>
+                            @{String(c.authorHandle || 'student').replace(/^@/, '')}{' '}
+                            <Text style={{ fontWeight: '500', color: '#71717A', fontSize: 11.5 }}>
+                              · {formatTimeAgo(c.createdAt)}
+                            </Text>
+                          </Text>
+                          <Text style={{ fontSize: 13.5, color: '#18181B', marginTop: 2 }}>
+                            {c.replyToHandle ? (
+                              <Text style={{ color: '#4F46E5', fontWeight: '600' }}>{c.replyToHandle} </Text>
+                            ) : null}
+                            {c.body}
+                          </Text>
+                        </View>
+                        {c.likedBy.length > 0 && (
+                          <View style={styles.storyCommentLikePill}>
+                            <Ionicons name="heart" size={12} color="#F43F5E" />
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#F43F5E' }}>
+                              {c.likedBy.length}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                    ))
+                  )}
+                </View>
+              )}
 
               {/* Quick Jump to Profile Desk */}
               <TouchableOpacity
@@ -1913,7 +2887,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = ({
       )}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   canvasContainer: {
@@ -1982,12 +2956,13 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
 
-  // 2. Central Stage
+  // 2. Central Stage (Pinned from top so card never jumps between own vs. peer drops)
   centerStage: {
     flex: 1,
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     alignItems: 'center',
-    paddingVertical: 0,
+    paddingTop: 8,
+    paddingBottom: 2,
   },
   stackStageWrapper: {
     width: PEBBLE_WIDTH,
@@ -1998,7 +2973,7 @@ const styles = StyleSheet.create({
   },
 
   backPebbleCardBase: {
-    backgroundColor: '#1E1E24',
+    backgroundColor: 'transparent',
   },
 
   // Back Pebble 2: Peeking Top-Left (Subtle 3rd Layer Depth)
@@ -2006,22 +2981,20 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: PEBBLE_WIDTH,
     height: PEBBLE_HEIGHT,
-    borderRadius: 48,
+    borderRadius: SQUIRCLE_RADIUS,
     overflow: 'hidden',
-    backgroundColor: '#1E1E24',
+    backgroundColor: 'transparent',
     transform: [
       { rotate: '-7.5deg' },
       { scale: 0.94 },
-      { translateY: -14 },
+      { translateY: -8 },
       { translateX: -20 },
     ],
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.08)',
     shadowColor: '#000',
     shadowOffset: { width: -3, height: 8 },
     shadowOpacity: 0.12,
     shadowRadius: 16,
-    elevation: 3,
+    elevation: 0,
   },
 
   // Back Pebble 1: Peeking Top-Right (Main Stack Depth - Exact Match to Pin Inspo)
@@ -2029,26 +3002,24 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: PEBBLE_WIDTH,
     height: PEBBLE_HEIGHT,
-    borderRadius: 48,
+    borderRadius: SQUIRCLE_RADIUS,
     overflow: 'hidden',
-    backgroundColor: '#1E1E24',
+    backgroundColor: 'transparent',
     transform: [
       { rotate: '8.5deg' },
       { scale: 0.96 },
-      { translateY: -16 },
+      { translateY: -10 },
       { translateX: 20 },
     ],
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.08)',
     shadowColor: '#000',
     shadowOffset: { width: 4, height: 10 },
     shadowOpacity: 0.14,
     shadowRadius: 20,
-    elevation: 4,
+    elevation: 0,
   },
   backPebblePlaceholder: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#27272A',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2078,21 +3049,19 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.12)',
   },
 
-  // Front Hero Pebble (Light Mode - Apple/Instagram Squircle with Soft Drop Shadow)
+  // Front Hero Pebble (True Squircle Cushion Silhouette)
   frontPebbleCard: {
     width: PEBBLE_WIDTH,
     height: PEBBLE_HEIGHT,
-    borderRadius: 48,
+    borderRadius: SQUIRCLE_RADIUS,
     overflow: 'hidden',
-    backgroundColor: '#FAF9F6',
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.06)',
+    backgroundColor: 'transparent',
     position: 'relative',
     shadowColor: '#18181B',
-    shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.14,
-    shadowRadius: 28,
-    elevation: 9,
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.12,
+    shadowRadius: 24,
+    elevation: 0,
   },
   pebbleImage: {
     width: '100%',
@@ -2119,16 +3088,16 @@ const styles = StyleSheet.create({
   metaRowWrapper: {
     width: '100%',
     alignItems: 'center',
-    marginTop: 10,
+    marginTop: 6,
     paddingHorizontal: 20,
   },
   authorCapsulePill: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 22,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: '#E4E4E7',
     shadowColor: '#000',
@@ -2407,18 +3376,25 @@ const styles = StyleSheet.create({
   },
 
   // 5. Signature Pentagon Reaction Dock (Matching Instagram Lately 1:1)
+  peerActionDock: {
+    width: '100%',
+    alignItems: 'center',
+    marginTop: 8,
+    marginBottom: 2,
+    zIndex: 20,
+  },
   reactionPentagonWrapper: {
     alignItems: 'center',
-    width: 204,
+    width: 192,
     alignSelf: 'center',
-    paddingBottom: 2,
-    marginBottom: 4,
+    paddingTop: 4,
+    paddingBottom: 0,
     position: 'relative',
   },
   pentagonHeartBtn: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E5E5EA',
@@ -2429,23 +3405,22 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 10,
     elevation: 4,
-    transform: [{ translateY: -14 }], // Heart offset along Y-axis!
     zIndex: 2,
   },
   pentagonHeartEmoji: {
-    fontSize: 28,
+    fontSize: 24,
   },
   pentagonMiddleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     width: '100%',
-    marginTop: -38, // Tuck behind heart apex
+    marginTop: -24, // Tuck behind heart apex
     zIndex: 1,
   },
   pentagonCircleBtn: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E5E5EA',
@@ -2466,19 +3441,19 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   pentagonEmoji: {
-    fontSize: 22,
+    fontSize: 20,
   },
   pentagonBottomRow: {
     flexDirection: 'row',
     justifyContent: 'center',
-    gap: 26, // Tucked inward
-    marginTop: 6,
+    gap: 24,
+    marginTop: 4,
     zIndex: 1,
   },
   pentagonCircleBtnBottom: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E5E5EA',
@@ -2491,7 +3466,43 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   pentagonEmojiBottom: {
-    fontSize: 20,
+    fontSize: 19,
+  },
+  replyBarBelowBtn: {
+    marginTop: 8,
+    width: Math.min(SCREEN_WIDTH - 44, 332),
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#F4F4F5',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.06)',
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    zIndex: 20,
+    elevation: 2,
+  },
+  replyBarBelowText: {
+    fontSize: 13.5,
+    fontWeight: '500',
+    color: '#71717A',
+    flex: 1,
+  },
+  replyBarCountPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#E4E4E7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+    marginLeft: 8,
+  },
+  replyBarCountText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#3F3F46',
   },
 
   // 6. Owner Drop Activity Bar (Instagram Stories Standard)
@@ -2955,14 +3966,50 @@ const styles = StyleSheet.create({
 
   // Media Stage: 16:10 aspect ratio for seamless letterbox-free display
   storyMediaStage: {
-    width: '100%',
-    aspectRatio: 16 / 10,
-    maxHeight: 230,
-    borderRadius: 18,
+    width: '68%',
+    maxWidth: 230,
+    aspectRatio: 8 / 9,
+    alignSelf: 'center',
+    borderRadius: 24,
     overflow: 'hidden',
     backgroundColor: '#000000',
     position: 'relative',
     marginBottom: 14,
+  },
+  storyTabsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 14,
+  },
+  storyTabBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 14,
+    backgroundColor: '#F4F4F5',
+  },
+  storyTabBtnActive: {
+    backgroundColor: '#18181B',
+  },
+  storyTabText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#71717A',
+  },
+  storyTabTextActive: {
+    color: '#FFFFFF',
+  },
+  storyCommentLikePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#FFF1F2',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 10,
   },
   storyMediaPreview: {
     width: '100%',
@@ -3279,5 +4326,260 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12.5,
     fontWeight: '600',
+  },
+
+  // Bottom-Left Cycling Comment & Reaction Pill
+  cyclingPillAnchor: {
+    position: 'absolute',
+    bottom: 14,
+    left: 16,
+    right: 16,
+    zIndex: 25,
+    alignItems: 'flex-start',
+  },
+  cyclingPillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    maxWidth: '92%',
+  },
+  cyclingPillAvatar: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  cyclingPillAvatarFallback: {
+    backgroundColor: '#3F3F46',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cyclingPillAvatarInitial: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  cyclingSpeechBubble: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(24, 24, 27, 0.80)',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderBottomLeftRadius: 5,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    maxWidth: '84%',
+  },
+  cyclingCommentText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  cyclingEmojiText: {
+    fontSize: 15,
+  },
+  cyclingMoreCount: {
+    color: 'rgba(255, 255, 255, 0.65)',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  cyclingEmptyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(24, 24, 27, 0.58)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  cyclingEmptyText: {
+    color: 'rgba(255, 255, 255, 0.90)',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+
+  // Dark-Glass Comments & Reactions Bottom Sheet
+  commentsBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.48)',
+    justifyContent: 'flex-end',
+  },
+  commentsSheet: {
+    backgroundColor: '#16161A',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: '72%',
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  commentsDragHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#3F3F46',
+    alignSelf: 'center',
+    marginBottom: 10,
+  },
+  commentsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(255, 255, 255, 0.09)',
+  },
+  commentsHeaderTitle: {
+    color: '#FAFAFA',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  commentsScroll: {
+    maxHeight: 320,
+  },
+  commentsScrollContent: {
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    gap: 14,
+  },
+  commentsEmptyBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 32,
+    gap: 6,
+  },
+  commentsEmptyTitle: {
+    color: '#E4E4E7',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  commentsEmptySub: {
+    color: '#71717A',
+    fontSize: 12.5,
+  },
+  commentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 11,
+  },
+  commentAvatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    marginTop: 2,
+  },
+  commentBodyCol: {
+    flex: 1,
+    gap: 3,
+  },
+  commentMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  commentHandle: {
+    color: '#E4E4E7',
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  commentTime: {
+    color: '#71717A',
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  commentText: {
+    color: '#FAFAFA',
+    fontSize: 13.5,
+    lineHeight: 18,
+  },
+  commentReplyTag: {
+    color: '#818CF8',
+    fontWeight: '600',
+  },
+  commentReactionEmoji: {
+    fontSize: 19,
+    marginVertical: 1,
+  },
+  commentReplyBtnText: {
+    color: '#A1A1AA',
+    fontSize: 11.5,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  commentLikeCol: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 6,
+    gap: 2,
+    minWidth: 26,
+  },
+  commentLikeCount: {
+    color: '#A1A1AA',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  commentsEmojiBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255, 255, 255, 0.09)',
+  },
+  commentsEmojiBtn: {
+    padding: 4,
+  },
+  commentsEmojiText: {
+    fontSize: 21,
+  },
+  replyingBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  replyingBannerText: {
+    color: '#A1A1AA',
+    fontSize: 12,
+  },
+  commentInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 6,
+  },
+  commentInputAvatar: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+  },
+  commentTextInput: {
+    flex: 1,
+    color: '#FAFAFA',
+    fontSize: 14,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  commentSendBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

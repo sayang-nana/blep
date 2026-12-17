@@ -163,10 +163,18 @@ returns trigger
 language plpgsql
 as $$
 begin
-  if auth.role() = 'authenticated' then
-    new.campus_id := public.current_campus_id();
-  else
-    new.campus_id := 'parul.edu';
+  if tg_op = 'INSERT' then
+    if auth.role() = 'authenticated' then
+      new.campus_id := public.current_campus_id();
+    else
+      new.campus_id := coalesce(nullif(trim(new.campus_id), ''), 'parul.edu');
+    end if;
+  elsif tg_op = 'UPDATE' then
+    if auth.role() = 'authenticated' and (new.campus_id is distinct from old.campus_id) then
+      new.campus_id := old.campus_id;
+    else
+      new.campus_id := coalesce(nullif(trim(new.campus_id), ''), old.campus_id, 'parul.edu');
+    end if;
   end if;
   return new;
 end;
@@ -584,3 +592,712 @@ drop trigger if exists trg_post_report_threshold on public.content_reports;
 create trigger trg_post_report_threshold
   after insert or update on public.content_reports
   for each row execute function public.handle_post_report_threshold();
+
+-- ========================================================
+-- 10. MUTUAL FRIENDS SYSTEM & PEBBLE AUDIENCE ('campus' | 'friends')
+-- ========================================================
+create table if not exists public.campus_friends (
+  id text primary key,
+  campus_id text not null default 'parul.edu',
+  requester_id text not null,
+  requester_handle text,
+  requester_name text,
+  requester_avatar text,
+  requester_department text,
+  addressee_id text not null,
+  addressee_handle text,
+  addressee_name text,
+  addressee_avatar text,
+  addressee_department text,
+  status text not null default 'pending' check (status in ('pending', 'accepted')),
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+create index if not exists idx_campus_friends_campus_req on public.campus_friends (campus_id, requester_id);
+create index if not exists idx_campus_friends_campus_addr on public.campus_friends (campus_id, addressee_id);
+
+alter table public.campus_friends enable row level security;
+drop policy if exists "Campus friends isolation" on public.campus_friends;
+create policy "Campus friends isolation"
+  on public.campus_friends for all
+  using (campus_id = public.current_campus_id())
+  with check (campus_id = public.current_campus_id());
+
+alter table public.pebble_vault_drops
+  add column if not exists audience text default 'campus';
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'campus_friends'
+  ) then
+    alter publication supabase_realtime add table public.campus_friends;
+  end if;
+exception when others then null;
+end $$;
+
+-- ========================================================
+-- 11. CAMPUS NOTIFICATIONS (ZERO-SPAM ACTIVITY FEED)
+-- ========================================================
+create table if not exists public.campus_notifications (
+  id text primary key,
+  campus_id text not null default 'parul.edu',
+  recipient_id text not null,
+  actor_id text not null,
+  actor_name text,
+  actor_handle text,
+  actor_avatar text,
+  type text not null,
+  target_id text,
+  target_preview_uri text,
+  message text not null,
+  is_read boolean default false,
+  created_at timestamptz default now()
+);
+
+create index if not exists idx_campus_notifications_recipient
+  on public.campus_notifications (campus_id, recipient_id, created_at desc);
+
+alter table public.campus_notifications enable row level security;
+drop policy if exists "Campus notifications isolation" on public.campus_notifications;
+create policy "Campus notifications isolation"
+  on public.campus_notifications for all
+  using (campus_id = public.current_campus_id())
+  with check (campus_id = public.current_campus_id());
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'campus_notifications'
+  ) then
+    alter publication supabase_realtime add table public.campus_notifications;
+  end if;
+exception when others then null;
+end $$;
+
+-- ========================================================
+-- 12. EXPO PUSH NOTIFICATIONS (LOCK-SCREEN ALERTS)
+-- ========================================================
+alter table public.profiles
+  add column if not exists expo_push_token text;
+
+-- ========================================================
+-- 13. PEBBLE COMMENTS & COMMENT LIKES (STORY-STYLE REPLIES)
+-- ========================================================
+create table if not exists public.pebble_comments (
+  id text primary key,
+  campus_id text not null default 'parul.edu',
+  drop_id text not null references public.pebble_vault_drops(id) on delete cascade,
+  author_id text not null,
+  author_name text not null,
+  author_handle text not null,
+  author_avatar text,
+  body text not null,
+  reply_to_handle text,
+  liked_by jsonb default '[]'::jsonb,
+  created_at timestamptz default now()
+);
+
+create index if not exists idx_pebble_comments_drop
+  on public.pebble_comments (campus_id, drop_id, created_at asc);
+
+alter table public.pebble_comments enable row level security;
+drop policy if exists "Campus pebble comments isolation" on public.pebble_comments;
+create policy "Campus pebble comments isolation"
+  on public.pebble_comments for all
+  using (campus_id = public.current_campus_id())
+  with check (campus_id = public.current_campus_id());
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'pebble_comments'
+  ) then
+    alter publication supabase_realtime add table public.pebble_comments;
+  end if;
+exception when others then null;
+end $$;
+
+-- ========================================================
+-- 14. CROSS-CAMPUS FRIENDS & QR LOOKUP SUPPORT
+-- ========================================================
+-- Helper: check if target_user_id is an accepted friend of the current user (across any campus)
+create or replace function public.is_accepted_friend(target_user_id text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.campus_friends cf
+    where cf.status = 'accepted'
+      and (
+        (cf.requester_id = auth.uid()::text and cf.addressee_id = target_user_id)
+        or (cf.addressee_id = auth.uid()::text and cf.requester_id = target_user_id)
+      )
+  );
+$$;
+
+-- Helper: check if target_user_id has any friend relationship (pending or accepted) with current user
+create or replace function public.has_friend_link(target_user_id text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.campus_friends cf
+    where (cf.requester_id = auth.uid()::text and cf.addressee_id = target_user_id)
+       or (cf.addressee_id = auth.uid()::text and cf.requester_id = target_user_id)
+  );
+$$;
+
+-- RPC: look up a profile across campuses when scanned via ble;p QR or exact handle
+create or replace function public.lookup_profile_by_qr(
+  p_identifier text,
+  p_campus_id text default null
+)
+returns setof public.profiles
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p.*
+  from public.profiles p
+  where coalesce(p.account_status, 'active') <> 'suspended'
+    and (
+      p_campus_id is null
+      or trim(p_campus_id) = ''
+      or lower(p.campus_id) = lower(trim(p_campus_id))
+    )
+    and (
+      lower(p.username) = lower(regexp_replace(trim(p_identifier), '^@', ''))
+      or lower(p.id) = lower(trim(p_identifier))
+    )
+  order by (case when lower(p.campus_id) = lower(public.current_campus_id()) then 0 else 1 end)
+  limit 1;
+$$;
+
+-- Allow cross-campus friend rows where current user is requester or addressee
+drop policy if exists "Campus friends isolation" on public.campus_friends;
+create policy "Campus friends isolation"
+  on public.campus_friends for all
+  using (
+    campus_id = public.current_campus_id()
+    or auth.uid()::text in (requester_id, addressee_id)
+  )
+  with check (
+    campus_id = public.current_campus_id()
+    or auth.uid()::text in (requester_id, addressee_id)
+  );
+
+-- Allow reading profiles of accepted/pending cross-campus friends (in addition to same campus)
+drop policy if exists "Campus profiles isolation" on public.profiles;
+create policy "Campus profiles isolation"
+  on public.profiles for all
+  using (
+    campus_id = public.current_campus_id()
+    or id = auth.uid()::text
+    or public.has_friend_link(id)
+  )
+  with check (campus_id = public.current_campus_id());
+
+-- Allow reading pinned Desk photos of self, same campus, or accepted cross-campus friends
+drop policy if exists "Campus pinned photos isolation" on public.profile_pinned_photos;
+create policy "Campus pinned photos isolation"
+  on public.profile_pinned_photos for all
+  using (
+    campus_id = public.current_campus_id()
+    or user_id = auth.uid()::text
+    or public.is_accepted_friend(user_id)
+  )
+  with check (campus_id = public.current_campus_id());
+
+-- Allow reading Pebbles of accepted cross-campus friends
+drop policy if exists "Campus pebble isolation" on public.pebble_vault_drops;
+create policy "Campus pebble isolation"
+  on public.pebble_vault_drops for all
+  using (
+    campus_id = public.current_campus_id()
+    or public.is_accepted_friend(author_id)
+  )
+  with check (campus_id = public.current_campus_id());
+
+-- Allow reading/updating Pebble stats & reactions for accepted cross-campus friends' drops
+drop policy if exists "Campus pebble stats isolation" on public.pebble_stats_and_viewers;
+create policy "Campus pebble stats isolation"
+  on public.pebble_stats_and_viewers for all
+  using (
+    exists (
+      select 1 from public.pebble_vault_drops d
+      where d.id = drop_id
+        and (d.campus_id = public.current_campus_id() or public.is_accepted_friend(d.author_id))
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.pebble_vault_drops d
+      where d.id = drop_id
+        and (d.campus_id = public.current_campus_id() or public.is_accepted_friend(d.author_id))
+    )
+  );
+
+-- Allow reading/adding/liking Pebble comments on accepted cross-campus friends' drops
+drop policy if exists "Campus pebble comments isolation" on public.pebble_comments;
+create policy "Campus pebble comments isolation"
+  on public.pebble_comments for all
+  using (
+    exists (
+      select 1 from public.pebble_vault_drops d
+      where d.id = drop_id
+        and (d.campus_id = public.current_campus_id() or public.is_accepted_friend(d.author_id))
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.pebble_vault_drops d
+      where d.id = drop_id
+        and (d.campus_id = public.current_campus_id() or public.is_accepted_friend(d.author_id))
+    )
+  );
+
+-- Allow cross-campus notifications for recipients & actors (and allow recipients to mark as read)
+drop policy if exists "Campus notifications isolation" on public.campus_notifications;
+create policy "Campus notifications isolation"
+  on public.campus_notifications for all
+  using (
+    campus_id = public.current_campus_id()
+    or recipient_id = auth.uid()::text
+  )
+  with check (
+    campus_id = public.current_campus_id()
+    or actor_id = auth.uid()::text
+    or recipient_id = auth.uid()::text
+  );
+
+-- RPC: fetch accepted Crew rows for a specific peer Desk (supports cross-campus QR & mutuals)
+create or replace function public.lookup_peer_accepted_friends(
+  p_target_id text,
+  p_target_handle text default null
+)
+returns setof public.campus_friends
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select cf.*
+  from public.campus_friends cf
+  where cf.status = 'accepted'
+    and (
+      (nullif(trim(p_target_id), '') is not null and (cf.requester_id = trim(p_target_id) or cf.addressee_id = trim(p_target_id)))
+      or (
+        nullif(regexp_replace(trim(coalesce(p_target_handle, '')), '^@', ''), '') is not null
+        and (
+          lower(regexp_replace(coalesce(cf.requester_handle, ''), '^@', '')) = lower(regexp_replace(trim(p_target_handle), '^@', ''))
+          or lower(regexp_replace(coalesce(cf.addressee_handle, ''), '^@', '')) = lower(regexp_replace(trim(p_target_handle), '^@', ''))
+        )
+      )
+    )
+  order by cf.updated_at desc;
+$$;
+
+-- RPC: fetch pinned Desk photos for a specific peer Desk (supports cross-campus QR preview)
+create or replace function public.lookup_peer_pinned_photos(
+  p_user_ids text[]
+)
+returns setof public.profile_pinned_photos
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select pp.*
+  from public.profile_pinned_photos pp
+  where pp.user_id = any(p_user_ids)
+  order by pp.sort_order asc, pp.created_at desc
+  limit 4;
+$$;
+
+-- RPC: detach device push token from any other account (across all campuses) and assign to current user
+create or replace function public.claim_expo_push_token(
+  p_token text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null or nullif(trim(p_token), '') is null then
+    return;
+  end if;
+  update public.profiles
+  set expo_push_token = null
+  where expo_push_token = trim(p_token)
+    and id <> auth.uid()::text;
+
+  update public.profiles
+  set expo_push_token = trim(p_token),
+      updated_at = now()
+  where id = auth.uid()::text;
+end;
+$$;
+
+-- RPC: fetch active 24h Pebble drops + stats for a viewer (own campus + accepted cross-campus friends)
+create or replace function public.fetch_pebble_drops_for_viewer(
+  p_viewer_id text,
+  p_viewer_campus text default 'parul.edu'
+)
+returns table (
+  id text,
+  campus_id text,
+  author_id text,
+  author_name text,
+  author_handle text,
+  author_avatar text,
+  author_class text,
+  media_uri text,
+  thumbnail_uri text,
+  video_uri text,
+  media_type text,
+  audience text,
+  caption text,
+  location text,
+  duration integer,
+  is_under_review boolean,
+  created_at timestamptz,
+  expires_at timestamptz,
+  views_count integer,
+  reactions jsonb,
+  viewers jsonb
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select
+    d.id,
+    d.campus_id,
+    d.author_id,
+    d.author_name,
+    d.author_handle,
+    d.author_avatar,
+    d.author_class,
+    d.media_uri,
+    d.thumbnail_uri,
+    d.video_uri,
+    d.media_type,
+    d.audience,
+    d.caption,
+    d.location,
+    d.duration,
+    d.is_under_review,
+    d.created_at,
+    d.expires_at,
+    coalesce(s.views_count, 0) as views_count,
+    coalesce(s.reactions, '{"flame": 0, "sparkle": 0, "laugh": 0, "bolt": 0}'::jsonb) as reactions,
+    coalesce(s.viewers, '[]'::jsonb) as viewers
+  from public.pebble_vault_drops d
+  left join public.pebble_stats_and_viewers s on s.drop_id = d.id
+  where d.expires_at > now()
+    and coalesce(d.is_under_review, false) = false
+    and (
+      lower(d.campus_id) = lower(coalesce(nullif(trim(p_viewer_campus), ''), 'parul.edu'))
+      or d.author_id = trim(coalesce(p_viewer_id, ''))
+      or exists (
+        select 1
+        from public.campus_friends cf
+        where cf.status = 'accepted'
+          and (
+            (cf.requester_id = trim(coalesce(p_viewer_id, '')) and cf.addressee_id = d.author_id)
+            or (cf.addressee_id = trim(coalesce(p_viewer_id, '')) and cf.requester_id = d.author_id)
+          )
+      )
+    )8
+  order by d.created_at desc;
+$$;
+
+-- RPC: record a Pebble view across campuses while preserving any existing reaction on that viewer
+create or replace function public.record_pebble_viewer(
+  p_drop_id text,
+  p_viewer jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_existing jsonb;
+  v_reactions jsonb;
+  v_views_count integer;
+  v_uid text := lower(trim(coalesce(p_viewer->>'id', '')));
+  v_handle text := lower(regexp_replace(trim(coalesce(p_viewer->>'handle', '')), '^@', ''));
+  v_prev_reaction text := null;
+  v_elem jsonb;
+  v_filtered jsonb := '[]'::jsonb;
+  v_new_entry jsonb;
+begin
+  if nullif(trim(coalesce(p_drop_id, '')), '') is null then
+    return;
+  end if;
+
+  select viewers, reactions, views_count
+  into v_existing, v_reactions, v_views_count
+  from public.pebble_stats_and_viewers
+  where drop_id = p_drop_id;
+
+  v_existing := coalesce(v_existing, '[]'::jsonb);
+
+  for v_elem in select * from jsonb_array_elements(v_existing)
+  loop
+    if (v_uid <> '' and lower(trim(coalesce(v_elem->>'id', ''))) = v_uid)
+       or (v_handle <> '' and lower(regexp_replace(trim(coalesce(v_elem->>'handle', '')), '^@', '')) = v_handle) then
+      if v_prev_reaction is null and nullif(trim(coalesce(v_elem->>'reaction', '')), '') is not null then
+        v_prev_reaction := v_elem->>'reaction';
+      end if;
+    else
+      v_filtered := v_filtered || jsonb_build_array(v_elem);
+    end if;
+  end loop;
+
+  v_new_entry := p_viewer || jsonb_build_object(
+    'viewedAt', (extract(epoch from now()) * 1000)::bigint,
+    'timeAgo', 'just now'
+  );
+  if v_prev_reaction is not null then
+    v_new_entry := v_new_entry || jsonb_build_object('reaction', v_prev_reaction);
+  end if;
+
+  v_filtered := jsonb_build_array(v_new_entry) || v_filtered;
+
+  insert into public.pebble_stats_and_viewers (drop_id, views_count, reactions, viewers, updated_at)
+  values (
+    p_drop_id,
+    greatest(coalesce(v_views_count, 1), jsonb_array_length(v_filtered)),
+    coalesce(v_reactions, '{}'::jsonb),
+    v_filtered,
+    now()
+  )
+  on conflict (drop_id) do update
+  set views_count = greatest(coalesce(pebble_stats_and_viewers.views_count, 1), jsonb_array_length(v_filtered)),
+      viewers = v_filtered,
+      updated_at = now();
+end;
+$$;
+
+-- RPC: toggle/set a Pebble reaction across campuses and recompute reaction counts
+create or replace function public.record_pebble_reaction(
+  p_drop_id text,
+  p_emoji text,
+  p_user jsonb
+)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_existing jsonb;
+  v_views_count integer;
+  v_uid text := lower(trim(coalesce(p_user->>'id', '')));
+  v_handle text := lower(regexp_replace(trim(coalesce(p_user->>'handle', '')), '^@', ''));
+  v_prev_reaction text := null;
+  v_next_reaction text := null;
+  v_elem jsonb;
+  v_updated jsonb := '[]'::jsonb;
+  v_found boolean := false;
+  v_new_entry jsonb;
+  v_reactions jsonb := '{}'::jsonb;
+  v_rx text;
+begin
+  if nullif(trim(coalesce(p_drop_id, '')), '') is null or nullif(trim(coalesce(p_emoji, '')), '') is null then
+    return null;
+  end if;
+
+  select viewers, views_count
+  into v_existing, v_views_count
+  from public.pebble_stats_and_viewers
+  where drop_id = p_drop_id;
+
+  v_existing := coalesce(v_existing, '[]'::jsonb);
+
+  for v_elem in select * from jsonb_array_elements(v_existing)
+  loop
+    if (v_uid <> '' and lower(trim(coalesce(v_elem->>'id', ''))) = v_uid)
+       or (v_handle <> '' and lower(regexp_replace(trim(coalesce(v_elem->>'handle', '')), '^@', '')) = v_handle) then
+      if not v_found then
+        v_found := true;
+        v_prev_reaction := nullif(trim(coalesce(v_elem->>'reaction', '')), '');
+        if v_prev_reaction = p_emoji then
+          v_next_reaction := null;
+          v_elem := v_elem - 'reaction';
+        else
+          v_next_reaction := p_emoji;
+          v_elem := v_elem || jsonb_build_object(
+            'id', coalesce(nullif(trim(coalesce(p_user->>'id', '')), ''), v_elem->>'id'),
+            'name', coalesce(nullif(trim(coalesce(p_user->>'name', '')), ''), v_elem->>'name'),
+            'handle', coalesce(nullif(trim(coalesce(p_user->>'handle', '')), ''), v_elem->>'handle'),
+            'avatar', coalesce(nullif(trim(coalesce(p_user->>'avatar', '')), ''), v_elem->>'avatar'),
+            'reaction', p_emoji,
+            'viewedAt', (extract(epoch from now()) * 1000)::bigint,
+            'timeAgo', 'just now'
+          );
+        end if;
+        v_updated := v_updated || jsonb_build_array(v_elem);
+      end if;
+    else
+      v_updated := v_updated || jsonb_build_array(v_elem);
+    end if;
+  end loop;
+
+  if not v_found then
+    v_next_reaction := p_emoji;
+    v_new_entry := p_user || jsonb_build_object(
+      'reaction', p_emoji,
+      'viewedAt', (extract(epoch from now()) * 1000)::bigint,
+      'timeAgo', 'just now'
+    );
+    v_updated := jsonb_build_array(v_new_entry) || v_updated;
+  end if;
+
+  for v_elem in select * from jsonb_array_elements(v_updated)
+  loop
+    v_rx := nullif(trim(coalesce(v_elem->>'reaction', '')), '');
+    if v_rx is not null then
+      v_reactions := jsonb_set(
+        v_reactions,
+        array[v_rx],
+        to_jsonb(coalesce((v_reactions->>v_rx)::integer, 0) + 1),
+        true
+      );
+    end if;
+  end loop;
+
+  insert into public.pebble_stats_and_viewers (drop_id, views_count, reactions, viewers, updated_at)
+  values (
+    p_drop_id,
+    greatest(coalesce(v_views_count, 1), jsonb_array_length(v_updated)),
+    v_reactions,
+    v_updated,
+    now()
+  )
+  on conflict (drop_id) do update
+  set views_count = greatest(coalesce(pebble_stats_and_viewers.views_count, 1), jsonb_array_length(v_updated)),
+      reactions = v_reactions,
+      viewers = v_updated,
+      updated_at = now();
+
+  return coalesce(v_prev_reaction, '');
+end;
+$$;
+
+-- RPCs: cross-campus Pebble comments & comment likes (bypasses stale auth.uid() RLS)
+create or replace function public.fetch_pebble_comments_for_drop(
+  p_drop_id text
+)
+returns setof public.pebble_comments
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select c.*
+  from public.pebble_comments c
+  where c.drop_id = trim(coalesce(p_drop_id, ''))
+  order by c.created_at asc;
+$$;
+
+create or replace function public.add_pebble_comment(
+  p_id text,
+  p_campus_id text,
+  p_drop_id text,
+  p_author_id text,
+  p_author_name text,
+  p_author_handle text,
+  p_author_avatar text,
+  p_body text,
+  p_reply_to_handle text default null
+)
+returns setof public.pebble_comments
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.pebble_comments (
+    id, campus_id, drop_id, author_id, author_name, author_handle, author_avatar, body, reply_to_handle, liked_by
+  )
+  values (
+    p_id,
+    coalesce(nullif(trim(p_campus_id), ''), 'parul.edu'),
+    p_drop_id,
+    p_author_id,
+    p_author_name,
+    p_author_handle,
+    p_author_avatar,
+    p_body,
+    p_reply_to_handle,
+    '[]'::jsonb
+  )
+  on conflict (id) do nothing;
+
+  return query
+  select c.* from public.pebble_comments c where c.id = p_id;
+end;
+$$;
+
+create or replace function public.toggle_pebble_comment_like(
+  p_comment_id text,
+  p_user_id text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_curr jsonb;
+  v_next jsonb := '[]'::jsonb;
+  v_elem text;
+  v_found boolean := false;
+begin
+  select coalesce(liked_by, '[]'::jsonb) into v_curr
+  from public.pebble_comments
+  where id = p_comment_id;
+
+  if v_curr is null then
+    return null;
+  end if;
+
+  for v_elem in select jsonb_array_elements_text(v_curr)
+  loop
+    if v_elem = p_user_id then
+      v_found := true;
+    else
+      v_next := v_next || to_jsonb(v_elem);
+    end if;
+  end loop;
+
+  if not v_found then
+    v_next := v_next || to_jsonb(p_user_id);
+  end if;
+
+  update public.pebble_comments
+  set liked_by = v_next
+  where id = p_comment_id;
+
+  return v_next;
+end;
+$$;

@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { AppState, LogBox, View, Text, Platform, Linking } from 'react-native';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { Animated, AppState, BackHandler, Easing, LogBox, View, Text, Platform, Linking } from 'react-native';
 import { useFonts } from 'expo-font';
 import { Syne_800ExtraBold } from '@expo-google-fonts/syne';
 import { PermanentMarker_400Regular } from '@expo-google-fonts/permanent-marker';
 import { Caveat_700Bold } from '@expo-google-fonts/caveat';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaInsetsContext, SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { CampusPebbleDeck } from './src/components/pebble/CampusPebbleDeck';
 import { StampBookScreen } from './src/screens/StampBookScreen';
@@ -15,14 +15,35 @@ import { ProfileModal } from './src/components/profile/ProfileModal';
 import { CampusPassModal } from './src/components/auth/CampusPassModal';
 import { AuthScreen } from './src/components/auth/AuthScreen';
 import { RestrictedAppealScreen } from './src/components/safety/RestrictedAppealScreen';
+import { CampusMembersDrawer } from './src/components/safety/CampusMembersDrawer';
+import { InAppActivityToast } from './src/components/safety/InAppActivityToast';
 import { FloatingNavBar, NavTabKey } from './src/components/navigation/FloatingNavBar';
 import { QuadPost } from './src/types/quad';
 import { CampusVaultDrop } from './src/types/vault';
 import { INITIAL_QUAD_POSTS } from './src/data/mockQuadData';
 import { useVaultStore } from './src/store/vaultStore';
 import { StudentProfileData, getStudentProfile, isCurrentUser } from './src/data/mockStudentProfiles';
-import { saveRemoteQuadSnap, fetchRemoteQuadSnaps, subscribeQuadScrapbook, subscribeToMyAccountStatus, subscribeToCampusSuspensionChanges, uploadMediaToSupabase, fetchRemoteProfile, PEER_PROFILE_CACHE } from './src/services/backendService';
+import { saveRemoteQuadSnap, fetchRemoteQuadSnaps, subscribeQuadScrapbook, subscribeToMyAccountStatus, subscribeToCampusSuspensionChanges, subscribeCampusFriendships, subscribeCampusNotifications, saveExpoPushToken, uploadMediaToSupabase, fetchRemoteProfile, PEER_PROFILE_CACHE } from './src/services/backendService';
 import * as VideoThumbnails from 'expo-video-thumbnails';
+import * as Updates from 'expo-updates';
+import * as Notifications from 'expo-notifications';
+import * as SplashScreen from 'expo-splash-screen';
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+if (Platform.OS !== 'web') {
+  try {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowAlert: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+        shouldShowBanner: true,
+        shouldShowList: true,
+      }),
+    });
+  } catch {}
+}
 
 // Suppress Expo Web floating devtools button and load bespoke editorial typography
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
@@ -102,13 +123,20 @@ LogBox.ignoreLogs([
 ]);
 
 export default function App() {
-  useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     Syne_800ExtraBold,
     PermanentMarker_400Regular,
     Caveat_700Bold,
   });
 
+  useEffect(() => {
+    if (fontsLoaded || fontError) {
+      SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [fontsLoaded, fontError]);
+
   const [activeTab, setActiveTab] = useState<NavTabKey>('deck');
+  const [otaBannerState, setOtaBannerState] = useState<'idle' | 'downloading' | 'ready'>('idle');
 
   // Quad Snaps & Film Rolls Feed State
   const [boardItems, setBoardItems] = useState<CanvasItem[]>(INITIAL_CANVAS_ITEMS);
@@ -124,6 +152,8 @@ export default function App() {
   const executeVaultDrop = useVaultStore((state) => state.executeVaultDrop);
   const currentUserId = useVaultStore((state) => state.currentUserId);
   const userProfile = useVaultStore((state) => state.userProfile);
+  const inAppToast = useVaultStore((state) => state.inAppToast);
+  const setInAppToast = useVaultStore((state) => state.setInAppToast);
 
   const currentUser = React.useMemo(() => {
     const rawId = currentUserId || `user-${(userProfile.username || 'alexrivera').replace(/^@/, '').toLowerCase().trim()}`;
@@ -199,11 +229,129 @@ export default function App() {
   const [isSnapModalOpen, setIsSnapModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [viewingProfileData, setViewingProfileData] = useState<StudentProfileData | null>(null);
+  const [isMembersDrawerOpen, setIsMembersDrawerOpen] = useState(false);
   const isCampusPassOpen = useVaultStore((state) => state.isCampusPassOpen);
+  const [mountedTabs, setMountedTabs] = useState<{ deck: boolean; feed: boolean; inbox: boolean }>({
+    deck: true,
+    feed: false,
+    inbox: false,
+  });
+
+  useEffect(() => {
+    if (activeTab === 'feed' || activeTab === 'inbox' || activeTab === 'deck') {
+      setMountedTabs((prev) => (prev[activeTab] ? prev : { ...prev, [activeTab]: true }));
+    }
+  }, [activeTab]);
+
+  const tabOpacity = useRef(new Animated.Value(1)).current;
+  const activeTabRef = useRef<NavTabKey>(activeTab);
+  activeTabRef.current = activeTab;
+
+  useEffect(() => {
+    tabOpacity.setValue(0.88);
+    Animated.timing(tabOpacity, {
+      toValue: 1,
+      duration: 120,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    }).start();
+  }, [activeTab, tabOpacity]);
+
+  const rightEdgeGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .runOnJS(true)
+        .activeOffsetX(-10)
+        .failOffsetY([-36, 36])
+        .onEnd((e) => {
+          if (e.translationX < -22 || e.velocityX < -200) {
+            setIsMembersDrawerOpen(true);
+          }
+        }),
+    []
+  );
+
+  const leftEdgeGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .runOnJS(true)
+        .activeOffsetX(10)
+        .failOffsetY([-36, 36])
+        .onEnd((e) => {
+          if (e.translationX > 22 || e.velocityX > 200) {
+            const cur = activeTabRef.current;
+            if (cur === 'inbox') setActiveTab('feed');
+            else if (cur === 'feed') setActiveTab('deck');
+          }
+        }),
+    []
+  );
+
+  const thumbZoneGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .runOnJS(true)
+        .activeOffsetX([-8, 8])
+        .failOffsetY([-44, 44])
+        .onEnd((e) => {
+          const cur = activeTabRef.current;
+          if (e.translationX < -18 || e.velocityX < -180) {
+            // Swipe left (←): Pebble -> Scrapbook -> Campus Diary -> Profile
+            if (cur === 'deck') setActiveTab('feed');
+            else if (cur === 'feed') setActiveTab('inbox');
+            else if (cur === 'inbox') {
+              setViewingProfileData(null);
+              setIsProfileModalOpen(true);
+            }
+          } else if (e.translationX > 18 || e.velocityX > 180) {
+            // Swipe right (→): Campus Diary -> Scrapbook -> Pebble
+            if (cur === 'inbox') setActiveTab('feed');
+            else if (cur === 'feed') setActiveTab('deck');
+          }
+        }),
+    []
+  );
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (isMembersDrawerOpen) {
+        setIsMembersDrawerOpen(false);
+        return true;
+      }
+      if (isProfileModalOpen) {
+        setIsProfileModalOpen(false);
+        setViewingProfileData(null);
+        return true;
+      }
+      if (isSnapModalOpen) {
+        setIsSnapModalOpen(false);
+        return true;
+      }
+      if (isCampusPassOpen) {
+        setIsCampusPassOpen(false);
+        return true;
+      }
+      if (activeTab !== 'deck') {
+        setActiveTab('deck');
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [isMembersDrawerOpen, isProfileModalOpen, isSnapModalOpen, isCampusPassOpen, activeTab]);
   const setIsCampusPassOpen = useVaultStore((state) => state.setIsCampusPassOpen);
   const isAuthenticated = useVaultStore((state) => state.isAuthenticated);
   const accountStatus = useVaultStore((state) => state.accountStatus);
   const setAccountStatus = useVaultStore((state) => state.setAccountStatus);
+
+  // Pre-warm Scrapbook & Campus Diary right after initial render so every tab switch is 0ms instant
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const t = setTimeout(() => {
+      setMountedTabs({ deck: true, feed: true, inbox: true });
+    }, 250);
+    return () => clearTimeout(t);
+  }, [isAuthenticated]);
 
   const mergeRemoteBoardItems = (remoteItems: CanvasItem[]) => {
     const initialIds = new Set(INITIAL_CANVAS_ITEMS.map((c) => c.id));
@@ -235,15 +383,79 @@ export default function App() {
     });
   };
 
+  // Background OTA update check with clear downloading / ready-to-restart status
+  useEffect(() => {
+    if (__DEV__ || Platform.OS === 'web') return;
+    let isChecking = false;
+    let hasReadyUpdate = false;
+    const checkOta = async () => {
+      if (isChecking || hasReadyUpdate || !Updates.isEnabled) return;
+      isChecking = true;
+      try {
+        const res = await Updates.checkForUpdateAsync();
+        if (res.isAvailable) {
+          setOtaBannerState('downloading');
+          const fetched = await Updates.fetchUpdateAsync();
+          if (fetched.isNew) {
+            hasReadyUpdate = true;
+            setOtaBannerState('ready');
+          } else {
+            setOtaBannerState('idle');
+          }
+        }
+      } catch {
+        setOtaBannerState('idle');
+      } finally {
+        isChecking = false;
+      }
+    };
+    checkOta();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') checkOta();
+    });
+    return () => sub.remove();
+  }, []);
+
   // Live account status sync: Supabase Realtime + AppState foreground refresh
   useEffect(() => {
     if (!isAuthenticated || !currentUserId) return;
-    useVaultStore.getState().refreshSafetyState().catch(() => {});
+    useVaultStore.getState().refreshSafetyState().catch(() => { });
+    useVaultStore.getState().refreshFriendships().catch(() => { });
+    useVaultStore.getState().refreshNotifications().catch(() => { });
+
+    if (Platform.OS !== 'web') {
+      (async () => {
+        try {
+          if (Platform.OS === 'android') {
+            await Notifications.setNotificationChannelAsync('default', {
+              name: 'Campus Activity',
+              importance: Notifications.AndroidImportance.HIGH,
+              vibrationPattern: [0, 200, 150, 200],
+              lightColor: '#6366F1',
+            });
+          }
+          const { status: existingStatus } = await Notifications.getPermissionsAsync();
+          let finalStatus = existingStatus;
+          if (existingStatus !== 'granted') {
+            const { status } = await Notifications.requestPermissionsAsync();
+            finalStatus = status;
+          }
+          if (finalStatus === 'granted') {
+            const tokenRes = await Notifications.getExpoPushTokenAsync({
+              projectId: '67f98a8e-e7e4-4191-94c6-c09943ae56f3',
+            });
+            if (tokenRes?.data) {
+              await saveExpoPushToken(currentUserId, tokenRes.data);
+            }
+          }
+        } catch {}
+      })();
+    }
     fetchRemoteQuadSnaps()
       .then((remoteItems) => {
         if (remoteItems) mergeRemoteBoardItems(remoteItems);
       })
-      .catch(() => {});
+      .catch(() => { });
 
     const unsubStatus = subscribeToMyAccountStatus(currentUserId, (nextStatus) => {
       setAccountStatus(nextStatus);
@@ -259,26 +471,46 @@ export default function App() {
         .then((remoteItems) => {
           mergeRemoteBoardItems(remoteItems || []);
         })
-        .catch(() => {});
-      useVaultStore.getState().initRemoteSync().catch(() => {});
+        .catch(() => { });
+      useVaultStore.getState().initRemoteSync().catch(() => { });
+    });
+
+    const unsubFriends = subscribeCampusFriendships(currentUserId, () => {
+      useVaultStore.getState().refreshFriendships().catch(() => { });
+    });
+
+    const unsubNotifs = subscribeCampusNotifications(currentUserId, () => {
+      useVaultStore.getState().refreshNotifications().catch(() => { });
     });
 
     const appStateSub = AppState.addEventListener('change', (nextAppState) => {
       if (nextAppState === 'active') {
-        useVaultStore.getState().refreshSafetyState().catch(() => {});
+        useVaultStore.getState().refreshSafetyState().catch(() => { });
+        useVaultStore.getState().refreshFriendships().catch(() => { });
+        useVaultStore.getState().refreshNotifications().catch(() => { });
+        useVaultStore.getState().initRemoteSync().catch(() => { });
+        fetchRemoteQuadSnaps()
+          .then((remoteItems) => {
+            if (remoteItems) mergeRemoteBoardItems(remoteItems);
+          })
+          .catch(() => { });
       }
     });
 
     return () => {
       unsubStatus();
       unsubCampusStatus();
+      unsubFriends();
+      unsubNotifs();
       appStateSub.remove();
     };
   }, [isAuthenticated, currentUserId, setAccountStatus, setIsCampusPassOpen]);
 
   // Initial Supabase remote hydration & live real-time subscription
   useEffect(() => {
-    useVaultStore.getState().initRemoteSync();
+    if (useVaultStore.persist.hasHydrated()) {
+      useVaultStore.getState().initRemoteSync();
+    }
 
     fetchRemoteQuadSnaps()
       .then((remoteItems) => {
@@ -295,8 +527,8 @@ export default function App() {
             }
             const localOnly = prev.filter(
               (p) => !remoteIds.has(p.id) &&
-                     !remoteMediaUris.has(p.mediaUri) &&
-                     !p.id.startsWith('unstacked-')
+                !remoteMediaUris.has(p.mediaUri) &&
+                !p.id.startsWith('unstacked-')
             );
             return [...remoteItems, ...localOnly];
           });
@@ -314,45 +546,85 @@ export default function App() {
         });
       },
       (updatedItem) => {
-        setBoardItems((prev) =>
-          prev.map((c) => {
+        setBoardItems((prev) => {
+          let changed = false;
+          const next = prev.map((c) => {
             if (c.id === updatedItem.id) {
+              const nextAvatar = updatedItem.authorAvatar || c.authorAvatar;
+              const nextName = updatedItem.authorName || c.authorName;
+              const nextReactions = updatedItem.reactions || c.reactions;
+              const nextSparks = updatedItem.sparksCount ?? c.sparksCount;
+              if (
+                c.x === updatedItem.x &&
+                c.y === updatedItem.y &&
+                c.scale === updatedItem.scale &&
+                c.rotation === updatedItem.rotation &&
+                c.caption === updatedItem.caption &&
+                c.authorAvatar === nextAvatar &&
+                c.authorName === nextName &&
+                c.sparksCount === nextSparks &&
+                JSON.stringify(c.reactions) === JSON.stringify(nextReactions)
+              ) {
+                return c;
+              }
+              changed = true;
               return {
                 ...c,
                 ...updatedItem,
-                authorAvatar: updatedItem.authorAvatar || c.authorAvatar,
-                reactions: updatedItem.reactions || c.reactions,
-                sparksCount: updatedItem.sparksCount ?? c.sparksCount,
+                authorAvatar: nextAvatar,
+                reactions: nextReactions,
+                sparksCount: nextSparks,
               };
             }
             if (c.stackItems && c.stackItems.some((s) => s.id === updatedItem.id)) {
+              let stackChanged = false;
               const updatedStack = c.stackItems.map((s) => {
                 if (s.id !== updatedItem.id) return s;
+                const nextReactions = updatedItem.reactions || (s as any).reactions;
+                if (JSON.stringify((s as any).reactions) === JSON.stringify(nextReactions)) {
+                  return s;
+                }
+                stackChanged = true;
                 return {
                   ...s,
-                  reactions: updatedItem.reactions || (s as any).reactions,
+                  reactions: nextReactions,
                 };
               });
+              if (!stackChanged) return c;
+              changed = true;
               return {
                 ...c,
                 stackItems: updatedStack,
               };
             }
             return c;
-          })
-        );
+          });
+          return changed ? next : prev;
+        });
 
-        setQuadPosts((prev) =>
-          prev.map((p) => {
+        setQuadPosts((prev) => {
+          let changed = false;
+          const next = prev.map((p) => {
             if (p.id !== updatedItem.id) return p;
+            const nextReactions = updatedItem.reactions || p.reactions;
+            const nextSparks = updatedItem.sparksCount ?? p.sparksCount;
+            if (
+              p.sparksCount === nextSparks &&
+              p.sparkCount === nextSparks &&
+              JSON.stringify(p.reactions) === JSON.stringify(nextReactions)
+            ) {
+              return p;
+            }
+            changed = true;
             return {
               ...p,
-              reactions: updatedItem.reactions || p.reactions,
-              sparksCount: updatedItem.sparksCount ?? p.sparksCount,
-              sparkCount: updatedItem.sparksCount ?? p.sparkCount,
+              reactions: nextReactions,
+              sparksCount: nextSparks,
+              sparkCount: nextSparks,
             };
-          })
-        );
+          });
+          return changed ? next : prev;
+        });
       },
       (deletedId) => {
         setBoardItems((prev) => prev.filter((c) => c.id !== deletedId));
@@ -364,7 +636,7 @@ export default function App() {
     };
   }, []);
 
-  const handleOpenProfile = async (author?: any) => {
+  const handleOpenProfile = useCallback(async (author?: any) => {
     if (author && !isCurrentUser(author)) {
       const targetIdentifier =
         author.authorId ||
@@ -378,35 +650,40 @@ export default function App() {
 
       const cleanKey = targetIdentifier ? targetIdentifier.replace(/^@/, '').toLowerCase().trim() : '';
 
-      // Check fast in-memory cache first across authorId, authorHandle, authorName, and key
-      let remote =
-        (author.authorId ? PEER_PROFILE_CACHE.get(String(author.authorId).toLowerCase().trim()) : null) ||
-        (author.authorHandle ? PEER_PROFILE_CACHE.get(String(author.authorHandle).replace(/^@/, '').toLowerCase().trim()) : null) ||
-        (author.authorName ? PEER_PROFILE_CACHE.get(String(author.authorName).toLowerCase().trim()) : null) ||
-        (cleanKey ? PEER_PROFILE_CACHE.get(cleanKey) : null);
+      const campusHint = typeof author === 'object' ? author.campusId : undefined;
+      // Always fetch fresh profile from Supabase when explicitly opening a peer profile so recent edits (username, avatar, music, emojis) show immediately
+      let remote: any = null;
+      if (author.authorId) {
+        try {
+          remote = await fetchRemoteProfile(author.authorId, campusHint, true);
+        } catch { }
+      }
+      if (!remote && author.authorHandle) {
+        try {
+          remote = await fetchRemoteProfile(author.authorHandle, campusHint, true);
+        } catch { }
+      }
+      if (!remote && targetIdentifier) {
+        try {
+          remote = await fetchRemoteProfile(targetIdentifier, campusHint, true);
+        } catch { }
+      }
+
+      // Fallback to in-memory cache only if remote fetch returned nothing (e.g., offline)
+      if (!remote) {
+        remote =
+          (author.authorId ? PEER_PROFILE_CACHE.get(String(author.authorId).toLowerCase().trim()) : null) ||
+          (author.authorHandle ? PEER_PROFILE_CACHE.get(String(author.authorHandle).replace(/^@/, '').toLowerCase().trim()) : null) ||
+          (author.authorName ? PEER_PROFILE_CACHE.get(String(author.authorName).toLowerCase().trim()) : null) ||
+          (cleanKey ? PEER_PROFILE_CACHE.get(cleanKey) : null) ||
+          null;
+      }
 
       if (!remote && (cleanKey === 'alex' || cleanKey === 'alexrivera' || cleanKey === 'alex.rivera')) {
         remote = PEER_PROFILE_CACHE.get('alexrivera') || PEER_PROFILE_CACHE.get('user-alex') || null;
       }
       if (!remote && (cleanKey === 'nana' || cleanKey === 'nana.kim' || cleanKey === 'user-nana')) {
         remote = PEER_PROFILE_CACHE.get('nana') || PEER_PROFILE_CACHE.get('user-nana') || null;
-      }
-
-      // If not yet in cache, fetch it now before opening so we NEVER flash stale mock data
-      if (!remote && author.authorId) {
-        try {
-          remote = await fetchRemoteProfile(author.authorId);
-        } catch {}
-      }
-      if (!remote && author.authorHandle) {
-        try {
-          remote = await fetchRemoteProfile(author.authorHandle);
-        } catch {}
-      }
-      if (!remote && targetIdentifier) {
-        try {
-          remote = await fetchRemoteProfile(targetIdentifier);
-        } catch {}
       }
 
       const localProfile = getStudentProfile(author);
@@ -427,11 +704,13 @@ export default function App() {
         (author.media && author.media[0]);
 
       const student: StudentProfileData = {
+        id: (remote as any)?.id || author.authorId || author.author_id || undefined,
         name: remote?.name || author.authorName || (typeof author.author === 'string' && !author.author.startsWith('@') ? author.author : '') || localProfile.name || 'Campus Student',
         username: remote?.username || author.authorHandle?.replace(/^@/, '') || (typeof author.author === 'string' ? author.author.replace(/^@/, '') : '') || localProfile.username || cleanKey || 'student',
         discriminator: remote?.discriminator || localProfile.discriminator || '2026',
         avatarUri: resolvedAvatar,
         department: remote?.department || author.authorDept || author.batch || author.authorClass || localProfile.department || "Campus '26",
+        campusId: remote?.campusId || (typeof author === 'object' ? author.campusId : undefined),
         bioTagline: remote?.bioTagline || author.caption || localProfile.bioTagline || 'Capturing moments across campus',
         avatarTag: remote?.avatarTag || localProfile.avatarTag || "that's them",
         streakCount: localProfile.streakCount || 5,
@@ -445,16 +724,16 @@ export default function App() {
         socialLinks: (remote?.socialLinks && remote.socialLinks.length > 0) ? remote.socialLinks : localProfile.socialLinks,
         moments: postMedia
           ? [
-              {
-                id: `moment-${author.id || Date.now()}`,
-                imageUri: postMedia,
-                caption: author.caption || '',
-                location: author.location || author.locationTag || '',
-                dateLabel: author.timeAgo || author.dateStamp || author.timestamp || 'Today',
-                sparksCount: author.sparksCount || author.sparkCount || 12,
-              },
-              ...(localProfile.moments || []),
-            ]
+            {
+              id: `moment-${author.id || Date.now()}`,
+              imageUri: postMedia,
+              caption: author.caption || '',
+              location: author.location || author.locationTag || '',
+              dateLabel: author.timeAgo || author.dateStamp || author.timestamp || 'Today',
+              sparksCount: author.sparksCount || author.sparkCount || 12,
+            },
+            ...(localProfile.moments || []),
+          ]
           : (localProfile.moments || []),
       };
 
@@ -464,7 +743,7 @@ export default function App() {
       setViewingProfileData(null);
       setIsProfileModalOpen(true);
     }
-  };
+  }, []);
 
   // Handle incoming deep-link QR URLs (sparks://u/<username> or sparks://profile/<username>)
   useEffect(() => {
@@ -482,10 +761,58 @@ export default function App() {
       }
     };
 
-    Linking.getInitialURL().then(handleDeepLink).catch(() => {});
+    Linking.getInitialURL().then(handleDeepLink).catch(() => { });
     const sub = Linking.addEventListener('url', ({ url }) => handleDeepLink(url));
     return () => sub.remove();
   }, []);
+
+  // Lock-screen push notification tap deep-linking (background & cold-start)
+  const handledPushIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (Platform.OS === 'web' || !isAuthenticated) return;
+    const handlePushResponse = (response: Notifications.NotificationResponse | null | undefined) => {
+      const reqId = response?.notification?.request?.identifier;
+      if (reqId) {
+        if (handledPushIdsRef.current.has(reqId)) return;
+        handledPushIdsRef.current.add(reqId);
+      }
+      const data = response?.notification?.request?.content?.data as any;
+      if (!data?.type) return;
+      const pushType = String(data.type);
+      const targetId = data.targetId ? String(data.targetId) : undefined;
+      const actorId = data.actorId ? String(data.actorId) : undefined;
+      const activeUid = useVaultStore.getState().currentUserId;
+      if (actorId && activeUid && actorId === activeUid) return;
+
+      setIsProfileModalOpen(false);
+      setIsSnapModalOpen(false);
+      setIsMembersDrawerOpen(false);
+
+      if (pushType === 'quad_reaction') {
+        setActiveTab('feed');
+        return;
+      }
+
+      setActiveTab('deck');
+      useVaultStore.getState().setPendingPushAction({
+        type: pushType,
+        targetId,
+        actorId,
+        nonce: Date.now(),
+      });
+    };
+
+    Notifications.getLastNotificationResponseAsync()
+      .then((res) => {
+        if (res) handlePushResponse(res);
+      })
+      .catch(() => {});
+
+    const notifSub = Notifications.addNotificationResponseReceivedListener(handlePushResponse);
+    return () => {
+      notifSub.remove();
+    };
+  }, [isAuthenticated]);
 
   const handleUnlockVaultDrop = (dropId: string) => {
     setUnlockedVaults((prev) => (prev.includes(dropId) ? prev : [...prev, dropId]));
@@ -498,7 +825,7 @@ export default function App() {
     );
   };
 
-  const handlePostToVault = (vaultData: {
+  const handlePostToVault = useCallback((vaultData: {
     mediaUri: string;
     videoUri?: string;
     mediaType: 'photo' | 'video';
@@ -524,9 +851,9 @@ export default function App() {
 
     // Navigate to Sparks tab showing unlocked vault grid feed
     setActiveTab('deck');
-  };
+  }, [executeVaultDrop]);
 
-  const handleNavigateTab = (tab: NavTabKey) => {
+  const handleNavigateTab = useCallback((tab: NavTabKey) => {
     if (tab === 'snap') {
       setIsSnapModalOpen(true);
       return;
@@ -537,7 +864,14 @@ export default function App() {
       return;
     }
     setActiveTab(tab);
-  };
+  }, []);
+
+  const handleOpenSnapModal = useCallback(() => setIsSnapModalOpen(true), []);
+  const handleClearFreshDrop = useCallback(() => setFreshDropId(null), []);
+  const handleOpenOwnerProfile = useCallback(() => {
+    setViewingProfileData(null);
+    setIsProfileModalOpen(true);
+  }, []);
 
   const handleCreateSnap = async (newSnapData: any) => {
     const mediaUri = newSnapData.mediaUri || newSnapData.uri || newSnapData.image || newSnapData.imageUrl;
@@ -561,7 +895,7 @@ export default function App() {
         try {
           const res2 = await VideoThumbnails.getThumbnailAsync(mediaUri, { time: 0 });
           initialThumb = res2.uri;
-        } catch {}
+        } catch { }
       }
     }
 
@@ -582,6 +916,7 @@ export default function App() {
       mediaUri: mediaUri,
       thumbnailUri: initialThumb || (isVideo ? undefined : mediaUri),
       videoUri: isVideo ? (newSnapData.videoUri || mediaUri) : undefined,
+      isMirrored: Boolean(newSnapData.isMirrored),
       authorName: authorName,
       authorAvatar: authorAvatar,
       authorClass: userProfile.department || "Campus '26",
@@ -593,7 +928,16 @@ export default function App() {
     };
     setBoardItems((prev) => [newCard, ...prev]);
     setFreshDropId(newCardId);
-    saveRemoteQuadSnap(newCard).catch(() => {});
+
+    const needsCloudUpload = Boolean(
+      mediaUri &&
+        (mediaUri.startsWith('file://') ||
+          mediaUri.startsWith('content://') ||
+          mediaUri.startsWith('blob:'))
+    );
+    if (!needsCloudUpload) {
+      saveRemoteQuadSnap(newCard).catch(() => { });
+    }
 
     // Background upload to Supabase Storage bucket 'sparks-media'
     (async () => {
@@ -601,14 +945,19 @@ export default function App() {
         let cloudMediaUrl = mediaUri;
         let cloudThumbUrl = initialThumb;
 
-        if (mediaUri && (mediaUri.startsWith('file://') || mediaUri.startsWith('content://') || mediaUri.startsWith('blob:'))) {
+        if (needsCloudUpload) {
           const res = await uploadMediaToSupabase(mediaUri, 'snaps');
-          if (res) cloudMediaUrl = res;
+          if (!res) {
+            console.warn('Snap media upload failed; skipping remote save.');
+            return;
+          }
+          cloudMediaUrl = res;
         }
 
         if (isVideo && initialThumb && (initialThumb.startsWith('file://') || initialThumb.startsWith('content://') || initialThumb.startsWith('blob:'))) {
           const thumbRes = await uploadMediaToSupabase(initialThumb, 'snaps');
           if (thumbRes) cloudThumbUrl = thumbRes;
+          else cloudThumbUrl = undefined;
         }
 
         if (cloudMediaUrl !== mediaUri || cloudThumbUrl !== initialThumb) {
@@ -623,7 +972,7 @@ export default function App() {
               c.id === newCard.id ? cloudCard : c
             )
           );
-          saveRemoteQuadSnap(cloudCard).catch(() => {});
+          saveRemoteQuadSnap(cloudCard).catch(() => { });
         }
       } catch (err) {
         console.warn('Background snap upload failed in App:', err);
@@ -704,46 +1053,99 @@ export default function App() {
             <AuthScreen />
           ) : accountStatus === 'restricted' || accountStatus === 'pending_review' || accountStatus === 'suspended' ? (
             <RestrictedAppealScreen />
-          ) : activeTab === 'inbox' ? (
-            <StampBookScreen
-              onNavigateTab={handleNavigateTab}
-              onSnapAction={() => setIsSnapModalOpen(true)}
-              onOpenProfile={() => handleOpenProfile()}
-            />
-          ) : activeTab === 'feed' ? (
-            <QuadFeedScreen
-              boardItems={boardItems}
-              onUpdateBoardItems={setBoardItems}
-              posts={quadPosts}
-              onUpdatePosts={setQuadPosts}
-              filmRolls={filmRolls}
-              onUpdateFilmRolls={setFilmRolls}
-              onNavigateTab={handleNavigateTab}
-              onOpenSnapModal={() => setIsSnapModalOpen(true)}
-              onOpenProfile={handleOpenProfile}
-              onPostToVault={handlePostToVault}
-              hasDroppedToday={hasDroppedVaultToday}
-              freshDropId={freshDropId}
-              onClearFreshDrop={() => setFreshDropId(null)}
-              currentUser={currentUser}
-            />
           ) : (
-            <CampusPebbleDeck
-              onOpenProfile={handleOpenProfile}
-              isProfileOpen={isProfileModalOpen}
-            />
+            <Animated.View style={{ flex: 1, opacity: tabOpacity }}>
+              <View
+                pointerEvents={activeTab === 'deck' ? 'auto' : 'none'}
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  opacity: activeTab === 'deck' ? 1 : 0,
+                  zIndex: activeTab === 'deck' ? 2 : 0,
+                }}
+              >
+                <CampusPebbleDeck
+                  onOpenProfile={handleOpenProfile}
+                  onNavigateTab={handleNavigateTab}
+                  isProfileOpen={isProfileModalOpen || activeTab !== 'deck'}
+                />
+              </View>
+
+              {mountedTabs.feed && (
+                <View
+                  pointerEvents={activeTab === 'feed' ? 'auto' : 'none'}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    opacity: activeTab === 'feed' ? 1 : 0,
+                    zIndex: activeTab === 'feed' ? 2 : 0,
+                  }}
+                >
+                  <QuadFeedScreen
+                    boardItems={boardItems}
+                    onUpdateBoardItems={setBoardItems}
+                    posts={quadPosts}
+                    onUpdatePosts={setQuadPosts}
+                    filmRolls={filmRolls}
+                    onUpdateFilmRolls={setFilmRolls}
+                    onNavigateTab={handleNavigateTab}
+                    onOpenSnapModal={handleOpenSnapModal}
+                    onOpenProfile={handleOpenProfile}
+                    onPostToVault={handlePostToVault}
+                    hasDroppedToday={hasDroppedVaultToday}
+                    freshDropId={freshDropId}
+                    onClearFreshDrop={handleClearFreshDrop}
+                    currentUser={currentUser}
+                  />
+                </View>
+              )}
+
+              {mountedTabs.inbox && (
+                <View
+                  pointerEvents={activeTab === 'inbox' ? 'auto' : 'none'}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    opacity: activeTab === 'inbox' ? 1 : 0,
+                    zIndex: activeTab === 'inbox' ? 2 : 0,
+                  }}
+                >
+                  <StampBookScreen
+                    onNavigateTab={handleNavigateTab}
+                    onSnapAction={handleOpenSnapModal}
+                    onOpenProfile={handleOpenOwnerProfile}
+                  />
+                </View>
+              )}
+            </Animated.View>
           )}
 
           {/* Universal Floating "Dynamic Island" Nav Bar */}
-          {isAuthenticated && (
-            <FloatingNavBar
-              activeTab={activeTab}
-              hasUnreadSparks={true}
-              onTabChange={handleNavigateTab}
-              onSnapAction={() => setIsSnapModalOpen(true)}
-              userAvatarUri={userProfile.avatarUri}
-            />
-          )}
+          {isAuthenticated &&
+            accountStatus !== 'restricted' &&
+            accountStatus !== 'pending_review' &&
+            accountStatus !== 'suspended' && (
+              <FloatingNavBar
+                activeTab={
+                  isProfileModalOpen && (!viewingProfileData || viewingProfileData.isOwner)
+                    ? 'profile'
+                    : activeTab
+                }
+                hasUnreadSparks={true}
+                onTabChange={handleNavigateTab}
+                onSnapAction={handleOpenSnapModal}
+                userAvatarUri={userProfile.avatarUri}
+              />
+            )}
 
           {/* Slot 3 Center Snap Upload Modal */}
           <SnapUploadModal
@@ -788,6 +1190,93 @@ export default function App() {
             </View>
           )}
 
+          {/* Dynamic-Island Live In-App Activity Toast */}
+          <InAppActivityToast
+            toast={inAppToast}
+            suppressed={isSnapModalOpen}
+            onDismiss={() => setInAppToast(null)}
+            onPress={(toastItem) => {
+              setInAppToast(null);
+              setIsProfileModalOpen(false);
+              setIsMembersDrawerOpen(false);
+              if (toastItem.type === 'quad_reaction') {
+                setActiveTab('feed');
+                return;
+              }
+              setActiveTab('deck');
+              useVaultStore.getState().setPendingPushAction({
+                type: toastItem.type,
+                targetId: toastItem.targetId,
+                actorId: toastItem.actorId,
+                nonce: Date.now(),
+              });
+            }}
+          />
+
+          {/* OTA Update Status Pill (Downloading -> Ready to Restart) */}
+          {otaBannerState !== 'idle' && (
+            <SafeAreaInsetsContext.Consumer>
+              {(insets) => {
+                const topPos = Math.max((insets?.top || 0) + 8, 44);
+                return (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: topPos,
+                      alignSelf: 'center',
+                      zIndex: 9998,
+                      elevation: 18,
+                    }}
+                    pointerEvents="box-none"
+                  >
+                    {otaBannerState === 'downloading' ? (
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 8,
+                          paddingHorizontal: 14,
+                          paddingVertical: 7,
+                          borderRadius: 20,
+                          backgroundColor: 'rgba(24, 24, 27, 0.92)',
+                          borderWidth: 1,
+                          borderColor: 'rgba(255,255,255,0.14)',
+                        }}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>
+                          Downloading update...
+                        </Text>
+                      </View>
+                    ) : (
+                      <Text
+                        onPress={() => {
+                          Updates.reloadAsync().catch(() => {});
+                        }}
+                        style={{
+                          paddingHorizontal: 14,
+                          paddingVertical: 8,
+                          borderRadius: 20,
+                          overflow: 'hidden',
+                          backgroundColor: '#6366F1',
+                          color: '#FFFFFF',
+                          fontSize: 12.5,
+                          fontWeight: '800',
+                          shadowColor: '#000',
+                          shadowOpacity: 0.22,
+                          shadowRadius: 8,
+                          shadowOffset: { width: 0, height: 3 },
+                          elevation: 8,
+                        }}
+                      >
+                        Update ready · Tap to restart ✨
+                      </Text>
+                    )}
+                  </View>
+                );
+              }}
+            </SafeAreaInsetsContext.Consumer>
+          )}
+
           {/* Slot 5 Profile Corner Modal */}
           {isProfileModalOpen && (
             <ProfileModal
@@ -801,7 +1290,9 @@ export default function App() {
               snapsCount={boardItems.length}
               isOwner={!viewingProfileData || Boolean(viewingProfileData.isOwner)}
               profileData={viewingProfileData}
-              onOpenScannedProfile={(identifier) => handleOpenProfile(identifier)}
+              onOpenScannedProfile={(identifier, scannedCampusId) =>
+                handleOpenProfile(scannedCampusId ? { authorHandle: identifier, campusId: scannedCampusId } : identifier)
+              }
             />
           )}
 
@@ -811,6 +1302,83 @@ export default function App() {
             onClose={() => {
               setIsCampusPassOpen(false);
               setIsProfileModalOpen(false);
+            }}
+          />
+
+          {/* Ergonomic Thumb-Zone Swipe Strip (strictly above FloatingNavBar) + Edge Triggers */}
+          {isAuthenticated &&
+            accountStatus !== 'restricted' &&
+            accountStatus !== 'pending_review' &&
+            accountStatus !== 'suspended' && (
+              <SafeAreaInsetsContext.Consumer>
+                {(insets) => {
+                  const navBottom = (insets?.bottom || 0) > 0 ? (insets?.bottom || 0) + 8 : 16;
+                  const thumbBottom = navBottom + 58;
+                  return (
+                    <>
+                      <GestureDetector gesture={thumbZoneGesture}>
+                        <View
+                          collapsable={false}
+                          style={{
+                            position: 'absolute',
+                            bottom: thumbBottom,
+                            left: 48,
+                            right: 48,
+                            height: 30,
+                            backgroundColor: 'rgba(0, 0, 0, 0.001)',
+                            zIndex: 900,
+                            elevation: 8,
+                          }}
+                        />
+                      </GestureDetector>
+                      {activeTab !== 'deck' && (
+                        <GestureDetector gesture={leftEdgeGesture}>
+                          <View
+                            collapsable={false}
+                            style={{
+                              position: 'absolute',
+                              top: 80,
+                              bottom: thumbBottom + 30,
+                              left: 0,
+                              width: 32,
+                              backgroundColor: 'rgba(0, 0, 0, 0.001)',
+                              zIndex: 60,
+                            }}
+                          />
+                        </GestureDetector>
+                      )}
+                      <GestureDetector gesture={rightEdgeGesture}>
+                        <View
+                          collapsable={false}
+                          style={{
+                            position: 'absolute',
+                            top: 80,
+                            bottom: thumbBottom + 30,
+                            right: 0,
+                            width: 32,
+                            backgroundColor: 'rgba(0, 0, 0, 0.001)',
+                            zIndex: 60,
+                          }}
+                        />
+                      </GestureDetector>
+                    </>
+                  );
+                }}
+              </SafeAreaInsetsContext.Consumer>
+            )}
+
+          <CampusMembersDrawer
+            visible={isMembersDrawerOpen}
+            onClose={() => setIsMembersDrawerOpen(false)}
+            onSelectMember={(member) => {
+              setIsMembersDrawerOpen(false);
+              handleOpenProfile({
+                authorId: member.id,
+                authorHandle: member.username,
+                authorName: member.name,
+                authorAvatar: member.avatarUri,
+                authorClass: member.department,
+              });
             }}
           />
         </View>

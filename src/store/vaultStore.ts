@@ -27,16 +27,40 @@ import {
     fetchMyReportedPostIds,
     fetchMyStandingRisk,
     fetchMyUnderReviewPosts,
+    fetchCampusFriendships,
+    sendFriendRequest,
+    acceptFriendRequest,
+    removeFriendship,
+    fetchCampusNotifications,
+    markCampusNotificationsRead,
+    type CampusFriendRecord,
+    type CampusNotificationRecord,
     type UnderReviewPostEntry,
     type AccountStatus,
     type BlockedUserEntry,
 } from '../services/backendService';
+import type { InAppToastPayload } from '../components/safety/InAppActivityToast';
+
+let toastTrackerUserId: string | null = null;
+const knownToastNotifIds = new Set<string>();
+const knownToastRequestIds = new Set<string>();
+let hasSeededNotifs = false;
+let hasSeededRequests = false;
+
+const resetToastTrackers = (nextUserId?: string) => {
+    toastTrackerUserId = nextUserId || null;
+    knownToastNotifIds.clear();
+    knownToastRequestIds.clear();
+    hasSeededNotifs = false;
+    hasSeededRequests = false;
+};
 
 export interface ExecuteVaultDropParams {
     mediaUri: string;
     videoUri?: string;
     thumbnailUri?: string;
     mediaType: 'photo' | 'video';
+    audience?: 'campus' | 'friends';
     caption?: string;
     teaserHook?: string;
     location?: string;
@@ -56,6 +80,7 @@ export interface UserProfileData {
     socialLinks: any[];
     placedEmojis: any[];
     themeId: string;
+    campusId?: string;
     qrPhotoUri?: string;
     qrStyle?: 'dark' | 'light' | 'accent';
 }
@@ -82,8 +107,21 @@ export interface VaultStoreState {
     underReviewPosts: UnderReviewPostEntry[];
     blockedUsers: BlockedUserEntry[];
     hiddenPostIds: string[];
+    friendships: CampusFriendRecord[];
+    notifications: CampusNotificationRecord[];
+    seenRequestIds: string[];
+    pendingPushAction: { type: string; targetId?: string; actorId?: string; nonce: number } | null;
+    inAppToast: InAppToastPayload | null;
 
     setIsCampusPassOpen: (open: boolean) => void;
+    setPendingPushAction: (action: { type: string; targetId?: string; actorId?: string; nonce: number } | null) => void;
+    setInAppToast: (toast: InAppToastPayload | null) => void;
+    refreshFriendships: () => Promise<void>;
+    sendFriendRequestTo: (target: { id: string; handle?: string; name?: string; avatar?: string; department?: string }) => Promise<void>;
+    acceptFriendRequestById: (friendshipId: string) => Promise<void>;
+    removeFriendshipById: (friendshipId: string) => Promise<void>;
+    refreshNotifications: () => Promise<void>;
+    markAllNotificationsRead: () => Promise<void>;
     setAuthenticated: (auth: boolean, campusId?: string) => void;
     setAccountStatus: (status: AccountStatus) => void;
     blockUser: (target: { blockedId: string; blockedHandle?: string; blockedName?: string; blockedAvatar?: string }) => Promise<void>;
@@ -209,6 +247,11 @@ export const useVaultStore = create<VaultStoreState>()(
             underReviewPosts: [],
             blockedUsers: [],
             hiddenPostIds: [],
+            friendships: [],
+            notifications: [],
+            seenRequestIds: [],
+            pendingPushAction: null,
+            inAppToast: null,
             userProfile: {
                 name: 'Alex Rivera',
                 username: 'alexrivera',
@@ -226,6 +269,8 @@ export const useVaultStore = create<VaultStoreState>()(
             },
 
             setIsCampusPassOpen: (open: boolean) => set({ isCampusPassOpen: open }),
+            setPendingPushAction: (action) => set({ pendingPushAction: action }),
+            setInAppToast: (toast) => set({ inAppToast: toast }),
             setAuthenticated: (auth: boolean, campusId?: string) => {
                 const prevCampus = normalizeCampusId(get().campusId);
                 const nextCampus = normalizeCampusId(campusId || prevCampus);
@@ -296,6 +341,128 @@ export const useVaultStore = create<VaultStoreState>()(
                         ? state.hiddenPostIds
                         : [...state.hiddenPostIds, postId],
                 })),
+            refreshFriendships: async () => {
+                const uid = get().currentUserId;
+                const handle = get().userProfile?.username;
+                if (!uid && !handle) return;
+                if (toastTrackerUserId !== uid) resetToastTrackers(uid);
+                const rows = await fetchCampusFriendships(uid, handle);
+                if (get().currentUserId !== uid) return;
+
+                const me = (uid || '').toLowerCase().trim();
+                const myHandle = (handle || '').replace(/^@/, '').toLowerCase().trim();
+                const incoming = rows.filter((f) => {
+                    if (f.status !== 'pending') return false;
+                    const addrId = (f.addresseeId || '').toLowerCase().trim();
+                    const addrH = (f.addresseeHandle || '').replace(/^@/, '').toLowerCase().trim();
+                    return (me && addrId === me) || (myHandle && addrH === myHandle);
+                });
+
+                if (!hasSeededRequests) {
+                    incoming.forEach((r) => knownToastRequestIds.add(r.id));
+                    hasSeededRequests = true;
+                } else {
+                    const newest = incoming.find((r) => !knownToastRequestIds.has(r.id));
+                    incoming.forEach((r) => knownToastRequestIds.add(r.id));
+                    if (newest) {
+                        set({
+                            inAppToast: {
+                                id: `req-${newest.id}-${Date.now()}`,
+                                type: 'friend_request',
+                                actorName: newest.requesterName || 'Someone',
+                                actorAvatar: newest.requesterAvatar,
+                                actorId: newest.requesterId,
+                                message: 'sent you a friend request',
+                            },
+                        });
+                    }
+                }
+                set({ friendships: rows });
+            },
+            sendFriendRequestTo: async (target) => {
+                const state = get();
+                const uid = state.currentUserId;
+                if (!uid || !target.id || uid === target.id) return;
+                const rec = await sendFriendRequest({
+                    requester: {
+                        id: uid,
+                        handle: state.userProfile.username,
+                        name: state.userProfile.name,
+                        avatar: state.userProfile.avatarUri,
+                        department: state.userProfile.department,
+                    },
+                    addressee: target,
+                });
+                if (rec) {
+                    set((s) => ({
+                        friendships: [rec, ...s.friendships.filter((f) => f.id !== rec.id)],
+                    }));
+                }
+            },
+            acceptFriendRequestById: async (friendshipId) => {
+                set((s) => ({
+                    friendships: s.friendships.map((f) =>
+                        f.id === friendshipId ? { ...f, status: 'accepted' as const } : f
+                    ),
+                }));
+                await acceptFriendRequest(friendshipId);
+            },
+            removeFriendshipById: async (friendshipId) => {
+                set((s) => ({
+                    friendships: s.friendships.filter((f) => f.id !== friendshipId),
+                }));
+                await removeFriendship(friendshipId);
+            },
+            refreshNotifications: async () => {
+                const uid = get().currentUserId;
+                const handle = get().userProfile?.username;
+                if (!uid && !handle) return;
+                if (toastTrackerUserId !== uid) resetToastTrackers(uid);
+                const rows = await fetchCampusNotifications(uid, handle);
+                if (get().currentUserId !== uid) return;
+
+                if (!hasSeededNotifs) {
+                    rows.forEach((n) => knownToastNotifIds.add(n.id));
+                    hasSeededNotifs = true;
+                } else {
+                    const newest = rows.find((n) => !n.isRead && !knownToastNotifIds.has(n.id));
+                    rows.forEach((n) => knownToastNotifIds.add(n.id));
+                    if (newest) {
+                        set({
+                            inAppToast: {
+                                id: `notif-${newest.id}`,
+                                type: newest.type,
+                                actorName: newest.actorName || 'Someone',
+                                actorAvatar: newest.actorAvatar,
+                                actorId: newest.actorId,
+                                targetId: newest.targetId,
+                                previewUri: newest.targetPreviewUri,
+                                message: newest.message,
+                            },
+                        });
+                    }
+                }
+                set({ notifications: rows });
+            },
+            markAllNotificationsRead: async () => {
+                const uid = get().currentUserId;
+                if (!uid) return;
+                const me = uid.toLowerCase().trim();
+                const myHandle = (get().userProfile?.username || '').replace(/^@/, '').toLowerCase().trim();
+                const currentIncomingIds = (get().friendships || [])
+                    .filter((f) => {
+                        if (f.status !== 'pending') return false;
+                        const addrId = (f.addresseeId || '').toLowerCase().trim();
+                        const addrH = (f.addresseeHandle || '').replace(/^@/, '').toLowerCase().trim();
+                        return (me && addrId === me) || (myHandle && addrH === myHandle);
+                    })
+                    .map((f) => f.id);
+                set((s) => ({
+                    notifications: s.notifications.map((n) => (n.isRead ? n : { ...n, isRead: true })),
+                    seenRequestIds: Array.from(new Set([...(s.seenRequestIds || []), ...currentIncomingIds])),
+                }));
+                await markCampusNotificationsRead(uid);
+            },
             refreshSafetyState: async () => {
                 const uid = get().currentUserId;
                 if (!uid) return;
@@ -328,6 +495,8 @@ export const useVaultStore = create<VaultStoreState>()(
                     hasCompletedPebbleStack: false,
                     blockedUsers: [],
                     hiddenPostIds: [],
+                    friendships: [],
+                    notifications: [],
                     accountStatus: 'active',
                     standingRisk: { isAtRisk: false, reason: null },
                     underReviewPosts: [],
@@ -349,6 +518,8 @@ export const useVaultStore = create<VaultStoreState>()(
                     hasCompletedPebbleStack: false,
                     blockedUsers: [],
                     hiddenPostIds: [],
+                    friendships: [],
+                    notifications: [],
                     accountStatus: 'active',
                     standingRisk: { isAtRisk: false, reason: null },
                     underReviewPosts: [],
@@ -506,17 +677,30 @@ export const useVaultStore = create<VaultStoreState>()(
                     const currentId = state.currentUserId || 'user-alex';
                     syncRemoteProfile(currentId, nextProfile).catch(() => { });
 
-                    // Instagram-style instant sync: propagate new profile pic/name/handle to all user drops
+                    // Instagram-style instant sync: only propagate to drops when name/handle/avatar actually changed
                     const newAvatar = nextProfile.avatarUri;
                     const newName = nextProfile.name;
                     const newHandle = nextProfile.username;
                     const newDept = nextProfile.department;
 
-                    updateRemoteProfileDrops(currentId, {
-                        name: newName,
-                        username: newHandle,
-                        avatarUri: newAvatar,
-                    }).catch(() => { });
+                    const identityChanged =
+                        (updates.name !== undefined && updates.name !== state.userProfile.name) ||
+                        (updates.username !== undefined && updates.username !== state.userProfile.username) ||
+                        (updates.avatarUri !== undefined && updates.avatarUri !== state.userProfile.avatarUri);
+                    const deptChanged =
+                        updates.department !== undefined && updates.department !== state.userProfile.department;
+
+                    if (!identityChanged && !deptChanged) {
+                        return { userProfile: nextProfile };
+                    }
+
+                    if (identityChanged) {
+                        updateRemoteProfileDrops(currentId, {
+                            name: newName,
+                            username: newHandle,
+                            avatarUri: newAvatar,
+                        }).catch(() => { });
+                    }
 
                     const updatedMoments = state.pebbleMoments.map((m) => {
                         if (isCurrentUser(m) || (m.authorId && m.authorId === currentId)) {
@@ -570,9 +754,16 @@ export const useVaultStore = create<VaultStoreState>()(
                     setActiveCampusId(activeCampus);
                     const currentId = get().currentUserId || 'user-alex';
                     get().refreshSafetyState().catch(() => {});
-                    const remote = await fetchRemoteProfile(currentId);
+                    get().refreshFriendships().catch(() => {});
+                    get().refreshNotifications().catch(() => {});
+                    const [remote, remoteDrops] = await Promise.all([
+                        fetchRemoteProfile(currentId),
+                        fetchRemotePebbleDrops(),
+                    ]);
+                    if (get().currentUserId !== currentId) return;
                     if (remote) {
                         set((state) => {
+                            if (state.currentUserId !== currentId) return state;
                             const isRemoteMock = !remote.avatarUri || isMockAvatar(remote.avatarUri);
                             const isLocalCustom = Boolean(state.userProfile?.avatarUri && !isMockAvatar(state.userProfile.avatarUri));
 
@@ -607,7 +798,6 @@ export const useVaultStore = create<VaultStoreState>()(
                             };
                         });
                     }
-                    const remoteDrops = await fetchRemotePebbleDrops();
                     if (remoteDrops && remoteDrops.length > 0) {
                         set((state) => {
                             const now = Date.now();
@@ -738,6 +928,7 @@ export const useVaultStore = create<VaultStoreState>()(
                 videoUri,
                 thumbnailUri,
                 mediaType,
+                audience = 'campus',
                 caption,
                 teaserHook,
                 location,
@@ -762,6 +953,7 @@ export const useVaultStore = create<VaultStoreState>()(
                     authorAvatar: userProfile.avatarUri,
                     authorClass: userProfile.department,
                     imageUri: isVideo ? (thumbnailUri || mediaUri) : mediaUri,
+                    audience,
                     videoUri: isVideo ? videoUri || mediaUri : undefined,
                     mediaType: isVideo ? 'video' : 'photo',
                     duration: isVideo ? 15 : undefined,
@@ -863,14 +1055,17 @@ export const useVaultStore = create<VaultStoreState>()(
                     nextDrops = [targetUserDrop, ...vaultDrops.map((d) => ({ ...d, isFreshDrop: false }))];
                 }
 
-                // Sync drop to Supabase backend in background
-                saveRemotePebbleDrop(userPebble).catch(() => { });
-
                 // Background upload to Supabase Storage bucket 'sparks-media'
                 const rawUri = isVideo ? (videoUri || mediaUri) : mediaUri;
                 const rawThumb = thumbnailUri && !isVideoUrl(thumbnailUri) ? thumbnailUri : undefined;
+                const needsCloudUpload = Boolean(
+                    rawUri &&
+                    (rawUri.startsWith('file://') || rawUri.startsWith('content://') || rawUri.startsWith('blob:'))
+                );
 
-                if (rawUri && (rawUri.startsWith('file://') || rawUri.startsWith('content://') || rawUri.startsWith('blob:'))) {
+                if (!needsCloudUpload) {
+                    saveRemotePebbleDrop(userPebble).catch(() => { });
+                } else if (rawUri) {
                     uploadMediaToSupabase(rawUri, 'vault').then(async (cloudUrl) => {
                         if (cloudUrl) {
                             let cloudThumbUrl: string | undefined = undefined;
@@ -971,6 +1166,9 @@ export const useVaultStore = create<VaultStoreState>()(
                 hasCompletedPebbleStack: state.hasCompletedPebbleStack,
                 seenMomentIds: state.seenMomentIds,
                 seenMomentIdsByUser: state.seenMomentIdsByUser,
+                seenRequestIds: state.seenRequestIds,
+                friendships: state.friendships,
+                notifications: state.notifications,
                 blockedUsers: state.blockedUsers,
                 hiddenPostIds: state.hiddenPostIds,
                 accountStatus: state.accountStatus,
@@ -982,6 +1180,11 @@ export const useVaultStore = create<VaultStoreState>()(
                     if (normalized !== state.campusId) {
                         state.campusId = normalized;
                     }
+                }
+                if (state?.isAuthenticated) {
+                    setTimeout(() => {
+                        useVaultStore.getState().initRemoteSync().catch(() => {});
+                    }, 0);
                 }
             },
         }

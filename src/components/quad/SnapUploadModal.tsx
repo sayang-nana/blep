@@ -6,6 +6,7 @@ import {
   TextInput,
   TouchableOpacity,
   Keyboard,
+  KeyboardAvoidingView,
   TouchableWithoutFeedback,
   Platform,
   StyleSheet,
@@ -64,6 +65,7 @@ const PRESET_SPOTS = DEFAULT_CAMPUS_SPOTS;
 interface LoopingVideoPreviewProps {
   uri: string;
   isMuted: boolean;
+  isMirrored?: boolean;
   onToggleMute: () => void;
   onInspect: () => void;
 }
@@ -71,6 +73,7 @@ interface LoopingVideoPreviewProps {
 const LoopingVideoPreview: React.FC<LoopingVideoPreviewProps> = ({
   uri,
   isMuted,
+  isMirrored = false,
   onToggleMute,
   onInspect,
 }) => {
@@ -99,7 +102,8 @@ const LoopingVideoPreview: React.FC<LoopingVideoPreviewProps> = ({
           contentFit="cover"
           nativeControls={false}
           player={player}
-          style={StyleSheet.absoluteFill}
+          surfaceType="textureView"
+          style={[StyleSheet.absoluteFill, isMirrored && { transform: [{ scaleX: -1 }] }]}
         />
       </TouchableOpacity>
 
@@ -129,7 +133,11 @@ const LoopingVideoPreview: React.FC<LoopingVideoPreviewProps> = ({
 };
 LoopingVideoPreview.displayName = 'LoopingVideoPreview';
 
-const InspectVideoView: React.FC<{ uri: string; isMuted: boolean }> = ({ uri, isMuted }) => {
+const InspectVideoView: React.FC<{ uri: string; isMuted: boolean; isMirrored?: boolean }> = ({
+  uri,
+  isMuted,
+  isMirrored = false,
+}) => {
   const inspectPlayer = useVideoPlayer(uri, (p) => {
     p.loop = true;
     p.muted = isMuted;
@@ -149,7 +157,8 @@ const InspectVideoView: React.FC<{ uri: string; isMuted: boolean }> = ({ uri, is
       contentFit="contain"
       nativeControls={false}
       player={inspectPlayer}
-      style={styles.fullscreenInspectMedia}
+      surfaceType="textureView"
+      style={[styles.fullscreenInspectMedia, isMirrored && { transform: [{ scaleX: -1 }] }]}
     />
   );
 };
@@ -658,7 +667,7 @@ export const SnapUploadModal: React.FC<SnapUploadModalProps> = ({
       mediaType,
       type: mediaType === 'video' ? 'reel' : 'polaroid',
       facing: capturedMedia.facing,
-      isMirrored: false,
+      isMirrored: mediaType === 'video' && capturedMedia.facing === 'front',
       author: currentUser,
       authorName: currentUser.name,
       avatar: currentUser.avatar,
@@ -889,8 +898,12 @@ export const SnapUploadModal: React.FC<SnapUploadModalProps> = ({
           </View>
         ) : (
           /* ================= STAGE 2: CLEAN MODERN REVIEW ================= */
-          <TouchableWithoutFeedback accessible={false} onPress={Keyboard.dismiss}>
-            <View style={styles.previewContainer}>
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          >
+            <TouchableWithoutFeedback accessible={false} onPress={Keyboard.dismiss}>
+              <View style={styles.previewContainer}>
               {/* Top Drag Handle for Sheet Gestures */}
               <View pointerEvents="box-none" style={styles.sheetHandleRow} {...panResponder.panHandlers}>
                 <View style={styles.pullHandlePill} />
@@ -928,6 +941,7 @@ export const SnapUploadModal: React.FC<SnapUploadModalProps> = ({
                   !isInspectOpen ? (
                     <LoopingVideoPreview
                       key={capturedMedia.uri}
+                      isMirrored={capturedMedia.facing === 'front'}
                       isMuted={isMuted}
                       onInspect={() => setIsInspectOpen(true)}
                       onToggleMute={() => setIsMuted(!isMuted)}
@@ -1083,6 +1097,7 @@ export const SnapUploadModal: React.FC<SnapUploadModalProps> = ({
               )}
             </View>
           </TouchableWithoutFeedback>
+          </KeyboardAvoidingView>
         )}
 
         {/* Fullscreen Media Inspection Modal */}
@@ -1133,7 +1148,11 @@ export const SnapUploadModal: React.FC<SnapUploadModalProps> = ({
               style={styles.fullscreenInspectMediaWrapper}
             >
               {capturedMedia?.mediaType === 'video' && Boolean(capturedMedia?.uri) ? (
-                <InspectVideoView uri={capturedMedia.uri} isMuted={isMuted} />
+                <InspectVideoView
+                  uri={capturedMedia.uri}
+                  isMuted={isMuted}
+                  isMirrored={capturedMedia.facing === 'front'}
+                />
               ) : (
                 <Image
                   source={{ uri: capturedMedia?.uri }}

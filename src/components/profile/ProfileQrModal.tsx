@@ -78,6 +78,7 @@ export interface ProfileQrModalProps {
   username: string;
   discriminator: string;
   department?: string;
+  campusId?: string;
   avatarUri?: string;
   qrPhotoUri?: string;
   qrStyle?: QrHalftoneStyle;
@@ -92,7 +93,7 @@ export interface ProfileQrModalProps {
     borderColor: string;
   };
   onUpdateQrCustomization?: (updates: { qrPhotoUri?: string; qrStyle?: QrHalftoneStyle }) => void;
-  onScanProfile?: (identifier: string) => void;
+  onScanProfile?: (identifier: string, campusId?: string) => void;
 }
 
 interface QrMatrixData {
@@ -119,18 +120,31 @@ function isFinderModule(r: number, c: number, size: number): boolean {
   return inTopLeft || inTopRight || inBottomLeft;
 }
 
-function parseScannedProfilePayload(raw: string): string | null {
+function parseScannedProfilePayload(raw: string): { identifier: string; campusId?: string } | null {
   const trimmed = (raw || '').trim();
   if (!trimmed) return null;
   const lower = trimmed.toLowerCase();
   for (const prefix of ['blep://profile/', 'blep://u/', 'blip://profile/', 'blip://u/', 'sparks://profile/', 'sparks://u/']) {
     if (lower.startsWith(prefix)) {
-      return trimmed.slice(prefix.length).replace(/^@/, '').trim();
+      const rest = trimmed.slice(prefix.length);
+      const [pathPart, queryPart] = rest.split('?');
+      const identifier = (pathPart || '').replace(/^@/, '').trim();
+      if (!identifier) return null;
+      let campusId: string | undefined;
+      if (queryPart) {
+        for (const pair of queryPart.split('&')) {
+          const [k, v] = pair.split('=');
+          if ((k === 'c' || k === 'campus') && v) {
+            campusId = decodeURIComponent(v).trim().toLowerCase();
+          }
+        }
+      }
+      return { identifier, campusId };
     }
   }
   // Also support plain @username if scanned from a simple text QR
   if (/^@?[a-zA-Z0-9._-]{2,32}$/.test(trimmed)) {
-    return trimmed.replace(/^@/, '').trim();
+    return { identifier: trimmed.replace(/^@/, '').trim() };
   }
   return null;
 }
@@ -142,6 +156,7 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
   username,
   discriminator,
   department,
+  campusId,
   avatarUri,
   qrPhotoUri,
   qrStyle: initialQrStyle = 'dark',
@@ -178,7 +193,10 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
   };
 
   const cleanUsername = (username || 'student').replace(/^@/, '').trim();
-  const qrPayload = `sparks://u/${cleanUsername}`;
+  const cleanCampus = (campusId || '').trim().toLowerCase();
+  const qrPayload = cleanCampus
+    ? `sparks://u/${cleanUsername}?c=${encodeURIComponent(cleanCampus)}`
+    : `sparks://u/${cleanUsername}`;
   const activePhotoUri = customPhoto || avatarUri;
   const isDarkTheme = theme.id === 'midnight';
 
@@ -327,12 +345,12 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
 
   const handleBarcodeScanned = ({ data }: { data: string }) => {
     if (hasScanned) return;
-    const identifier = parseScannedProfilePayload(data);
-    if (!identifier) return;
+    const parsed = parseScannedProfilePayload(data);
+    if (!parsed) return;
     setHasScanned(true);
     safeHaptics.success();
     onClose();
-    onScanProfile?.(identifier);
+    onScanProfile?.(parsed.identifier, parsed.campusId);
   };
 
   const renderHalftoneQr = () => {

@@ -14,11 +14,13 @@ const getVaultState = () => {
 };
 
 export interface StudentProfileData {
+  id?: string;
   name: string;
   username: string;
   discriminator: string;
   avatarUri: string;
   department: string;
+  campusId?: string;
   bioTagline: string;
   avatarTag: string;
   streakCount: number;

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "662577436389",
+    "project_id": "blepandfriends",
+    "storage_bucket": "blepandfriends.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:662577436389:android:c05732a8996b5912d2e60c",
+        "android_client_info": {
+          "package_name": "com.blep.campus"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDwc_E7XUG8GjTZ-SaLXujTmvUeiO9a9GQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

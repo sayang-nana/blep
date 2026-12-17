@@ -9,6 +9,19 @@ export interface PebbleViewer {
   timeAgo: string;
 }
 
+export interface PebbleComment {
+  id: string;
+  dropId: string;
+  authorId: string;
+  authorName: string;
+  authorHandle: string;
+  authorAvatar: string;
+  body: string;
+  replyToHandle?: string;
+  likedBy: string[];
+  createdAt: number;
+}
+
 export interface PebbleReactionsBreakdown {
   flame?: number;
   sparkle?: number;
@@ -29,6 +42,9 @@ export interface PebbleMoment {
   thumbnailUri?: string;
   videoUri?: string;
   mediaType?: PebbleMediaType;
+  audience?: 'campus' | 'friends';
+  campusId?: string;
+  isMirrored?: boolean;
   duration?: number; // e.g. 15 for 15s clips
   caption: string;
   location?: string;

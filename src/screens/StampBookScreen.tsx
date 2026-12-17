@@ -41,7 +41,7 @@ interface StampBookScreenProps {
   onOpenProfile?: () => void;
 }
 
-export const StampBookScreen: React.FC<StampBookScreenProps> = ({
+export const StampBookScreen: React.FC<StampBookScreenProps> = React.memo(({
   onNavigateTab,
   onSnapAction,
   onOpenProfile,
@@ -488,8 +488,27 @@ export const StampBookScreen: React.FC<StampBookScreenProps> = ({
   const heroDateDisplay = isCurrentMonth ? todayDayNumber : 1;
   const heroDayOfWeek = isCurrentMonth ? 'FRI' : 'SUN';
 
+  const onNavigateTabRef = useRef(onNavigateTab);
+  onNavigateTabRef.current = onNavigateTab;
+  const diarySwipeResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_evt, g) =>
+        g.dx > 16 && Math.abs(g.dx) > Math.abs(g.dy) * 1.25,
+      onMoveShouldSetPanResponder: (_evt, g) =>
+        g.dx > 16 && Math.abs(g.dx) > Math.abs(g.dy) * 1.25,
+      onPanResponderRelease: (_evt, g) => {
+        if (g.dx > 45 || g.vx > 0.35) {
+          try {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          } catch {}
+          onNavigateTabRef.current?.('feed');
+        }
+      },
+    })
+  ).current;
+
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']} {...diarySwipeResponder.panHandlers}>
       <StatusBar barStyle="dark-content" {...({ backgroundColor: '#F8F8FA' } as any)} />
 
       {/* Top Header Bar */}
@@ -752,7 +771,7 @@ export const StampBookScreen: React.FC<StampBookScreenProps> = ({
       />
     </SafeAreaView>
   );
-};
+});
 
 const styles = StyleSheet.create({
   safeArea: {

@@ -1,8 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { View, TouchableOpacity, Text, StyleSheet, Platform, Image } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { Animated, View, TouchableOpacity, StyleSheet, Platform, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Layers, BookOpen, User, Calendar } from 'lucide-react-native';
+import { safeHaptics } from '../../utils/haptics';
+
+const TAB_ORDER: NavTabKey[] = ['deck', 'feed', 'inbox', 'profile'];
+const SLOT_SIZE = 44;
+const SLOT_GAP = 6;
+const SLOT_STEP = SLOT_SIZE + SLOT_GAP;
 
 export type NavTabKey = 'deck' | 'feed' | 'snap' | 'inbox' | 'profile';
 
@@ -17,7 +22,7 @@ export interface FloatingNavBarProps {
   activeMode?: 'dare' | 'confession'; // Accepted for backward compatibility, ignored for styling
 }
 
-export const FloatingNavBar: React.FC<FloatingNavBarProps> = ({
+export const FloatingNavBar: React.FC<FloatingNavBarProps> = React.memo(({
   activeTab = 'deck',
   hasUnreadSparks = true,
   onTabChange,
@@ -26,14 +31,28 @@ export const FloatingNavBar: React.FC<FloatingNavBarProps> = ({
   const [current, setCurrent] = useState<NavTabKey>(activeTab);
   const insets = useSafeAreaInsets();
 
+  const initialIdx = Math.max(0, TAB_ORDER.indexOf(activeTab));
+  const pillX = useRef(new Animated.Value(initialIdx * SLOT_STEP)).current;
+
   useEffect(() => {
     setCurrent(activeTab);
-  }, [activeTab]);
+    const idx = Math.max(0, TAB_ORDER.indexOf(activeTab));
+    Animated.spring(pillX, {
+      toValue: idx * SLOT_STEP,
+      damping: 20,
+      stiffness: 290,
+      mass: 0.7,
+      useNativeDriver: true,
+    }).start();
+  }, [activeTab, pillX]);
 
   const handleTabPress = (tab: NavTabKey) => {
+    safeHaptics.impactLight();
     setCurrent(tab);
     onTabChange?.(tab);
   };
+
+  const highlightedTab = current;
 
   // Dynamic bottom positioning: safeArea.bottom || 16
   const bottomPosition = insets.bottom > 0 ? insets.bottom + 8 : 16;
@@ -43,29 +62,27 @@ export const FloatingNavBar: React.FC<FloatingNavBarProps> = ({
       style={[styles.outerWrapper, { bottom: bottomPosition }]}
       pointerEvents="box-none"
     >
-      {/* Ambient gradient fade so content scrolls smoothly under dock without harsh collision */}
-      <LinearGradient
-        colors={['transparent', 'rgba(255, 255, 255, 0.6)', 'rgba(255, 255, 255, 0.98)']}
-        locations={[0, 0.38, 1]}
-        pointerEvents="none"
-        style={styles.ambientScrimFade}
-      />
-
-      {/* Floating White Pill Capsule */}
+      {/* Floating White Pill Capsule (clean tap navigation with sliding indicator) */}
       <View style={styles.capsule}>
+        {/* Animated Sliding Active Pill Indicator */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.slidingIndicator,
+            { transform: [{ translateX: pillX }] },
+          ]}
+        />
+
         {/* Slot 1: Sparks / Deck */}
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={() => handleTabPress('deck')}
-          style={[
-            styles.slotItem,
-            current === 'deck' ? styles.slotItemActive : styles.slotItemInactive,
-          ]}
+          style={[styles.slotItem, styles.slotItemInactive]}
           accessibilityLabel="Sparks Deck"
         >
           <Layers
             size={20}
-            color={current === 'deck' ? '#FFFFFF' : '#6B7280'}
+            color={highlightedTab === 'deck' ? '#FFFFFF' : '#6B7280'}
             strokeWidth={2.2}
           />
         </TouchableOpacity>
@@ -74,15 +91,12 @@ export const FloatingNavBar: React.FC<FloatingNavBarProps> = ({
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={() => handleTabPress('feed')}
-          style={[
-            styles.slotItem,
-            current === 'feed' ? styles.slotItemActive : styles.slotItemInactive,
-          ]}
+          style={[styles.slotItem, styles.slotItemInactive]}
           accessibilityLabel="Scrapbook"
         >
           <BookOpen
             size={20}
-            color={current === 'feed' ? '#FFFFFF' : '#6B7280'}
+            color={highlightedTab === 'feed' ? '#FFFFFF' : '#6B7280'}
             strokeWidth={2.2}
           />
         </TouchableOpacity>
@@ -91,16 +105,13 @@ export const FloatingNavBar: React.FC<FloatingNavBarProps> = ({
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={() => handleTabPress('inbox')}
-          style={[
-            styles.slotItem,
-            current === 'inbox' ? styles.slotItemActive : styles.slotItemInactive,
-          ]}
+          style={[styles.slotItem, styles.slotItemInactive]}
           accessibilityLabel="Memory Calendar"
         >
           <View style={styles.inboxIconWrapper}>
             <Calendar
               size={20}
-              color={current === 'inbox' ? '#FFFFFF' : '#6B7280'}
+              color={highlightedTab === 'inbox' ? '#FFFFFF' : '#6B7280'}
               strokeWidth={2.2}
             />
             {hasUnreadSparks && <View style={styles.unreadDot} />}
@@ -111,10 +122,7 @@ export const FloatingNavBar: React.FC<FloatingNavBarProps> = ({
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={() => handleTabPress('profile')}
-          style={[
-            styles.slotItem,
-            current === 'profile' ? styles.slotItemActive : styles.slotItemInactive,
-          ]}
+          style={[styles.slotItem, styles.slotItemInactive]}
           accessibilityLabel="Profile"
         >
           {userAvatarUri ? (
@@ -122,13 +130,13 @@ export const FloatingNavBar: React.FC<FloatingNavBarProps> = ({
               source={{ uri: userAvatarUri }}
               style={[
                 styles.profileAvatar,
-                current === 'profile' && styles.profileAvatarActive,
+                highlightedTab === 'profile' && styles.profileAvatarActive,
               ]}
             />
           ) : (
             <User
               size={20}
-              color={current === 'profile' ? '#FFFFFF' : '#6B7280'}
+              color={highlightedTab === 'profile' ? '#FFFFFF' : '#6B7280'}
               strokeWidth={2.2}
             />
           )}
@@ -136,7 +144,7 @@ export const FloatingNavBar: React.FC<FloatingNavBarProps> = ({
       </View>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   outerWrapper: {
@@ -146,17 +154,15 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    zIndex: 999,
-  },
-  ambientScrimFade: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: -20,
-    height: 110,
-    zIndex: -1,
+    zIndex: 1300,
+    ...Platform.select({
+      android: {
+        elevation: 14,
+      },
+    }),
   },
   capsule: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -179,6 +185,15 @@ const styles = StyleSheet.create({
         elevation: 10,
       },
     }),
+  },
+  slidingIndicator: {
+    position: 'absolute',
+    left: 8,
+    top: 6,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#111111',
   },
   slotItem: {
     width: 44,

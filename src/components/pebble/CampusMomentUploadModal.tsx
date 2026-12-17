@@ -12,6 +12,7 @@ import {
   Dimensions,
   ActivityIndicator,
   Keyboard,
+  KeyboardAvoidingView,
   TouchableWithoutFeedback,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -74,15 +75,16 @@ const ViewfinderSquircleOverlay: React.FC<{
   );
 };
 
-// Dynamic 4:5 Frame Dimensions (Matches Lately Pebble Deck Exactly)
-const MAX_VF_HEIGHT = Math.min(SCREEN_HEIGHT - 250, 480);
+// Dynamic 8:9 Frame Dimensions (Matches Lately Pebble Deck Exactly)
+const MAX_VF_HEIGHT = Math.min(SCREEN_HEIGHT - 250, 440);
 const RAW_WIDTH = Math.min(
   SCREEN_WIDTH - 28,
-  Math.round(MAX_VF_HEIGHT * (4 / 5)),
+  Math.round(MAX_VF_HEIGHT * (8 / 9)),
   352
 );
 const VIEWFINDER_WIDTH = Math.floor(RAW_WIDTH / 4) * 4;
-const VIEWFINDER_HEIGHT = Math.round(VIEWFINDER_WIDTH * (5 / 4)); // Strict 4:5 Ratio
+const VIEWFINDER_HEIGHT = Math.round(VIEWFINDER_WIDTH * (9 / 8)); // Matches 8:9 Pebble Card
+const CAMERA_SURFACE_HEIGHT = Math.round(VIEWFINDER_WIDTH * (4 / 3)); // Native 3:4 sensor height (no horizontal zoom crop)
 
 const DEFAULT_CAMPUS_LOCATIONS = [
   '📚 Library',
@@ -113,7 +115,7 @@ async function cropTo4By5(
     }
 
     if (width && height) {
-      const targetRatio = 4 / 5; // 0.8
+      const targetRatio = 8 / 9; // Matches 8:9 Pebble Card & Viewfinder
       const currentRatio = width / height;
 
       if (currentRatio > targetRatio + 0.01) {
@@ -166,6 +168,8 @@ export interface CapturedMomentPayload {
   uri: string;
   mediaType: 'photo' | 'video';
   videoUri?: string;
+  isMirrored?: boolean;
+  audience?: 'campus' | 'friends';
   caption?: string;
   location?: string;
 }
@@ -191,6 +195,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
   const [capturedMedia, setCapturedMedia] = useState<{
     uri: string;
     mediaType: 'photo' | 'video';
+    isMirrored?: boolean;
   } | null>(null);
 
   const [facing, setFacing] = useState<'back' | 'front'>('front');
@@ -201,11 +206,32 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
 
   // Review State
   const [caption, setCaption] = useState('');
+  const [audience, setAudience] = useState<'campus' | 'friends'>('campus');
   const [locationsList, setLocationsList] = useState<string[]>(DEFAULT_CAMPUS_LOCATIONS);
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
   const [isCustomSpotModalOpen, setIsCustomSpotModalOpen] = useState(false);
   const [customSpotInput, setCustomSpotInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const reviewScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const subShow = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates?.height || 0);
+      setTimeout(() => {
+        reviewScrollRef.current?.scrollToEnd({ animated: true });
+      }, 60);
+    });
+    const subHide = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      subShow.remove();
+      subHide.remove();
+    };
+  }, []);
 
   const recordingTimerRef = useRef<any>(null);
 
@@ -222,6 +248,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
     if (visible) {
       setCapturedMedia(null);
       setCaption('');
+      setAudience('campus');
       setSelectedLocation(null);
       setIsRecording(false);
       setRecordingSeconds(0);
@@ -298,13 +325,12 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
       });
 
       if (photo?.uri) {
-        const vfCenterYRatio = (topScrimHeight + VIEWFINDER_HEIGHT / 2) / SCREEN_HEIGHT;
         const finalUri = await cropTo4By5(
           photo.uri,
           photo.width,
           photo.height,
           facing === 'front',
-          vfCenterYRatio
+          0.5
         );
 
         setCapturedMedia({
@@ -359,6 +385,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
         setCapturedMedia({
           uri: video.uri,
           mediaType: 'video',
+          isMirrored: facing === 'front',
         });
       }
     } catch (e) {
@@ -431,6 +458,8 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
         uri: capturedMedia.uri,
         videoUri: isVideo ? capturedMedia.uri : undefined,
         mediaType: capturedMedia.mediaType,
+        isMirrored: capturedMedia.isMirrored,
+        audience,
         caption: caption.trim() || undefined,
         location: selectedLocation ? selectedLocation.trim() : undefined,
       });
@@ -480,10 +509,17 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
         {/* ================= STAGE 1: FRAMED 4:5 SQUIRCLE VIEWFINDER ================= */}
         {!capturedMedia ? (
           <View style={styles.cameraScreenLayout}>
-            {/* 1. Full-screen CameraView (Native hardware 1080p resolution - eliminates green line & chroma artifacts) */}
+            {/* 1. Native 3:4 CameraView centered behind aperture (matches wide sensor FOV 1:1 without zoom-in) */}
             <CameraView
               ref={cameraRef}
-              style={StyleSheet.absoluteFill}
+              style={{
+                position: 'absolute',
+                width: VIEWFINDER_WIDTH,
+                height: CAMERA_SURFACE_HEIGHT,
+                left: sideMargin,
+                top: topScrimHeight - Math.round((CAMERA_SURFACE_HEIGHT - VIEWFINDER_HEIGHT) / 2),
+              }}
+              ratio="4:3"
               facing={facing}
               mode={cameraMode}
               animateShutter={false}
@@ -509,7 +545,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                   </View>
                 ) : (
                   <View style={styles.framingIndicatorPill}>
-                    <Text style={styles.framingIndicatorText}>4:5 Lately</Text>
+                    <Text style={styles.framingIndicatorText}>Share your moment ✨</Text>
                   </View>
                 )}
 
@@ -551,13 +587,6 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                 <View style={styles.framingCornerTR} pointerEvents="none" />
                 <View style={styles.framingCornerBL} pointerEvents="none" />
                 <View style={styles.framingCornerBR} pointerEvents="none" />
-
-                {/* Subtle ratio watermark tag in top corner of viewfinder */}
-                <View style={styles.ratioPillTag} pointerEvents="none">
-                  <Text style={styles.ratioPillTagText}>
-                    {cameraMode === 'video' ? '15s Clip' : 'Photo'}
-                  </Text>
-                </View>
               </View>
 
               {/* Right Solid Dark Letterbox Wing (flex: 1 fills right margin completely) */}
@@ -643,7 +672,10 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
           </View>
         ) : (
           /* ================= STAGE 2: 4:5 SQUIRCLE PREVIEW & POSTING ================= */
-          <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          >
             <View style={[styles.reviewContainer, { paddingTop: insets.top + 8 }]}>
               {/* Review Header: Retake Icon, Centered "New Moment", Close X */}
               <View style={styles.reviewHeader}>
@@ -671,16 +703,24 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
               </View>
 
               <ScrollView
+                ref={reviewScrollRef}
                 showsVerticalScrollIndicator={false}
-                contentContainerStyle={[styles.reviewScrollContent, { paddingBottom: insets.bottom + 24 }]}
+                contentContainerStyle={[
+                  styles.reviewScrollContent,
+                  { paddingBottom: insets.bottom + 24 + (Platform.OS === 'android' ? keyboardHeight : 0) },
+                ]}
                 keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
               >
                 {/* 4:5 Squircle Pebble Preview (Identical Dimensions to Viewfinder) */}
                 <View style={styles.pebblePreviewCard}>
                   {capturedMedia.mediaType === 'video' ? (
                     <Video
                       source={{ uri: capturedMedia.uri }}
-                      style={styles.previewMedia}
+                      style={[
+                        styles.previewMedia,
+                        capturedMedia.isMirrored && { transform: [{ scaleX: -1 }] },
+                      ]}
                       resizeMode={ResizeMode.COVER}
                       isLooping
                       isMuted={false}
@@ -751,6 +791,11 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                     <TextInput
                       value={caption}
                       onChangeText={setCaption}
+                      onFocus={() => {
+                        setTimeout(() => {
+                          reviewScrollRef.current?.scrollToEnd({ animated: true });
+                        }, 120);
+                      }}
                       placeholder="Attending class, working on a project, chilling... ✨"
                       placeholderTextColor="#A1A1AA"
                       maxLength={80}
@@ -761,6 +806,48 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                     />
                     <Text style={styles.charCount}>{caption.length}/80</Text>
                   </View>
+                </View>
+
+                {/* Audience Toggle: Campus vs Friends Only */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 0, marginBottom: 20 }}>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setAudience('campus')}
+                    style={{
+                      flex: 1,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6,
+                      paddingVertical: 10,
+                      borderRadius: 14,
+                      backgroundColor: audience === 'campus' ? '#18181B' : '#F4F4F5',
+                    }}
+                  >
+                    <Ionicons name="earth" size={14} color={audience === 'campus' ? '#FFFFFF' : '#52525B'} />
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: audience === 'campus' ? '#FFFFFF' : '#52525B' }}>
+                      Campus
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setAudience('friends')}
+                    style={{
+                      flex: 1,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6,
+                      paddingVertical: 10,
+                      borderRadius: 14,
+                      backgroundColor: audience === 'friends' ? '#18181B' : '#F4F4F5',
+                    }}
+                  >
+                    <Ionicons name="people" size={14} color={audience === 'friends' ? '#FFFFFF' : '#52525B'} />
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: audience === 'friends' ? '#FFFFFF' : '#52525B' }}>
+                      Friends Only
+                    </Text>
+                  </TouchableOpacity>
                 </View>
 
                 {/* Primary Action Button: "Drop to Lately ✨" */}
@@ -791,7 +878,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                 </TouchableOpacity>
               </ScrollView>
             </View>
-          </TouchableWithoutFeedback>
+          </KeyboardAvoidingView>
         )}
 
         {/* Custom Campus Spot Input Modal */}
@@ -1254,7 +1341,7 @@ const styles = StyleSheet.create({
   // Location Pills
   locationSection: {
     width: '100%',
-    marginBottom: 16,
+    marginBottom: 18,
   },
   locationScrollRow: {
     flexDirection: 'row',
@@ -1303,7 +1390,7 @@ const styles = StyleSheet.create({
   // Caption Section
   captionSection: {
     width: '100%',
-    marginBottom: 24,
+    marginBottom: 20,
   },
   captionInputWrapper: {
     flexDirection: 'row',

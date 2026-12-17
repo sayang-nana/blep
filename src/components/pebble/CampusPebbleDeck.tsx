@@ -731,14 +731,14 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
   const maxAllowedHeight = Math.max(
     150,
     Math.min(
-      Math.round(winHeight * 0.37),
+      Math.round(winHeight * (IS_POLAROID ? 0.43 : 0.37)),
       estimatedMaxCardHeight,
       measuredMaxCardHeight
     )
   );
   const pebbleWidth = Math.min(
-    winWidth - 62,
-    308,
+    winWidth - (IS_POLAROID ? 48 : 62),
+    IS_POLAROID ? 336 : 308,
     Math.round(maxAllowedHeight * (8 / 9))
   );
   const pebbleHeight = Math.round(pebbleWidth * (9 / 8));
@@ -1727,25 +1727,23 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                         <Text numberOfLines={1} style={styles.polaroidChinLeft}>
                           {getLiveMomentAuthorName(currentMoment)} · {formatTimeAgo(currentMoment.createdAt || currentMoment.timeAgo)}
                         </Text>
+                        {showLoc && (
+                          <View style={styles.polaroidChinLocPill}>
+                            {!locHasEmoji && (
+                              <Ionicons name="location-sharp" size={10} color="#71717A" />
+                            )}
+                            <Text numberOfLines={1} style={styles.polaroidChinLocText}>
+                              {locStr}
+                            </Text>
+                          </View>
+                        )}
                       </View>
-                      {showLoc ? (
-                        <View style={styles.polaroidChinLocPill}>
-                          {!locHasEmoji && (
-                            <Ionicons name="location-sharp" size={10} color="#71717A" />
-                          )}
-                          <Text numberOfLines={1} style={styles.polaroidChinLocText}>
-                            {locStr}
-                          </Text>
-                        </View>
-                      ) : (
-                        <Text style={styles.polaroidChinStamp}>ble;p</Text>
-                      )}
                     </View>
                     <View style={styles.polaroidChinBottomRow}>
                       <Text numberOfLines={2} style={styles.polaroidChinCaption}>
                         {capText || ' '}
                       </Text>
-                      {showLoc && <Text style={styles.polaroidChinStamp}>ble;p</Text>}
+                      <Text style={styles.polaroidChinStamp}>ble;p</Text>
                     </View>
                   </View>
                 );
@@ -3153,7 +3151,7 @@ const styles = StyleSheet.create({
   },
   polaroidChinCol: {
     position: 'absolute',
-    left: 12,
+    left: 10,
     right: 12,
     bottom: 7,
     height: 49,
@@ -3162,7 +3160,7 @@ const styles = StyleSheet.create({
   polaroidChinTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
     height: 20,
   },
   polaroidChinAuthorGroup: {
@@ -3170,7 +3168,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     flex: 1,
-    marginRight: 8,
   },
   polaroidChinAvatar: {
     width: 18,

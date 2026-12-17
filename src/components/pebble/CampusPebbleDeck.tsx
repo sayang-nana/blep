@@ -1719,7 +1719,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                       style={styles.polaroidChinAvatar}
                     />
                     <Text numberOfLines={1} style={styles.polaroidChinLeft}>
-                      {getLiveMomentAuthorName(currentMoment)}
+                      {getLiveMomentAuthorName(currentMoment)} · {formatTimeAgo(currentMoment.createdAt || currentMoment.timeAgo)}
                     </Text>
                   </View>
                   <Text style={styles.polaroidChinStamp}>ble;p</Text>

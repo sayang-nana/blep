@@ -1713,9 +1713,15 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
 
               {IS_POLAROID && currentMoment && (
                 <View style={styles.polaroidChinRow} pointerEvents="none">
-                  <Text numberOfLines={1} style={styles.polaroidChinLeft}>
-                    @{String(getLiveMomentHandle(currentMoment)).replace(/^@/, '')} · {formatTimeAgo(currentMoment.createdAt || currentMoment.timeAgo)}
-                  </Text>
+                  <View style={styles.polaroidChinAuthorGroup}>
+                    <Image
+                      source={{ uri: getLiveMomentAvatar(currentMoment) }}
+                      style={styles.polaroidChinAvatar}
+                    />
+                    <Text numberOfLines={1} style={styles.polaroidChinLeft}>
+                      {getLiveMomentAuthorName(currentMoment)}
+                    </Text>
+                  </View>
                   <Text style={styles.polaroidChinStamp}>ble;p</Text>
                 </View>
               )}
@@ -3122,20 +3128,35 @@ const styles = StyleSheet.create({
   },
   polaroidChinRow: {
     position: 'absolute',
-    left: 14,
+    left: 12,
     right: 14,
     bottom: 9,
-    height: 20,
+    height: 22,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  polaroidChinLeft: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: '#52525B',
+  polaroidChinAuthorGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     flex: 1,
     marginRight: 8,
+  },
+  polaroidChinAvatar: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#E4E4E7',
+    borderWidth: 0.75,
+    borderColor: 'rgba(24, 24, 27, 0.12)',
+  },
+  polaroidChinLeft: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#27272A',
+    letterSpacing: -0.15,
+    flexShrink: 1,
   },
   polaroidChinStamp: {
     fontSize: 11,

@@ -3305,14 +3305,37 @@ export async function acceptFriendRequest(friendshipId: string): Promise<boolean
   }
 }
 
-export async function removeFriendship(friendshipId: string): Promise<boolean> {
+export async function removeFriendship(
+  friendshipId: string,
+  pair?: { requesterId?: string; addresseeId?: string }
+): Promise<boolean> {
   try {
+    const cleanReq = (pair?.requesterId || '').trim();
+    const cleanAddr = (pair?.addresseeId || '').trim();
     const { error } = await supabase
       .from('campus_friends')
       .delete()
       .eq('id', friendshipId);
-    return !error;
-  } catch {
+    if (error) {
+      console.warn('removeFriendship delete by id error:', error.message);
+      return false;
+    }
+
+    // Also remove any duplicate/reverse friendship rows between the same two users
+    if (cleanReq && cleanAddr && cleanReq !== cleanAddr) {
+      const { error: pairErr } = await supabase
+        .from('campus_friends')
+        .delete()
+        .or(
+          `and(requester_id.eq.${cleanReq},addressee_id.eq.${cleanAddr}),and(requester_id.eq.${cleanAddr},addressee_id.eq.${cleanReq})`
+        );
+      if (pairErr) {
+        console.warn('removeFriendship duplicate pair cleanup error:', pairErr.message);
+      }
+    }
+    return true;
+  } catch (err) {
+    console.warn('removeFriendship error:', err);
     return false;
   }
 }

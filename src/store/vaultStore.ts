@@ -415,10 +415,30 @@ export const useVaultStore = create<VaultStoreState>()(
                 await acceptFriendRequest(friendshipId);
             },
             removeFriendshipById: async (friendshipId) => {
+                const target = get().friendships.find((f) => f.id === friendshipId);
+                const tReq = (target?.requesterId || '').toLowerCase().trim();
+                const tAddr = (target?.addresseeId || '').toLowerCase().trim();
                 set((s) => ({
-                    friendships: s.friendships.filter((f) => f.id !== friendshipId),
+                    friendships: s.friendships.filter((f) => {
+                        if (f.id === friendshipId) return false;
+                        if (tReq && tAddr) {
+                            const fReq = (f.requesterId || '').toLowerCase().trim();
+                            const fAddr = (f.addresseeId || '').toLowerCase().trim();
+                            const samePair =
+                                (fReq === tReq && fAddr === tAddr) ||
+                                (fReq === tAddr && fAddr === tReq);
+                            if (samePair) return false;
+                        }
+                        return true;
+                    }),
                 }));
-                await removeFriendship(friendshipId);
+                const ok = await removeFriendship(friendshipId, {
+                    requesterId: target?.requesterId,
+                    addresseeId: target?.addresseeId,
+                });
+                if (!ok) {
+                    get().refreshFriendships().catch(() => {});
+                }
             },
             refreshNotifications: async () => {
                 const uid = get().currentUserId;

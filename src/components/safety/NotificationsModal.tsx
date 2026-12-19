@@ -76,7 +76,11 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
   useEffect(() => {
     if (visible) {
       setViewMode(initialView);
-      markAllNotificationsRead().catch(() => {});
+      useVaultStore
+        .getState()
+        .refreshNotifications()
+        .then(() => markAllNotificationsRead())
+        .catch(() => {});
       fetchRemoteProfilesList()
         .then((list) => {
           setSuggestedProfiles(list || []);

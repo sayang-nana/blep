@@ -2326,6 +2326,60 @@ export async function joinCampusWaitlist(email: string, domain: string): Promise
   }
 }
 
+export async function checkEmailBanned(email: string): Promise<boolean> {
+  try {
+    const clean = (email || '').trim().toLowerCase();
+    if (!clean) return false;
+    const { data, error } = await supabase.rpc('is_email_banned', { p_email: clean });
+    if (error) return false;
+    return Boolean(data);
+  } catch {
+    return false;
+  }
+}
+
+export async function validateCampusInviteCode(code: string): Promise<{
+  valid: boolean;
+  code?: string;
+  campusId?: string;
+  campusName?: string;
+  error?: string;
+}> {
+  try {
+    const clean = (code || '').trim().toUpperCase();
+    if (!clean) return { valid: false, error: 'Enter a Campus Invite Code.' };
+    const { data, error } = await supabase.rpc('validate_campus_invite_code', { p_code: clean });
+    if (error || !data) {
+      return { valid: false, error: error?.message || 'Could not validate invite code.' };
+    }
+    if (!data.valid) {
+      return { valid: false, error: data.error || 'Invalid Campus Invite Code.' };
+    }
+    return {
+      valid: true,
+      code: data.code || clean,
+      campusId: data.campus_id,
+      campusName: data.campus_name,
+    };
+  } catch (err: any) {
+    return { valid: false, error: err?.message || 'Could not validate invite code.' };
+  }
+}
+
+export async function redeemCampusInviteCode(code: string, userId?: string): Promise<boolean> {
+  try {
+    const clean = (code || '').trim().toUpperCase();
+    if (!clean) return false;
+    const { data, error } = await supabase.rpc('redeem_campus_invite_code', {
+      p_code: clean,
+      p_user_id: userId || null,
+    });
+    return !error && Boolean(data?.valid);
+  } catch {
+    return false;
+  }
+}
+
 export async function signUpCampusAccount(params: {
   email: string;
   password: string;
@@ -2333,10 +2387,42 @@ export async function signUpCampusAccount(params: {
   username: string;
   department: string;
   avatarUri: string;
+  inviteCode?: string;
 }): Promise<CampusAuthResult> {
-  const emailCheck = validateCampusEmail(params.email);
-  if (!emailCheck.valid || !emailCheck.campusId) {
-    return { success: false, error: emailCheck.error || 'Only @parul.edu emails can register.' };
+  const cleanEmail = (params.email || '').trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    return { success: false, error: 'Enter a valid email address.' };
+  }
+
+  // Permanent canonical email ban check (blocks Gmail dot/+alias bypasses)
+  const isBanned = await checkEmailBanned(cleanEmail);
+  if (isBanned) {
+    return { success: false, error: 'This email is permanently banned from ble;p.' };
+  }
+
+  let resolvedCampusId: string | undefined;
+  let resolvedCampusName: string | undefined;
+  let verifiedByDomain = false;
+  let redeemedCode: string | undefined;
+
+  const emailCheck = validateCampusEmail(cleanEmail);
+  if (emailCheck.valid && emailCheck.campusId) {
+    resolvedCampusId = emailCheck.campusId;
+    resolvedCampusName = emailCheck.campusName;
+    verifiedByDomain = true;
+  } else if (params.inviteCode && params.inviteCode.trim()) {
+    const inv = await validateCampusInviteCode(params.inviteCode);
+    if (!inv.valid || !inv.campusId) {
+      return { success: false, error: inv.error || 'Invalid Campus Invite Code.' };
+    }
+    resolvedCampusId = inv.campusId;
+    resolvedCampusName = inv.campusName;
+    redeemedCode = inv.code;
+  } else {
+    return {
+      success: false,
+      error: emailCheck.error || 'Enter a college email or a valid Campus Invite Code.',
+    };
   }
 
   const nameCheck = validateRealDisplayName(params.name);
@@ -2352,12 +2438,12 @@ export async function signUpCampusAccount(params: {
     return { success: false, error: 'Password must be at least 6 characters.' };
   }
 
-  const available = await checkUsernameAvailable(cleanUsername, emailCheck.campusId);
+  const available = await checkUsernameAvailable(cleanUsername, resolvedCampusId);
   if (!available) {
     return { success: false, error: `@${cleanUsername} is already taken on this campus.` };
   }
 
-  setActiveCampusId(emailCheck.campusId);
+  setActiveCampusId(resolvedCampusId);
 
   let finalAvatar = params.avatarUri;
   if (finalAvatar && !finalAvatar.startsWith('http')) {
@@ -2368,7 +2454,7 @@ export async function signUpCampusAccount(params: {
   const discriminator = String(Math.floor(1000 + Math.random() * 9000));
 
   const { data, error } = await supabase.auth.signUp({
-    email: emailCheck.email,
+    email: cleanEmail,
     password: params.password,
     options: {
       data: {
@@ -2377,7 +2463,9 @@ export async function signUpCampusAccount(params: {
         discriminator,
         department: params.department || "CS '27",
         avatarUri: finalAvatar,
-        campus_id: emailCheck.campusId,
+        campus_id: resolvedCampusId,
+        campus_verified: verifiedByDomain,
+        ...(redeemedCode ? { invite_code_used: redeemedCode } : {}),
       },
     },
   });
@@ -2400,7 +2488,7 @@ export async function signUpCampusAccount(params: {
     name: cleanName,
     username: cleanUsername,
     discriminator,
-    bioTagline: `${emailCheck.campusName || 'Parul University'} student`,
+    bioTagline: `${resolvedCampusName || 'Campus'} student`,
     department: params.department || "CS '27",
     avatarTag: "that's me",
     avatarUri: finalAvatar,
@@ -2412,12 +2500,15 @@ export async function signUpCampusAccount(params: {
 
   const needsEmailVerification = Boolean(data.user && !data.session);
   if (!needsEmailVerification) {
-    await syncRemoteProfile(userId, profile, emailCheck.campusId);
+    await syncRemoteProfile(userId, profile, resolvedCampusId);
+    if (redeemedCode) {
+      await redeemCampusInviteCode(redeemedCode, userId);
+    }
   }
   return {
     success: true,
     userId,
-    campusId: normalizeCampusId(emailCheck.campusId),
+    campusId: normalizeCampusId(resolvedCampusId),
     profile,
     needsEmailVerification,
   };
@@ -2485,16 +2576,23 @@ export async function signInCampusAccount(
   email: string,
   password: string
 ): Promise<CampusAuthResult> {
-  const emailCheck = validateCampusEmail(email);
-  if (!emailCheck.valid || !emailCheck.campusId) {
-    return { success: false, error: emailCheck.error || 'Only Parul University emails are allowed.' };
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    return { success: false, error: 'Enter a valid email address.' };
   }
   if (!password) {
     return { success: false, error: 'Please enter your password.' };
   }
 
+  const isBanned = await checkEmailBanned(cleanEmail);
+  if (isBanned) {
+    return { success: false, error: 'This email is permanently banned from ble;p.' };
+  }
+
+  const emailCheck = validateCampusEmail(cleanEmail);
+
   const { data, error } = await supabase.auth.signInWithPassword({
-    email: emailCheck.email,
+    email: cleanEmail,
     password,
   });
 
@@ -2502,7 +2600,10 @@ export async function signInCampusAccount(
     return { success: false, error: error?.message || 'Invalid email or password.' };
   }
 
-  const hydrated = await hydrateProfileFromAuthUser(data.user, emailCheck);
+  const hydrated = await hydrateProfileFromAuthUser(
+    data.user,
+    emailCheck.valid ? emailCheck : { email: cleanEmail, campusId: data.user.user_metadata?.campus_id }
+  );
   return { success: true, ...hydrated };
 }
 
@@ -2510,17 +2611,18 @@ export async function verifyCampusSignupOtp(
   email: string,
   token: string
 ): Promise<CampusAuthResult> {
-  const emailCheck = validateCampusEmail(email);
-  if (!emailCheck.valid || !emailCheck.campusId) {
-    return { success: false, error: emailCheck.error || 'Enter a valid campus email.' };
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    return { success: false, error: 'Enter a valid email address.' };
   }
+  const emailCheck = validateCampusEmail(cleanEmail);
   const cleanToken = (token || '').replace(/\s+/g, '').trim();
   if (!/^\d{6,8}$/.test(cleanToken)) {
     return { success: false, error: 'Enter the verification code from your email.' };
   }
 
   const { data, error } = await supabase.auth.verifyOtp({
-    email: emailCheck.email,
+    email: cleanEmail,
     token: cleanToken,
     type: 'signup',
   });
@@ -2529,7 +2631,14 @@ export async function verifyCampusSignupOtp(
     return { success: false, error: error?.message || 'Invalid or expired 6-digit code.' };
   }
 
-  const hydrated = await hydrateProfileFromAuthUser(data.user, emailCheck);
+  const hydrated = await hydrateProfileFromAuthUser(
+    data.user,
+    emailCheck.valid ? emailCheck : { email: cleanEmail, campusId: data.user.user_metadata?.campus_id }
+  );
+  const pendingCode = data.user.user_metadata?.invite_code_used;
+  if (pendingCode) {
+    await redeemCampusInviteCode(String(pendingCode), data.user.id);
+  }
   return { success: true, ...hydrated };
 }
 

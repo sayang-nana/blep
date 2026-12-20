@@ -26,6 +26,7 @@ import { validateCampusEmail, validateRealDisplayName } from '../../utils/campus
 import {
   signUpCampusAccount,
   signInCampusAccount,
+  validateCampusInviteCode,
   joinCampusWaitlist,
   resendCampusConfirmation,
   verifyCampusSignupOtp,
@@ -555,6 +556,13 @@ export const AuthScreen: React.FC = () => {
   const [waitlistDomain, setWaitlistDomain] = useState<string | null>(null);
   const [waitlistJoined, setWaitlistJoined] = useState(false);
   const [isJoiningWaitlist, setIsJoiningWaitlist] = useState(false);
+  const [inviteCode, setInviteCode] = useState('');
+  const [pendingInviteConfirm, setPendingInviteConfirm] = useState<{
+    code: string;
+    campusId: string;
+    campusName: string;
+  } | null>(null);
+  const [inviteConfirmChecked, setInviteConfirmChecked] = useState(false);
 
   const handleCarouselScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_W);
@@ -591,13 +599,7 @@ export const AuthScreen: React.FC = () => {
     setWaitlistDomain(null);
     const trimmedEmail = email.trim().toLowerCase();
     if (!trimmedEmail || !password) {
-      setErrorMsg('Enter both your Parul University email and password.');
-      return;
-    }
-    const check = validateCampusEmail(trimmedEmail);
-    if (!check.valid) {
-      setErrorMsg(check.error || 'Only Parul University emails can enter right now.');
-      if (check.domain) setWaitlistDomain(check.domain);
+      setErrorMsg('Enter both your email and password.');
       return;
     }
 
@@ -624,6 +626,47 @@ export const AuthScreen: React.FC = () => {
     }
   };
 
+  const performSignUp = async (validatedInviteCode?: string, campusLabel?: string) => {
+    const cleanEmail = email.trim().toLowerCase();
+    const nameCheck = validateRealDisplayName(name);
+    const cleanUser = username.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+
+    setIsLoading(true);
+    try {
+      const res = await signUpCampusAccount({
+        email: cleanEmail,
+        password,
+        name: nameCheck.cleaned,
+        username: cleanUser,
+        department: `${department} '${gradYear.slice(-2)}`,
+        avatarUri: avatarUri || '',
+        inviteCode: validatedInviteCode,
+      });
+
+      if (!res.success || !res.profile) {
+        setShowGoToSignIn(Boolean(res.alreadyExists));
+        setErrorMsg(res.error || 'Registration failed.');
+        setIsLoading(false);
+        return;
+      }
+
+      if (res.needsEmailVerification) {
+        setVerificationEmailSent(cleanEmail);
+        setMode('signin');
+        setIsLoading(false);
+        return;
+      }
+
+      setCurrentUser(res.profile, res.userId);
+      setAuthenticated(true, res.campusId || 'parul.edu');
+      showStreakToast(`Welcome to ble;p${campusLabel ? ` @ ${campusLabel}` : ''}, ${res.profile.name}! 🎉`);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Registration failed.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleSignUp = async () => {
     setErrorMsg(null);
     setShowGoToSignIn(false);
@@ -639,47 +682,40 @@ export const AuthScreen: React.FC = () => {
       setErrorMsg('Pick a username (at least 2 characters).');
       return;
     }
-    const check = validateCampusEmail(email);
-    if (!check.valid) {
-      setErrorMsg(check.error || 'Only @parul.edu students can register.');
-      if (check.domain) setWaitlistDomain(check.domain);
-      return;
-    }
     if (password.length < 6) {
       setErrorMsg('Password must be at least 6 characters.');
       return;
     }
 
+    const cleanEmail = email.trim().toLowerCase();
+    const check = validateCampusEmail(cleanEmail);
+    if (check.valid) {
+      await performSignUp(undefined, check.campusName);
+      return;
+    }
+
+    const cleanCode = inviteCode.trim().toUpperCase();
+    if (!cleanCode) {
+      setErrorMsg(check.error || 'Enter your college email or a Campus Invite Code.');
+      if (check.domain) setWaitlistDomain(check.domain);
+      return;
+    }
+
     setIsLoading(true);
     try {
-      const res = await signUpCampusAccount({
-        email: check.email,
-        password,
-        name: nameCheck.cleaned,
-        username: cleanUser,
-        department: `${department} '${gradYear.slice(-2)}`,
-        avatarUri: avatarUri || '',
+      const inv = await validateCampusInviteCode(cleanCode);
+      if (!inv.valid || !inv.campusId) {
+        setErrorMsg(inv.error || 'Invalid Campus Invite Code.');
+        return;
+      }
+      setInviteConfirmChecked(false);
+      setPendingInviteConfirm({
+        code: inv.code || cleanCode,
+        campusId: inv.campusId,
+        campusName: inv.campusName || inv.campusId,
       });
-
-      if (!res.success || !res.profile) {
-        setShowGoToSignIn(Boolean(res.alreadyExists));
-        setErrorMsg(res.error || 'Registration failed.');
-        setIsLoading(false);
-        return;
-      }
-
-      if (res.needsEmailVerification) {
-        setVerificationEmailSent(check.email);
-        setMode('signin');
-        setIsLoading(false);
-        return;
-      }
-
-      setCurrentUser(res.profile, res.userId);
-      setAuthenticated(true, res.campusId || 'parul.edu');
-      showStreakToast(`Welcome to ble;p @ Parul, ${res.profile.name}! 🎉`);
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Registration failed.');
+      setErrorMsg(err?.message || 'Could not validate invite code.');
     } finally {
       setIsLoading(false);
     }
@@ -1660,6 +1696,37 @@ export const AuthScreen: React.FC = () => {
               </View>
             </View>
 
+            {isSignUp && email.trim().includes('@') && !validateCampusEmail(email).valid && (
+              <View>
+                <Text style={styles.inputLabel}>CAMPUS INVITE CODE</Text>
+                <View style={styles.prefixInputRow}>
+                  <Ionicons
+                    name="ticket-outline"
+                    size={18}
+                    color="#78716C"
+                    style={{ marginLeft: 14 }}
+                  />
+                  <TextInput
+                    value={inviteCode}
+                    onChangeText={(t) => {
+                      setInviteCode(t.toUpperCase());
+                      setErrorMsg(null);
+                    }}
+                    placeholder="e.g. DAMODAR26"
+                    placeholderTextColor="#A8A29E"
+                    style={[styles.textInput, styles.flexInput]}
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    returnKeyType="next"
+                    onSubmitEditing={() => passwordInputRef.current?.focus()}
+                  />
+                </View>
+                <Text style={{ fontSize: 11.5, color: '#78716C', marginTop: 4, marginLeft: 2 }}>
+                  No college email? Enter the invite code for your college.
+                </Text>
+              </View>
+            )}
+
             <View
               onLayout={(e) => {
                 passwordYRef.current = e.nativeEvent.layout.y;
@@ -1847,7 +1914,11 @@ export const AuthScreen: React.FC = () => {
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
                 <Text style={styles.submitBtnText}>
-                  {isSignUp ? 'Enter Parul Campus →' : 'Sign In →'}
+                  {isSignUp
+                    ? (email.trim().includes('@') && !validateCampusEmail(email).valid
+                        ? 'Verify Invite Code →'
+                        : 'Enter Campus →')
+                    : 'Sign In →'}
                 </Text>
               )}
             </TouchableOpacity>
@@ -1874,6 +1945,123 @@ export const AuthScreen: React.FC = () => {
         initialDoc={legalDoc || 'privacy'}
         onClose={() => setLegalDoc(null)}
       />
+
+      {/* Permanent Campus Lock Confirmation Modal (Invite Code Signups) */}
+      <Modal
+        visible={Boolean(pendingInviteConfirm)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPendingInviteConfirm(null)}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(0,0,0,0.55)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            paddingHorizontal: 22,
+          }}
+        >
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 380,
+              backgroundColor: '#FFFDF9',
+              borderRadius: 22,
+              padding: 22,
+              borderWidth: 1,
+              borderColor: 'rgba(24,24,27,0.08)',
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+              <View
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 19,
+                  backgroundColor: '#FEF3C7',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="shield-checkmark" size={20} color="#B45309" />
+              </View>
+              <Text style={{ fontSize: 18, fontWeight: '800', color: '#18181B', flex: 1 }}>
+                Joining {pendingInviteConfirm?.campusName}
+              </Text>
+            </View>
+
+            <Text style={{ fontSize: 13.5, lineHeight: 19, color: '#3F3F46', marginBottom: 10 }}>
+              Once you join a college on ble;p, your campus is <Text style={{ fontWeight: '800', color: '#18181B' }}>permanently locked</Text>. You cannot switch colleges later.
+            </Text>
+
+            <Text style={{ fontSize: 12.5, lineHeight: 18, color: '#71717A', marginBottom: 14 }}>
+              If your account is reported as not belonging to this college, it will be restricted until you verify with a Student ID. Permanently banned emails cannot be reused.
+            </Text>
+
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setInviteConfirmChecked((v) => !v)}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 10,
+                backgroundColor: '#F4F4F5',
+                borderRadius: 12,
+                padding: 12,
+                marginBottom: 16,
+              }}
+            >
+              <Ionicons
+                name={inviteConfirmChecked ? 'checkbox' : 'square-outline'}
+                size={20}
+                color={inviteConfirmChecked ? '#18181B' : '#71717A'}
+              />
+              <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#18181B', flex: 1 }}>
+                I confirm I am a current student at {pendingInviteConfirm?.campusName}.
+              </Text>
+            </TouchableOpacity>
+
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setPendingInviteConfirm(null)}
+                style={{
+                  flex: 1,
+                  paddingVertical: 12,
+                  borderRadius: 14,
+                  backgroundColor: '#F4F4F5',
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#3F3F46' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                disabled={!inviteConfirmChecked}
+                onPress={() => {
+                  const chosen = pendingInviteConfirm;
+                  setPendingInviteConfirm(null);
+                  if (chosen) {
+                    performSignUp(chosen.code, chosen.campusName);
+                  }
+                }}
+                style={{
+                  flex: 1.4,
+                  paddingVertical: 12,
+                  borderRadius: 14,
+                  backgroundColor: inviteConfirmChecked ? '#18181B' : '#D4D4D8',
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#FFFFFF' }}>
+                  Confirm & Join →
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <Modal
         visible={showDevModal}

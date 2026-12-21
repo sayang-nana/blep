@@ -5,7 +5,7 @@
 -- Run AFTER campus_invites_and_bans.sql in the Supabase SQL Editor.
 -- ============================================================================
 
--- 1. Trigger: auto-restrict unverified invite-code users after 2 unique 'not_from_campus' reports
+-- 1. Trigger: auto-restrict unverified invite-code users after 3 unique 'not_from_campus' reports
 create or replace function public.auto_restrict_unverified_campus_user()
 returns trigger
 language plpgsql
@@ -27,7 +27,7 @@ begin
     and reason = 'not_from_campus'
     and status in ('open', 'reviewed');
 
-  if v_unique_reporters >= 2 then
+  if v_unique_reporters >= 3 then
     -- Only auto-restrict unverified invite-code accounts; verified .ac.in / ID-approved users are protected
     update public.profiles
     set

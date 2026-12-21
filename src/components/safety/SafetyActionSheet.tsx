@@ -35,6 +35,12 @@ interface SafetyActionSheetProps {
 
 const REPORT_REASONS: Array<{ key: ReportReason; label: string; sub: string; icon: any }> = [
   {
+    key: 'not_from_campus',
+    label: 'Not from this campus',
+    sub: 'Suspected outsider who does not belong to this college',
+    icon: 'school-outline',
+  },
+  {
     key: 'impersonation',
     label: 'Fake account / Impersonation',
     sub: 'Pretending to be another student or not a real identity',

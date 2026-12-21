@@ -2718,7 +2718,7 @@ export async function verifyCampusPasswordReset(
 
 export type AccountStatus = 'active' | 'restricted' | 'pending_review' | 'verified' | 'suspended';
 export type ReportTargetType = 'pebble' | 'quad' | 'profile';
-export type ReportReason = 'impersonation' | 'harassment' | 'inappropriate' | 'spam';
+export type ReportReason = 'not_from_campus' | 'impersonation' | 'harassment' | 'inappropriate' | 'spam';
 
 export interface BlockedUserEntry {
   id: string;

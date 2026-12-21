@@ -40,7 +40,7 @@ export const RestrictedAppealScreen: React.FC = () => {
     setErrorMsg(null);
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      setErrorMsg('Allow photo access to upload your Parul University ID card.');
+      setErrorMsg('Allow photo access to upload your College ID card.');
       return;
     }
     const res = await ImagePicker.launchImageLibraryAsync({
@@ -56,7 +56,7 @@ export const RestrictedAppealScreen: React.FC = () => {
     setErrorMsg(null);
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      setErrorMsg('Allow camera access to photograph your Parul University ID card.');
+      setErrorMsg('Allow camera access to photograph your College ID card.');
       return;
     }
     const res = await ImagePicker.launchCameraAsync({
@@ -90,7 +90,7 @@ export const RestrictedAppealScreen: React.FC = () => {
 
   const handleSubmitAppeal = async () => {
     if (!idCardUri || !selfieUri) {
-      setErrorMsg('Please attach both your Parul ID card and a quick selfie.');
+      setErrorMsg('Please attach both your College ID card and a quick selfie.');
       return;
     }
     setErrorMsg(null);

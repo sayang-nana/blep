@@ -362,18 +362,42 @@
         state.busyId = appeal.id;
         render();
         try {
-          const [aRes, pRes] = await Promise.all([
-            supabase.from("identity_appeals").update({ status: nextAppealStatus }).eq("id", appeal.id),
-            supabase
-              .from("profiles")
-              .update({ account_status: nextAccountStatus, updated_at: new Date().toISOString() })
-              .eq("id", appeal.user_id),
-          ]);
-          if (aRes.error || pRes.error) {
-            showToast((aRes.error || pRes.error).message);
+          if (nextAppealStatus === "approved") {
+            const { error } = await supabase.rpc("admin_approve_campus_verification", {
+              p_user_id: appeal.user_id,
+            });
+            if (error) {
+              showToast(error.message);
+            } else {
+              showToast(`@${appeal.user_handle || appeal.user_id} verified & approved`);
+              await loadAllData();
+            }
+          } else if (nextAccountStatus === "suspended") {
+            const { data, error } = await supabase.rpc("admin_ban_email_and_suspend", {
+              p_user_id: appeal.user_id,
+              p_reason: "Permanently banned: failed campus verification",
+            });
+            if (error) {
+              showToast(error.message);
+            } else {
+              const bannedLabel = data?.banned_email ? ` (${data.banned_email} banned)` : "";
+              showToast(`@${appeal.user_handle || appeal.user_id} suspended${bannedLabel}`);
+              await loadAllData();
+            }
           } else {
-            showToast(`@${appeal.user_handle || appeal.user_id} → ${nextAccountStatus}`);
-            await loadAllData();
+            const [aRes, pRes] = await Promise.all([
+              supabase.from("identity_appeals").update({ status: nextAppealStatus }).eq("id", appeal.id),
+              supabase
+                .from("profiles")
+                .update({ account_status: nextAccountStatus, updated_at: new Date().toISOString() })
+                .eq("id", appeal.user_id),
+            ]);
+            if (aRes.error || pRes.error) {
+              showToast((aRes.error || pRes.error).message);
+            } else {
+              showToast(`@${appeal.user_handle || appeal.user_id} → ${nextAccountStatus}`);
+              await loadAllData();
+            }
           }
         } finally {
           state.busyId = null;
@@ -566,7 +590,7 @@
                   </button>
                   <button data-appeal-action="suspend" data-id="${esc(a.id)}" ${busy ? "disabled" : ""}
                     class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50">
-                    ✕ Deny & Suspend
+                    ✕ Ban Email & Suspend
                   </button>
                 </div>
               </div>

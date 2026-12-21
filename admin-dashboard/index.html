@@ -448,12 +448,28 @@
         state.busyId = profile.id;
         render();
         try {
-          const { error } = await supabase
-            .from("profiles")
-            .update({ account_status: nextStatus, updated_at: new Date().toISOString() })
-            .eq("id", profile.id);
-          if (error) throw error;
-          showToast(`@${profile.username} → ${nextStatus}`);
+          if (nextStatus === "suspended") {
+            const { data, error } = await supabase.rpc("admin_ban_email_and_suspend", {
+              p_user_id: profile.id,
+              p_reason: "Permanently banned by admin",
+            });
+            if (error) throw error;
+            const bannedLabel = data?.banned_email ? ` (${data.banned_email} banned)` : "";
+            showToast(`@${profile.username} suspended${bannedLabel}`);
+          } else if (nextStatus === "verified") {
+            const { error } = await supabase.rpc("admin_approve_campus_verification", {
+              p_user_id: profile.id,
+            });
+            if (error) throw error;
+            showToast(`@${profile.username} verified & approved`);
+          } else {
+            const { error } = await supabase
+              .from("profiles")
+              .update({ account_status: nextStatus, updated_at: new Date().toISOString() })
+              .eq("id", profile.id);
+            if (error) throw error;
+            showToast(`@${profile.username} → ${nextStatus}`);
+          }
           await loadAllData();
         } catch (err) {
           showToast(err?.message || "Update failed.");

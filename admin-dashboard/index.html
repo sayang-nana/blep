@@ -609,10 +609,82 @@
         }
       }
 
+      async function handleToggleCampus(campusId, currentlyActive) {
+        state.busyId = campusId;
+        render();
+        try {
+          const { error } = await supabase
+            .from("campuses")
+            .update({ is_active: !currentlyActive })
+            .eq("id", campusId);
+          if (error) throw error;
+          showToast(`${campusId} → ${!currentlyActive ? "active" : "paused"}`);
+          await loadAllData();
+        } catch (err) {
+          showToast(err?.message || "Failed to update campus.");
+        } finally {
+          state.busyId = null;
+          render();
+        }
+      }
+
+      async function handleDeleteCampus(campusId) {
+        state.busyId = campusId;
+        render();
+        try {
+          const { error } = await supabase.from("campuses").delete().eq("id", campusId);
+          if (error) throw error;
+          showToast(`Deleted campus ${campusId}`);
+          await loadAllData();
+        } catch (err) {
+          showToast(err?.message || "Failed to delete campus.");
+        } finally {
+          state.busyId = null;
+          render();
+        }
+      }
+
       function renderInvitesTab() {
         const campusOptions = state.campuses
           .map((c) => `<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.id)})</option>`)
           .join("");
+
+        const campusRows = state.campuses.length
+          ? state.campuses
+              .map((c) => {
+                const memberCount = state.profiles.filter((p) => p.campus_id === c.id).length;
+                const domains = Array.isArray(c.email_domains) && c.email_domains.length
+                  ? c.email_domains.join(", ")
+                  : "Invite-only (@gmail.com + code)";
+                return `
+                  <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-[#FAF8F2] border border-stone-200">
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <span class="font-extrabold text-sm text-zinc-900">${esc(c.name)}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          c.is_active ? "bg-emerald-100 text-emerald-800" : "bg-stone-200 text-stone-600"
+                        }">${c.is_active ? "ACTIVE" : "PAUSED"}</span>
+                        <span class="font-mono text-xs font-bold text-stone-500">${esc(c.id)}</span>
+                      </div>
+                      <div class="text-xs text-stone-500 mt-1">
+                        Members: <b>${memberCount}</b> · ${esc(domains)}
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <button data-toggle-campus="${esc(c.id)}" data-active="${c.is_active ? "1" : "0"}"
+                        class="px-3 py-1.5 rounded-xl text-xs font-bold border border-stone-200 bg-white hover:bg-stone-50 cursor-pointer">
+                        ${c.is_active ? "Pause" : "Enable"}
+                      </button>
+                      <button data-delete-campus="${esc(c.id)}"
+                        class="px-3 py-1.5 rounded-xl text-xs font-bold bg-red-50 text-red-700 hover:bg-red-100 cursor-pointer">
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                `;
+              })
+              .join("")
+          : `<div class="text-xs text-stone-500 py-4 text-center">No campuses registered yet.</div>`;
 
         const inviteRows = state.inviteCodes.length
           ? state.inviteCodes
@@ -710,6 +782,11 @@
           </div>
 
           <div class="card-cream rounded-2xl p-5 mb-5">
+            <h2 class="text-sm font-extrabold text-zinc-900 mb-3">Registered Campuses (${state.campuses.length})</h2>
+            <div class="space-y-2.5">${campusRows}</div>
+          </div>
+
+          <div class="card-cream rounded-2xl p-5 mb-5">
             <h2 class="text-sm font-extrabold text-zinc-900 mb-3">Invite Codes (${state.inviteCodes.length})</h2>
             <div class="space-y-2.5">${inviteRows}</div>
           </div>
@@ -732,6 +809,7 @@
 
       function getCampuses() {
         const set = new Set();
+        state.campuses.forEach((c) => c.id && set.add(c.id));
         state.profiles.forEach((p) => p.campus_id && set.add(p.campus_id));
         state.appeals.forEach((a) => a.campus_id && set.add(a.campus_id));
         state.reports.forEach((r) => r.campus_id && set.add(r.campus_id));
@@ -1302,6 +1380,21 @@
           el.addEventListener("click", () => {
             const email = el.getAttribute("data-unban-email");
             if (email) handleUnbanEmail(email);
+          });
+        });
+
+        document.querySelectorAll("[data-toggle-campus]").forEach((el) => {
+          el.addEventListener("click", () => {
+            const id = el.getAttribute("data-toggle-campus");
+            const isActive = el.getAttribute("data-active") === "1";
+            if (id) handleToggleCampus(id, isActive);
+          });
+        });
+
+        document.querySelectorAll("[data-delete-campus]").forEach((el) => {
+          el.addEventListener("click", () => {
+            const id = el.getAttribute("data-delete-campus");
+            if (id) handleDeleteCampus(id);
           });
         });
 

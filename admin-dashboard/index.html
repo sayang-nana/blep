@@ -223,7 +223,7 @@
         error: "",
         toast: "",
         magicSent: false,
-        activeTab: "appeals", // 'appeals' | 'reports' | 'accounts'
+        activeTab: "appeals", // 'appeals' | 'reports' | 'accounts' | 'invites'
         campusFilter: "all",
         appealFilter: "pending",
         reportFilter: "open",
@@ -233,6 +233,9 @@
         appeals: [],
         reports: [],
         profiles: [],
+        campuses: [],
+        inviteCodes: [],
+        bannedEmails: [],
         pebblesById: new Map(),
         quadsById: new Map(),
       };
@@ -275,12 +278,15 @@
         state.error = "";
         render();
         try {
-          const [appealsRes, reportsRes, profilesRes, pebblesRes, quadsRes] = await Promise.all([
+          const [appealsRes, reportsRes, profilesRes, pebblesRes, quadsRes, campusesRes, invitesRes, bansRes] = await Promise.all([
             supabase.from("identity_appeals").select("*").order("created_at", { ascending: false }).limit(200),
             supabase.from("content_reports").select("*").order("created_at", { ascending: false }).limit(200),
             supabase.from("profiles").select("*").order("updated_at", { ascending: false }).limit(500),
             supabase.from("pebble_vault_drops").select("id,campus_id,author_id,author_name,author_handle,media_uri,video_uri,thumbnail_uri,caption,is_under_review,created_at").limit(300),
             supabase.from("quad_scrapbook_items").select("id,campus_id,author_id,author_name,type,media_uri,video_uri,thumbnail_uri,caption,is_under_review,created_at").limit(300),
+            supabase.from("campuses").select("*").order("created_at", { ascending: false }),
+            supabase.from("campus_invite_codes").select("*").order("created_at", { ascending: false }),
+            supabase.from("banned_emails").select("*").order("created_at", { ascending: false }),
           ]);
 
           const firstErr = appealsRes.error || reportsRes.error || profilesRes.error;
@@ -293,6 +299,9 @@
           state.appeals = appealsRes.data || [];
           state.reports = reportsRes.data || [];
           state.profiles = profilesRes.data || [];
+          state.campuses = campusesRes.data || [];
+          state.inviteCodes = invitesRes.data || [];
+          state.bannedEmails = bansRes.data || [];
           state.pebblesById = new Map((pebblesRes.data || []).map((p) => [p.id, p]));
           state.quadsById = new Map((quadsRes.data || []).map((q) => [q.id, q]));
         } catch (err) {
@@ -477,6 +486,248 @@
           state.busyId = null;
           render();
         }
+      }
+
+      function normalizeCanonicalEmailJS(raw) {
+        const clean = String(raw || "").trim().toLowerCase();
+        if (!clean || !clean.includes("@")) return clean;
+        let [local, domain] = clean.split("@");
+        if (domain === "gmail.com" || domain === "googlemail.com") {
+          domain = "gmail.com";
+          if (local.includes("+")) local = local.split("+")[0];
+          local = local.replace(/\./g, "");
+        }
+        return `${local}@${domain}`;
+      }
+
+      async function handleCreateCampus(e) {
+        e.preventDefault();
+        const id = document.getElementById("newCampusId").value.trim().toLowerCase();
+        const name = document.getElementById("newCampusName").value.trim();
+        const domainsRaw = document.getElementById("newCampusDomains").value.trim();
+        if (!id || !name) return showToast("Enter both campus ID and name.");
+        const email_domains = domainsRaw
+          ? domainsRaw.split(",").map((d) => d.trim().toLowerCase()).filter(Boolean)
+          : [];
+        const { error } = await supabase.from("campuses").upsert({
+          id,
+          name,
+          email_domains,
+          requires_invite: email_domains.length === 0,
+          is_active: true,
+        });
+        if (error) return showToast(error.message);
+        showToast(`Campus ${name} (${id}) saved!`);
+        await loadAllData();
+      }
+
+      async function handleCreateInviteCode(e) {
+        e.preventDefault();
+        const code = document.getElementById("newInviteCode").value.trim().toUpperCase();
+        const campus_id = document.getElementById("newInviteCampus").value.trim();
+        const maxRaw = document.getElementById("newInviteMaxUses").value.trim();
+        const notes = document.getElementById("newInviteNotes").value.trim();
+        if (!code || !campus_id) return showToast("Enter a code and select a campus.");
+        const max_uses = maxRaw ? parseInt(maxRaw, 10) : null;
+        const { error } = await supabase.from("campus_invite_codes").insert({
+          code,
+          campus_id,
+          max_uses: Number.isFinite(max_uses) && max_uses > 0 ? max_uses : null,
+          notes: notes || null,
+          is_active: true,
+        });
+        if (error) return showToast(error.message);
+        showToast(`Invite code ${code} created!`);
+        await loadAllData();
+      }
+
+      async function handleToggleInviteCode(code, currentlyActive) {
+        state.busyId = code;
+        render();
+        try {
+          const { error } = await supabase
+            .from("campus_invite_codes")
+            .update({ is_active: !currentlyActive })
+            .eq("code", code);
+          if (error) throw error;
+          showToast(`${code} → ${!currentlyActive ? "active" : "paused"}`);
+          await loadAllData();
+        } catch (err) {
+          showToast(err?.message || "Failed to update code.");
+        } finally {
+          state.busyId = null;
+          render();
+        }
+      }
+
+      async function handleDeleteInviteCode(code) {
+        state.busyId = code;
+        render();
+        try {
+          const { error } = await supabase.from("campus_invite_codes").delete().eq("code", code);
+          if (error) throw error;
+          showToast(`Deleted code ${code}`);
+          await loadAllData();
+        } catch (err) {
+          showToast(err?.message || "Failed to delete code.");
+        } finally {
+          state.busyId = null;
+          render();
+        }
+      }
+
+      async function handleManualBanEmail(e) {
+        e.preventDefault();
+        const raw = document.getElementById("newBanEmail").value.trim().toLowerCase();
+        const reason = document.getElementById("newBanReason").value.trim() || "Manually banned by admin";
+        if (!raw || !raw.includes("@")) return showToast("Enter a valid email address.");
+        const email_canonical = normalizeCanonicalEmailJS(raw);
+        const { error } = await supabase.from("banned_emails").upsert({
+          email_canonical,
+          raw_email: raw,
+          reason,
+          banned_by: state.session?.user?.id || "admin",
+        });
+        if (error) return showToast(error.message);
+        showToast(`Banned ${email_canonical}`);
+        await loadAllData();
+      }
+
+      async function handleUnbanEmail(emailCanonical) {
+        state.busyId = emailCanonical;
+        render();
+        try {
+          const { error } = await supabase.from("banned_emails").delete().eq("email_canonical", emailCanonical);
+          if (error) throw error;
+          showToast(`Unbanned ${emailCanonical}`);
+          await loadAllData();
+        } catch (err) {
+          showToast(err?.message || "Failed to unban email.");
+        } finally {
+          state.busyId = null;
+          render();
+        }
+      }
+
+      function renderInvitesTab() {
+        const campusOptions = state.campuses
+          .map((c) => `<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.id)})</option>`)
+          .join("");
+
+        const inviteRows = state.inviteCodes.length
+          ? state.inviteCodes
+              .map(
+                (ic) => `
+                  <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-[#FAF8F2] border border-stone-200">
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <span class="font-mono font-extrabold text-sm text-zinc-900">${esc(ic.code)}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          ic.is_active ? "bg-emerald-100 text-emerald-800" : "bg-stone-200 text-stone-600"
+                        }">${ic.is_active ? "ACTIVE" : "PAUSED"}</span>
+                        <span class="text-xs font-bold text-stone-500">${esc(ic.campus_id)}</span>
+                      </div>
+                      <div class="text-xs text-stone-500 mt-1">
+                        Uses: <b>${ic.uses_count || 0}${ic.max_uses ? ` / ${ic.max_uses}` : ""}</b>
+                        ${ic.notes ? ` · ${esc(ic.notes)}` : ""}
+                        ${ic.created_at ? ` · ${esc(fmtDate(ic.created_at))}` : ""}
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <button data-toggle-invite="${esc(ic.code)}" data-active="${ic.is_active ? "1" : "0"}"
+                        class="px-3 py-1.5 rounded-xl text-xs font-bold border border-stone-200 bg-white hover:bg-stone-50 cursor-pointer">
+                        ${ic.is_active ? "Pause" : "Enable"}
+                      </button>
+                      <button data-delete-invite="${esc(ic.code)}"
+                        class="px-3 py-1.5 rounded-xl text-xs font-bold bg-red-50 text-red-700 hover:bg-red-100 cursor-pointer">
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                `
+              )
+              .join("")
+          : `<div class="text-xs text-stone-500 py-4 text-center">No invite codes yet. Create one above!</div>`;
+
+        const banRows = state.bannedEmails.length
+          ? state.bannedEmails
+              .map(
+                (b) => `
+                  <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-red-50/50 border border-red-100">
+                    <div>
+                      <div class="font-mono font-bold text-xs text-red-900">${esc(b.email_canonical)}</div>
+                      <div class="text-[11px] text-stone-600 mt-0.5">
+                        ${esc(b.reason || "Banned")} · ${esc(fmtDate(b.created_at))}
+                      </div>
+                    </div>
+                    <button data-unban-email="${esc(b.email_canonical)}"
+                      class="px-3 py-1.5 rounded-xl text-xs font-bold border border-stone-200 bg-white hover:bg-stone-50 cursor-pointer">
+                      Unban
+                    </button>
+                  </div>
+                `
+              )
+              .join("")
+          : `<div class="text-xs text-stone-500 py-4 text-center">No banned emails.</div>`;
+
+        return `
+          <div class="grid md:grid-cols-2 gap-5 mb-5">
+            <form id="createInviteForm" class="card-cream rounded-2xl p-5">
+              <h2 class="text-sm font-extrabold text-zinc-900 mb-3">Create Invite Code</h2>
+              <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+                <input id="newInviteCode" required placeholder="Code (e.g. DAMODAR26)"
+                  class="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs font-bold uppercase focus:outline-none focus:border-blue-600" />
+                <select id="newInviteCampus" required
+                  class="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs font-bold focus:outline-none focus:border-blue-600">
+                  ${campusOptions || `<option value="damodar.edu">Damodar College (damodar.edu)</option>`}
+                </select>
+              </div>
+              <div class="grid grid-cols-2 gap-2.5 mb-3">
+                <input id="newInviteMaxUses" type="number" min="1" placeholder="Max uses (optional)"
+                  class="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs focus:outline-none focus:border-blue-600" />
+                <input id="newInviteNotes" placeholder="Notes (optional)"
+                  class="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs focus:outline-none focus:border-blue-600" />
+              </div>
+              <button type="submit" class="btn-cobalt w-full h-10 rounded-xl text-xs font-extrabold cursor-pointer">
+                + Create Invite Code
+              </button>
+            </form>
+
+            <form id="createCampusForm" class="card-cream rounded-2xl p-5">
+              <h2 class="text-sm font-extrabold text-zinc-900 mb-3">Add / Update Campus</h2>
+              <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+                <input id="newCampusId" required placeholder="Campus ID (e.g. nitgoa.edu)"
+                  class="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs font-bold focus:outline-none focus:border-blue-600" />
+                <input id="newCampusName" required placeholder="Display Name (e.g. NIT Goa)"
+                  class="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs font-bold focus:outline-none focus:border-blue-600" />
+              </div>
+              <input id="newCampusDomains" placeholder="Email domains (optional, comma-separated)"
+                class="w-full h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs mb-3 focus:outline-none focus:border-blue-600" />
+              <button type="submit" class="w-full h-10 rounded-xl bg-zinc-900 text-white text-xs font-extrabold cursor-pointer hover:bg-zinc-800">
+                + Save Campus
+              </button>
+            </form>
+          </div>
+
+          <div class="card-cream rounded-2xl p-5 mb-5">
+            <h2 class="text-sm font-extrabold text-zinc-900 mb-3">Invite Codes (${state.inviteCodes.length})</h2>
+            <div class="space-y-2.5">${inviteRows}</div>
+          </div>
+
+          <div class="card-cream rounded-2xl p-5">
+            <h2 class="text-sm font-extrabold text-zinc-900 mb-3">Permanently Banned Emails (${state.bannedEmails.length})</h2>
+            <form id="manualBanForm" class="flex flex-wrap gap-2.5 mb-4">
+              <input id="newBanEmail" type="email" required placeholder="email@gmail.com"
+                class="flex-1 min-w-[200px] h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs focus:outline-none focus:border-red-500" />
+              <input id="newBanReason" placeholder="Reason (optional)"
+                class="flex-1 min-w-[180px] h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs focus:outline-none focus:border-red-500" />
+              <button type="submit" class="px-4 h-10 rounded-xl bg-red-600 text-white text-xs font-extrabold cursor-pointer hover:bg-red-700">
+                Ban Email
+              </button>
+            </form>
+            <div class="space-y-2">${banRows}</div>
+          </div>
+        `;
       }
 
       function getCampuses() {
@@ -849,6 +1100,7 @@
         let bodyHtml = "";
         if (state.activeTab === "appeals") bodyHtml = renderAppealsTab(profilesById);
         else if (state.activeTab === "reports") bodyHtml = renderReportsTab(profilesById);
+        else if (state.activeTab === "invites") bodyHtml = renderInvitesTab();
         else bodyHtml = renderAccountsTab();
 
         return `
@@ -897,6 +1149,9 @@
               </button>
               <button data-tab="accounts" class="px-4 py-2 rounded-full text-sm font-extrabold cursor-pointer ${state.activeTab === "accounts" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
                 Accounts (${state.profiles.length})
+              </button>
+              <button data-tab="invites" class="px-4 py-2 rounded-full text-sm font-extrabold cursor-pointer ${state.activeTab === "invites" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
+                Invites & Bans (${state.inviteCodes.length})
               </button>
             </div>
 
@@ -1016,6 +1271,37 @@
             const st = el.getAttribute("data-acct-status");
             const prof = state.profiles.find((p) => p.id === id);
             if (prof) handleSetAccountStatus(prof, st);
+          });
+        });
+
+        const createInviteForm = document.getElementById("createInviteForm");
+        if (createInviteForm) createInviteForm.addEventListener("submit", handleCreateInviteCode);
+
+        const createCampusForm = document.getElementById("createCampusForm");
+        if (createCampusForm) createCampusForm.addEventListener("submit", handleCreateCampus);
+
+        const manualBanForm = document.getElementById("manualBanForm");
+        if (manualBanForm) manualBanForm.addEventListener("submit", handleManualBanEmail);
+
+        document.querySelectorAll("[data-toggle-invite]").forEach((el) => {
+          el.addEventListener("click", () => {
+            const code = el.getAttribute("data-toggle-invite");
+            const isActive = el.getAttribute("data-active") === "1";
+            if (code) handleToggleInviteCode(code, isActive);
+          });
+        });
+
+        document.querySelectorAll("[data-delete-invite]").forEach((el) => {
+          el.addEventListener("click", () => {
+            const code = el.getAttribute("data-delete-invite");
+            if (code) handleDeleteInviteCode(code);
+          });
+        });
+
+        document.querySelectorAll("[data-unban-email]").forEach((el) => {
+          el.addEventListener("click", () => {
+            const email = el.getAttribute("data-unban-email");
+            if (email) handleUnbanEmail(email);
           });
         });
 

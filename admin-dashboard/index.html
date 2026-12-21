@@ -223,7 +223,10 @@
         error: "",
         toast: "",
         magicSent: false,
-        activeTab: "appeals", // 'appeals' | 'reports' | 'accounts' | 'invites'
+        activeTab: "appeals", // 'appeals' | 'reports' | 'accounts' | 'campuses' | 'invites' | 'bans'
+        showCampusForm: false,
+        showInviteForm: false,
+        showBanForm: false,
         campusFilter: "all",
         appealFilter: "pending",
         reportFilter: "open",
@@ -644,11 +647,7 @@
         }
       }
 
-      function renderInvitesTab() {
-        const campusOptions = state.campuses
-          .map((c) => `<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.id)})</option>`)
-          .join("");
-
+      function renderCampusesTab() {
         const campusRows = state.campuses.length
           ? state.campuses
               .map((c) => {
@@ -657,7 +656,7 @@
                   ? c.email_domains.join(", ")
                   : "Invite-only (@gmail.com + code)";
                 return `
-                  <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-[#FAF8F2] border border-stone-200">
+                  <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-[#FAF8F2] border border-stone-200">
                     <div>
                       <div class="flex items-center gap-2">
                         <span class="font-extrabold text-sm text-zinc-900">${esc(c.name)}</span>
@@ -667,7 +666,7 @@
                         <span class="font-mono text-xs font-bold text-stone-500">${esc(c.id)}</span>
                       </div>
                       <div class="text-xs text-stone-500 mt-1">
-                        Members: <b>${memberCount}</b> · ${esc(domains)}
+                        <b>${memberCount}</b> ${memberCount === 1 ? "member" : "members"} · ${esc(domains)}
                       </div>
                     </div>
                     <div class="flex items-center gap-2">
@@ -684,13 +683,50 @@
                 `;
               })
               .join("")
-          : `<div class="text-xs text-stone-500 py-4 text-center">No campuses registered yet.</div>`;
+          : `<div class="text-xs text-stone-500 py-8 text-center">No campuses registered yet.</div>`;
+
+        return `
+          <div class="card-cream rounded-2xl p-5">
+            <div class="flex items-center justify-between gap-3 mb-4">
+              <h2 class="text-sm font-extrabold text-zinc-900">Campuses (${state.campuses.length})</h2>
+              <button data-toggle-form="campus" class="px-3.5 py-2 rounded-full text-xs font-extrabold cursor-pointer ${state.showCampusForm ? "bg-stone-200 text-zinc-800" : "btn-cobalt"}">
+                ${state.showCampusForm ? "Close" : "+ Add Campus"}
+              </button>
+            </div>
+            ${
+              state.showCampusForm
+                ? `<form id="createCampusForm" class="p-4 mb-4 rounded-xl bg-white border border-stone-200 space-y-2.5">
+                    <div class="grid sm:grid-cols-2 gap-2.5">
+                      <input id="newCampusId" required placeholder="Campus ID (e.g. nitgoa.edu)"
+                        class="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs font-bold focus:outline-none focus:border-blue-600" />
+                      <input id="newCampusName" required placeholder="Display Name (e.g. NIT Goa)"
+                        class="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs font-bold focus:outline-none focus:border-blue-600" />
+                    </div>
+                    <div class="flex flex-wrap gap-2.5">
+                      <input id="newCampusDomains" placeholder="Email domains (optional, leave blank for invite-only)"
+                        class="flex-1 min-w-[200px] h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs focus:outline-none focus:border-blue-600" />
+                      <button type="submit" class="px-5 h-10 rounded-xl bg-zinc-900 text-white text-xs font-extrabold cursor-pointer hover:bg-zinc-800">
+                        Save Campus
+                      </button>
+                    </div>
+                  </form>`
+                : ""
+            }
+            <div class="space-y-2.5">${campusRows}</div>
+          </div>
+        `;
+      }
+
+      function renderInvitesTab() {
+        const campusOptions = state.campuses
+          .map((c) => `<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.id)})</option>`)
+          .join("");
 
         const inviteRows = state.inviteCodes.length
           ? state.inviteCodes
               .map(
                 (ic) => `
-                  <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-[#FAF8F2] border border-stone-200">
+                  <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-[#FAF8F2] border border-stone-200">
                     <div>
                       <div class="flex items-center gap-2">
                         <span class="font-mono font-extrabold text-sm text-zinc-900">${esc(ic.code)}</span>
@@ -719,13 +755,50 @@
                 `
               )
               .join("")
-          : `<div class="text-xs text-stone-500 py-4 text-center">No invite codes yet. Create one above!</div>`;
+          : `<div class="text-xs text-stone-500 py-8 text-center">No invite codes yet. Tap <b>+ New Invite</b> to create one.</div>`;
 
+        return `
+          <div class="card-cream rounded-2xl p-5">
+            <div class="flex items-center justify-between gap-3 mb-4">
+              <h2 class="text-sm font-extrabold text-zinc-900">Invite Codes (${state.inviteCodes.length})</h2>
+              <button data-toggle-form="invite" class="px-3.5 py-2 rounded-full text-xs font-extrabold cursor-pointer ${state.showInviteForm ? "bg-stone-200 text-zinc-800" : "btn-cobalt"}">
+                ${state.showInviteForm ? "Close" : "+ New Invite"}
+              </button>
+            </div>
+            ${
+              state.showInviteForm
+                ? `<form id="createInviteForm" class="p-4 mb-4 rounded-xl bg-white border border-stone-200 space-y-2.5">
+                    <div class="grid sm:grid-cols-2 gap-2.5">
+                      <input id="newInviteCode" required placeholder="Code (e.g. DAMODAR26)"
+                        class="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs font-bold uppercase focus:outline-none focus:border-blue-600" />
+                      <select id="newInviteCampus" required
+                        class="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs font-bold focus:outline-none focus:border-blue-600">
+                        ${campusOptions || `<option value="damodar.edu">Damodar College (damodar.edu)</option>`}
+                      </select>
+                    </div>
+                    <div class="flex flex-wrap gap-2.5">
+                      <input id="newInviteMaxUses" type="number" min="1" placeholder="Max uses (optional)"
+                        class="w-40 h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs focus:outline-none focus:border-blue-600" />
+                      <input id="newInviteNotes" placeholder="Notes (optional)"
+                        class="flex-1 min-w-[160px] h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs focus:outline-none focus:border-blue-600" />
+                      <button type="submit" class="px-5 h-10 rounded-xl btn-cobalt text-xs font-extrabold cursor-pointer">
+                        Create
+                      </button>
+                    </div>
+                  </form>`
+                : ""
+            }
+            <div class="space-y-2.5">${inviteRows}</div>
+          </div>
+        `;
+      }
+
+      function renderBansTab() {
         const banRows = state.bannedEmails.length
           ? state.bannedEmails
               .map(
                 (b) => `
-                  <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-red-50/50 border border-red-100">
+                  <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-red-50/50 border border-red-100">
                     <div>
                       <div class="font-mono font-bold text-xs text-red-900">${esc(b.email_canonical)}</div>
                       <div class="text-[11px] text-stone-600 mt-0.5">
@@ -740,69 +813,30 @@
                 `
               )
               .join("")
-          : `<div class="text-xs text-stone-500 py-4 text-center">No banned emails.</div>`;
+          : `<div class="text-xs text-stone-500 py-8 text-center">No permanently banned emails.</div>`;
 
         return `
-          <div class="grid md:grid-cols-2 gap-5 mb-5">
-            <form id="createInviteForm" class="card-cream rounded-2xl p-5">
-              <h2 class="text-sm font-extrabold text-zinc-900 mb-3">Create Invite Code</h2>
-              <div class="grid grid-cols-2 gap-2.5 mb-2.5">
-                <input id="newInviteCode" required placeholder="Code (e.g. DAMODAR26)"
-                  class="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs font-bold uppercase focus:outline-none focus:border-blue-600" />
-                <select id="newInviteCampus" required
-                  class="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs font-bold focus:outline-none focus:border-blue-600">
-                  ${campusOptions || `<option value="damodar.edu">Damodar College (damodar.edu)</option>`}
-                </select>
-              </div>
-              <div class="grid grid-cols-2 gap-2.5 mb-3">
-                <input id="newInviteMaxUses" type="number" min="1" placeholder="Max uses (optional)"
-                  class="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs focus:outline-none focus:border-blue-600" />
-                <input id="newInviteNotes" placeholder="Notes (optional)"
-                  class="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs focus:outline-none focus:border-blue-600" />
-              </div>
-              <button type="submit" class="btn-cobalt w-full h-10 rounded-xl text-xs font-extrabold cursor-pointer">
-                + Create Invite Code
-              </button>
-            </form>
-
-            <form id="createCampusForm" class="card-cream rounded-2xl p-5">
-              <h2 class="text-sm font-extrabold text-zinc-900 mb-3">Add / Update Campus</h2>
-              <div class="grid grid-cols-2 gap-2.5 mb-2.5">
-                <input id="newCampusId" required placeholder="Campus ID (e.g. nitgoa.edu)"
-                  class="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs font-bold focus:outline-none focus:border-blue-600" />
-                <input id="newCampusName" required placeholder="Display Name (e.g. NIT Goa)"
-                  class="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs font-bold focus:outline-none focus:border-blue-600" />
-              </div>
-              <input id="newCampusDomains" placeholder="Email domains (optional, comma-separated)"
-                class="w-full h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs mb-3 focus:outline-none focus:border-blue-600" />
-              <button type="submit" class="w-full h-10 rounded-xl bg-zinc-900 text-white text-xs font-extrabold cursor-pointer hover:bg-zinc-800">
-                + Save Campus
-              </button>
-            </form>
-          </div>
-
-          <div class="card-cream rounded-2xl p-5 mb-5">
-            <h2 class="text-sm font-extrabold text-zinc-900 mb-3">Registered Campuses (${state.campuses.length})</h2>
-            <div class="space-y-2.5">${campusRows}</div>
-          </div>
-
-          <div class="card-cream rounded-2xl p-5 mb-5">
-            <h2 class="text-sm font-extrabold text-zinc-900 mb-3">Invite Codes (${state.inviteCodes.length})</h2>
-            <div class="space-y-2.5">${inviteRows}</div>
-          </div>
-
           <div class="card-cream rounded-2xl p-5">
-            <h2 class="text-sm font-extrabold text-zinc-900 mb-3">Permanently Banned Emails (${state.bannedEmails.length})</h2>
-            <form id="manualBanForm" class="flex flex-wrap gap-2.5 mb-4">
-              <input id="newBanEmail" type="email" required placeholder="email@gmail.com"
-                class="flex-1 min-w-[200px] h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs focus:outline-none focus:border-red-500" />
-              <input id="newBanReason" placeholder="Reason (optional)"
-                class="flex-1 min-w-[180px] h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs focus:outline-none focus:border-red-500" />
-              <button type="submit" class="px-4 h-10 rounded-xl bg-red-600 text-white text-xs font-extrabold cursor-pointer hover:bg-red-700">
-                Ban Email
+            <div class="flex items-center justify-between gap-3 mb-4">
+              <h2 class="text-sm font-extrabold text-zinc-900">Banned Emails (${state.bannedEmails.length})</h2>
+              <button data-toggle-form="ban" class="px-3.5 py-2 rounded-full text-xs font-extrabold cursor-pointer ${state.showBanForm ? "bg-stone-200 text-zinc-800" : "bg-red-600 text-white hover:bg-red-700"}">
+                ${state.showBanForm ? "Close" : "+ Ban Email"}
               </button>
-            </form>
-            <div class="space-y-2">${banRows}</div>
+            </div>
+            ${
+              state.showBanForm
+                ? `<form id="manualBanForm" class="p-4 mb-4 rounded-xl bg-white border border-stone-200 flex flex-wrap gap-2.5">
+                    <input id="newBanEmail" type="email" required placeholder="email@gmail.com"
+                      class="flex-1 min-w-[200px] h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs focus:outline-none focus:border-red-500" />
+                    <input id="newBanReason" placeholder="Reason (optional)"
+                      class="flex-1 min-w-[180px] h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF8F2] text-xs focus:outline-none focus:border-red-500" />
+                    <button type="submit" class="px-5 h-10 rounded-xl bg-red-600 text-white text-xs font-extrabold cursor-pointer hover:bg-red-700">
+                      Ban Forever
+                    </button>
+                  </form>`
+                : ""
+            }
+            <div class="space-y-2.5">${banRows}</div>
           </div>
         `;
       }
@@ -1178,7 +1212,9 @@
         let bodyHtml = "";
         if (state.activeTab === "appeals") bodyHtml = renderAppealsTab(profilesById);
         else if (state.activeTab === "reports") bodyHtml = renderReportsTab(profilesById);
+        else if (state.activeTab === "campuses") bodyHtml = renderCampusesTab();
         else if (state.activeTab === "invites") bodyHtml = renderInvitesTab();
+        else if (state.activeTab === "bans") bodyHtml = renderBansTab();
         else bodyHtml = renderAccountsTab();
 
         return `
@@ -1204,32 +1240,38 @@
             ${state.error ? `<div class="mb-5 p-4 rounded-2xl bg-red-50 border border-red-200 text-sm font-semibold text-red-800">${esc(state.error)}</div>` : ""}
 
             <div class="grid grid-cols-3 gap-3 mb-6">
-              <div class="card-cream rounded-2xl p-4">
+              <button data-tab="appeals" class="card-cream rounded-2xl p-4 text-left cursor-pointer hover:border-amber-300 transition">
                 <div class="text-xs font-bold text-stone-500">Pending Appeals</div>
                 <div class="text-2xl font-extrabold text-amber-700 mt-1">${pendingAppealsCount}</div>
-              </div>
-              <div class="card-cream rounded-2xl p-4">
+              </button>
+              <button data-tab="reports" class="card-cream rounded-2xl p-4 text-left cursor-pointer hover:border-red-300 transition">
                 <div class="text-xs font-bold text-stone-500">Open Reports</div>
                 <div class="text-2xl font-extrabold text-red-600 mt-1">${openReportsCount}</div>
-              </div>
-              <div class="card-cream rounded-2xl p-4">
-                <div class="text-xs font-bold text-stone-500">Suspended Accounts</div>
-                <div class="text-2xl font-extrabold text-zinc-900 mt-1">${suspendedCount}</div>
-              </div>
+              </button>
+              <button data-tab="bans" class="card-cream rounded-2xl p-4 text-left cursor-pointer hover:border-zinc-400 transition">
+                <div class="text-xs font-bold text-stone-500">Banned Emails</div>
+                <div class="text-2xl font-extrabold text-zinc-900 mt-1">${state.bannedEmails.length}</div>
+              </button>
             </div>
 
-            <div class="flex gap-2 border-b border-stone-200 pb-3 mb-5">
-              <button data-tab="appeals" class="px-4 py-2 rounded-full text-sm font-extrabold cursor-pointer ${state.activeTab === "appeals" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
-                Identity Appeals (${pendingAppealsCount})
+            <div class="flex flex-wrap gap-2 border-b border-stone-200 pb-3 mb-5">
+              <button data-tab="appeals" class="px-4 py-2 rounded-full text-xs font-extrabold cursor-pointer ${state.activeTab === "appeals" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
+                Appeals (${pendingAppealsCount})
               </button>
-              <button data-tab="reports" class="px-4 py-2 rounded-full text-sm font-extrabold cursor-pointer ${state.activeTab === "reports" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
-                Content Reports (${openReportsCount})
+              <button data-tab="reports" class="px-4 py-2 rounded-full text-xs font-extrabold cursor-pointer ${state.activeTab === "reports" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
+                Reports (${openReportsCount})
               </button>
-              <button data-tab="accounts" class="px-4 py-2 rounded-full text-sm font-extrabold cursor-pointer ${state.activeTab === "accounts" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
-                Accounts (${state.profiles.length})
+              <button data-tab="accounts" class="px-4 py-2 rounded-full text-xs font-extrabold cursor-pointer ${state.activeTab === "accounts" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
+                Users (${state.profiles.length})
               </button>
-              <button data-tab="invites" class="px-4 py-2 rounded-full text-sm font-extrabold cursor-pointer ${state.activeTab === "invites" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
-                Invites & Bans (${state.inviteCodes.length})
+              <button data-tab="campuses" class="px-4 py-2 rounded-full text-xs font-extrabold cursor-pointer ${state.activeTab === "campuses" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
+                Campuses (${state.campuses.length})
+              </button>
+              <button data-tab="invites" class="px-4 py-2 rounded-full text-xs font-extrabold cursor-pointer ${state.activeTab === "invites" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
+                Invites (${state.inviteCodes.length})
+              </button>
+              <button data-tab="bans" class="px-4 py-2 rounded-full text-xs font-extrabold cursor-pointer ${state.activeTab === "bans" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
+                Bans (${state.bannedEmails.length})
               </button>
             </div>
 
@@ -1360,6 +1402,16 @@
 
         const manualBanForm = document.getElementById("manualBanForm");
         if (manualBanForm) manualBanForm.addEventListener("submit", handleManualBanEmail);
+
+        document.querySelectorAll("[data-toggle-form]").forEach((el) => {
+          el.addEventListener("click", () => {
+            const which = el.getAttribute("data-toggle-form");
+            if (which === "campus") state.showCampusForm = !state.showCampusForm;
+            else if (which === "invite") state.showInviteForm = !state.showInviteForm;
+            else if (which === "ban") state.showBanForm = !state.showBanForm;
+            render();
+          });
+        });
 
         document.querySelectorAll("[data-toggle-invite]").forEach((el) => {
           el.addEventListener("click", () => {

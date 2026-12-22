@@ -1712,6 +1712,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
               </View>
 
               {IS_POLAROID && currentMoment && (() => {
+                const isFriendsOnly = currentMoment.audience === 'friends';
                 const locStr = currentMoment.location ? currentMoment.location.trim() : '';
                 const showLoc = Boolean(locStr && locStr.toLowerCase() !== 'unknown');
                 const locHasEmoji = showLoc && /^\p{Extended_Pictographic}/u.test(locStr);
@@ -1722,6 +1723,13 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                       {capText || 'lately'}
                     </Text>
                     <View style={styles.polaroidChinRightMeta}>
+                      {isFriendsOnly && (
+                        <View style={styles.polaroidChinLocRow}>
+                          <Ionicons name="lock-closed" size={9.5} color="#A1A1AA" />
+                          <Text style={styles.polaroidChinMetaText}>Friends</Text>
+                        </View>
+                      )}
+                      {isFriendsOnly && <Text style={styles.polaroidChinMetaDot}>·</Text>}
                       {showLoc && (
                         <View style={styles.polaroidChinLocRow}>
                           {!locHasEmoji && (

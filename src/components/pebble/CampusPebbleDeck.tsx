@@ -16,12 +16,10 @@ import {
   KeyboardAvoidingView,
   Keyboard,
   Pressable,
-  Share,
-  Alert,
-  Linking,
 } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import * as MediaLibrary from 'expo-media-library/legacy';
+import * as Sharing from 'expo-sharing';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -370,18 +368,14 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
         quality: 0.95,
         result: 'tmpfile',
       });
-      if (Platform.OS === 'ios') {
-        try {
-          const perm = await MediaLibrary.requestPermissionsAsync(true);
-          if (perm.granted) {
-            await MediaLibrary.saveToLibraryAsync(uri);
-          }
-        } catch {}
-        await Share.share({ url: uri }).catch(() => {});
-        useVaultStore.getState().showStreakToast('Saved clean Polaroid to Photos ✨');
-      } else if (Platform.OS === 'android') {
-        // React Native's built-in Share.share ignores local image URLs on Android (only sends text),
-        // so save the clean PNG to Gallery and offer a direct jump to Instagram Stories.
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(uri, {
+          mimeType: 'image/png',
+          dialogTitle: 'Share Polaroid',
+          UTI: 'public.png',
+        });
+      } else {
         const perm = await MediaLibrary.requestPermissionsAsync(true);
         if (!perm.granted) {
           useVaultStore.getState().showStreakToast('Allow Photos permission to save your Polaroid');
@@ -389,21 +383,6 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
         }
         await MediaLibrary.saveToLibraryAsync(uri);
         useVaultStore.getState().showStreakToast('Saved clean Polaroid to Photos ✨');
-        Alert.alert(
-          'Polaroid saved ✨',
-          'Your clean Polaroid (photo + caption + ble;p) is saved to your Gallery and ready to drop onto Instagram Stories.',
-          [
-            { text: 'Done', style: 'cancel' },
-            {
-              text: 'Open Instagram',
-              onPress: () => {
-                Linking.openURL('instagram://story-camera').catch(() => {
-                  Linking.openURL('instagram://app').catch(() => {});
-                });
-              },
-            },
-          ]
-        );
       }
     } catch (err: any) {
       const msg = err?.message ? String(err.message).slice(0, 80) : 'Could not create share card';
@@ -3064,7 +3043,8 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
               left: 0,
               top: 0,
               zIndex: -10,
-              opacity: 0.01,
+              elevation: -1,
+              opacity: 1,
             }}
           >
             <View

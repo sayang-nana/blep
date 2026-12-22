@@ -1719,18 +1719,19 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                 const capText = currentMoment.caption ? currentMoment.caption.trim() : '';
                 return (
                   <View style={styles.polaroidChinCol} pointerEvents="none">
-                    <Text numberOfLines={1} style={styles.polaroidChinCaption}>
-                      {capText || 'lately'}
-                    </Text>
-                    <View style={styles.polaroidChinRightMeta}>
+                    <View style={styles.polaroidChinLine}>
+                      <Text numberOfLines={1} style={styles.polaroidChinCaption}>
+                        {capText || 'lately'}
+                      </Text>
                       {isFriendsOnly && (
-                        <View style={styles.polaroidChinLocRow}>
+                        <View style={styles.polaroidChinRightMeta}>
                           <Ionicons name="lock-closed" size={9.5} color="#A1A1AA" />
                           <Text style={styles.polaroidChinMetaText}>Friends</Text>
                         </View>
                       )}
-                      {isFriendsOnly && <Text style={styles.polaroidChinMetaDot}>·</Text>}
-                      {showLoc && (
+                    </View>
+                    <View style={styles.polaroidChinLine}>
+                      {showLoc ? (
                         <View style={styles.polaroidChinLocRow}>
                           {!locHasEmoji && (
                             <Ionicons name="location-sharp" size={10} color="#A1A1AA" />
@@ -1739,8 +1740,9 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                             {locStr}
                           </Text>
                         </View>
+                      ) : (
+                        <View />
                       )}
-                      {showLoc && <Text style={styles.polaroidChinMetaDot}>·</Text>}
                       <Text style={styles.polaroidChinStamp}>ble;p</Text>
                     </View>
                   </View>
@@ -3122,7 +3124,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFDF9',
     paddingTop: 10,
     paddingHorizontal: 10,
-    paddingBottom: 46,
+    paddingBottom: 58,
     borderWidth: 1,
     borderColor: 'rgba(24, 24, 27, 0.07)',
   },
@@ -3130,7 +3132,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFDF9',
     paddingTop: 10,
     paddingHorizontal: 10,
-    paddingBottom: 46,
+    paddingBottom: 58,
     borderWidth: 1,
     borderColor: 'rgba(24, 24, 27, 0.09)',
     shadowColor: '#18181B',
@@ -3151,8 +3153,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 14,
     right: 14,
-    bottom: 11,
-    height: 24,
+    bottom: 10,
+    height: 38,
+    justifyContent: 'space-between',
+  },
+  polaroidChinLine: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

@@ -16,7 +16,10 @@ import {
   KeyboardAvoidingView,
   Keyboard,
   Pressable,
+  Share,
 } from 'react-native';
+import { captureRef } from 'react-native-view-shot';
+import * as MediaLibrary from 'expo-media-library';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -330,6 +333,60 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
   });
   const [isGridModalOpen, setIsGridModalOpen] = useState(false);
   const [isSnapModalOpen, setIsSnapModalOpen] = useState(false);
+  const [isSharingPolaroid, setIsSharingPolaroid] = useState(false);
+  const [shareTargetMoment, setShareTargetMoment] = useState<{
+    id?: string;
+    imageUri?: string;
+    mediaUri?: string;
+    videoUri?: string;
+    thumbnailUri?: string;
+    caption?: string;
+  } | null>(null);
+  const sharePolaroidRef = useRef<any>(null);
+
+  const handleSharePolaroid = async (
+    targetMoment?: {
+      id?: string;
+      imageUri?: string;
+      mediaUri?: string;
+      videoUri?: string;
+      thumbnailUri?: string;
+      caption?: string;
+    } | null
+  ) => {
+    const m = targetMoment || currentMoment;
+    if (!m || isSharingPolaroid) return;
+    setShareTargetMoment(m);
+    setIsSharingPolaroid(true);
+    try {
+      try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+      // Give the off-screen Polaroid card a frame to mount the right photo/caption
+      await new Promise((r) => setTimeout(r, 80));
+      if (!sharePolaroidRef.current) return;
+      const uri = await captureRef(sharePolaroidRef, {
+        format: 'png',
+        quality: 0.95,
+      });
+      if (Platform.OS !== 'web') {
+        try {
+          const perm = await MediaLibrary.requestPermissionsAsync();
+          if (perm.granted) {
+            await MediaLibrary.saveToLibraryAsync(uri);
+            useVaultStore.getState().showStreakToast('Saved clean Polaroid to Photos ✨');
+          }
+        } catch {}
+      }
+      await Share.share(
+        Platform.OS === 'ios'
+          ? { url: uri }
+          : { message: 'ble;p', url: uri }
+      ).catch(() => {});
+    } catch {
+      useVaultStore.getState().showStreakToast('Could not create share card');
+    } finally {
+      setIsSharingPolaroid(false);
+    }
+  };
 
   useEffect(() => {
     if (!pendingPushAction || pendingPushAction.nonce === lastHandledPushNonceRef.current) return;
@@ -1770,7 +1827,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                 }}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, maxWidth: '100%' }}>
-                {!isCurrentUser(currentMoment) && <View style={{ width: 34 }} />}
+                <View style={{ width: 34 }} />
                 {/* Profile Pill: Large Crisp Username on Top, Department Below (Always dead-center) */}
                 <TouchableOpacity
                   activeOpacity={0.78}
@@ -1803,7 +1860,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                   </View>
                 </TouchableOpacity>
 
-                {!isCurrentUser(currentMoment) && (
+                {!isCurrentUser(currentMoment) ? (
                   <TouchableOpacity
                     activeOpacity={0.75}
                     onPress={() => {
@@ -1831,6 +1888,27 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                     accessibilityLabel="Report or block user"
                   >
                     <Ionicons name="ellipsis-horizontal" size={16} color="#52525B" />
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    onPress={() => handleSharePolaroid(currentMoment)}
+                    disabled={isSharingPolaroid}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 17,
+                      backgroundColor: '#FFFFFF',
+                      borderWidth: 1,
+                      borderColor: 'rgba(0,0,0,0.08)',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      opacity: isSharingPolaroid ? 0.5 : 1,
+                    }}
+                    accessibilityLabel="Share Polaroid to Story"
+                  >
+                    <Ionicons name="share-outline" size={16} color="#18181B" />
                   </TouchableOpacity>
                 )}
                 </View>
@@ -2582,6 +2660,18 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                 <TouchableOpacity
                   activeOpacity={0.7}
                   onPress={() => {
+                    if (currentDrop) handleSharePolaroid(currentDrop);
+                  }}
+                  style={[styles.storyManagerCloseBtn, { marginRight: 2 }]}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  accessibilityLabel="Share Polaroid to Story"
+                >
+                  <Ionicons name="share-outline" size={16} color="#18181B" />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => {
                     try {
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                     } catch { }
@@ -2926,6 +3016,117 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
           </View>
         </View>
       </Modal>
+
+      {/* Off-screen clean 9:16 Polaroid Story export card (ONLY photo + caption + ble;p stamp — never Friends/location/comments) */}
+      {(shareTargetMoment || currentMoment) && (() => {
+        const exportM: any = shareTargetMoment || currentMoment!;
+        const exportUri =
+          exportM.thumbnailUri && !isVideoUrl(exportM.thumbnailUri)
+            ? exportM.thumbnailUri
+            : exportM.imageUri && !isVideoUrl(exportM.imageUri)
+            ? exportM.imageUri
+            : exportM.mediaUri && !isVideoUrl(exportM.mediaUri)
+            ? exportM.mediaUri
+            : undefined;
+        const exportCap = exportM.caption ? exportM.caption.trim() : '';
+        return (
+          <View
+            pointerEvents="none"
+            collapsable={false}
+            style={{
+              position: 'absolute',
+              left: -2000,
+              top: 0,
+              opacity: 1,
+            }}
+          >
+            <View
+              ref={sharePolaroidRef}
+              collapsable={false}
+              style={{
+                width: 360,
+                height: 640,
+                backgroundColor: '#FAF8F2',
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: 24,
+              }}
+            >
+              <View
+                style={{
+                  width: 312,
+                  height: 378,
+                  backgroundColor: '#FFFDF9',
+                  borderRadius: 16,
+                  paddingTop: 12,
+                  paddingHorizontal: 12,
+                  paddingBottom: 52,
+                  borderWidth: 1,
+                  borderColor: 'rgba(24, 24, 27, 0.08)',
+                  shadowColor: '#18181B',
+                  shadowOffset: { width: 0, height: 14 },
+                  shadowOpacity: 0.14,
+                  shadowRadius: 24,
+                  elevation: 8,
+                }}
+              >
+                <View
+                  style={{
+                    flex: 1,
+                    width: '100%',
+                    borderRadius: 8,
+                    overflow: 'hidden',
+                    backgroundColor: '#F4F4F5',
+                  }}
+                >
+                  {exportUri ? (
+                    <Image
+                      source={{ uri: exportUri }}
+                      style={{ width: '100%', height: '100%' }}
+                      resizeMode="cover"
+                    />
+                  ) : null}
+                </View>
+                <View
+                  style={{
+                    position: 'absolute',
+                    left: 16,
+                    right: 16,
+                    bottom: 14,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                  }}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      flex: 1,
+                      fontSize: 15,
+                      fontWeight: '600',
+                      color: '#18181B',
+                      letterSpacing: -0.2,
+                    }}
+                  >
+                    {exportCap || 'lately'}
+                  </Text>
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontWeight: '800',
+                      color: '#A1A1AA',
+                      letterSpacing: -0.3,
+                    }}
+                  >
+                    ble;p
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        );
+      })()}
 
       {/* Subtle Toast Feedback Bar */}
       {toastMessage && (

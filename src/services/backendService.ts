@@ -2746,16 +2746,18 @@ export async function deleteCampusAccount(
     const campusId = getActiveCampusId();
 
     await Promise.allSettled([
-      supabase.from('pebble_vault_drops').delete().eq('campus_id', campusId).eq('author_id', cleanId),
-      supabase.from('quad_scrapbook_items').delete().eq('campus_id', campusId).eq('author_id', cleanId),
-      supabase.from('profile_pinned_photos').delete().eq('campus_id', campusId).eq('user_id', cleanId),
-      supabase.from('user_blocks').delete().eq('campus_id', campusId).or(`blocker_id.eq.${cleanId},blocked_id.eq.${cleanId}`),
+      supabase.from('pebble_vault_drops').delete().eq('author_id', cleanId),
+      supabase.from('quad_scrapbook_items').delete().eq('author_id', cleanId),
+      supabase.from('profile_pinned_photos').delete().eq('user_id', cleanId),
+      supabase.from('pebble_comments').delete().eq('author_id', cleanId),
+      supabase.from('campus_friends').delete().or(`requester_id.eq.${cleanId},addressee_id.eq.${cleanId}`),
+      supabase.from('campus_notifications').delete().or(`recipient_id.eq.${cleanId},actor_id.eq.${cleanId}`),
+      supabase.from('user_blocks').delete().or(`blocker_id.eq.${cleanId},blocked_id.eq.${cleanId}`),
     ]);
 
     const { error: profErr } = await supabase
       .from('profiles')
       .delete()
-      .eq('campus_id', campusId)
       .eq('id', cleanId);
 
     if (profErr) {

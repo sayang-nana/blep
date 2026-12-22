@@ -372,7 +372,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
       });
       if (Platform.OS === 'ios') {
         try {
-          const perm = await MediaLibrary.requestPermissionsAsync();
+          const perm = await MediaLibrary.requestPermissionsAsync(true);
           if (perm.granted) {
             await MediaLibrary.saveToLibraryAsync(uri);
           }
@@ -382,7 +382,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
       } else if (Platform.OS === 'android') {
         // React Native's built-in Share.share ignores local image URLs on Android (only sends text),
         // so save the clean PNG to Gallery and offer a direct jump to Instagram Stories.
-        const perm = await MediaLibrary.requestPermissionsAsync();
+        const perm = await MediaLibrary.requestPermissionsAsync(true);
         if (!perm.granted) {
           useVaultStore.getState().showStreakToast('Allow Photos permission to save your Polaroid');
           return;
@@ -405,8 +405,10 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
           ]
         );
       }
-    } catch {
-      useVaultStore.getState().showStreakToast('Could not create share card');
+    } catch (err: any) {
+      const msg = err?.message ? String(err.message).slice(0, 80) : 'Could not create share card';
+      console.warn('handleSharePolaroid error:', err);
+      useVaultStore.getState().showStreakToast(msg);
     } finally {
       setIsSharingPolaroid(false);
     }
@@ -3059,9 +3061,10 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
             collapsable={false}
             style={{
               position: 'absolute',
-              left: -2000,
+              left: 0,
               top: 0,
-              opacity: 1,
+              zIndex: -10,
+              opacity: 0.01,
             }}
           >
             <View

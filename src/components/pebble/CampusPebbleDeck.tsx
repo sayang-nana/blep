@@ -17,6 +17,8 @@ import {
   Keyboard,
   Pressable,
   Share,
+  Alert,
+  Linking,
 } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import * as MediaLibrary from 'expo-media-library';
@@ -360,27 +362,49 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
     setIsSharingPolaroid(true);
     try {
       try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
-      // Give the off-screen Polaroid card a frame to mount the right photo/caption
-      await new Promise((r) => setTimeout(r, 80));
+      // Give the off-screen Polaroid card time to lay out and paint
+      await new Promise((r) => setTimeout(r, 180));
       if (!sharePolaroidRef.current) return;
       const uri = await captureRef(sharePolaroidRef, {
         format: 'png',
         quality: 0.95,
+        result: 'tmpfile',
       });
-      if (Platform.OS !== 'web') {
+      if (Platform.OS === 'ios') {
         try {
           const perm = await MediaLibrary.requestPermissionsAsync();
           if (perm.granted) {
             await MediaLibrary.saveToLibraryAsync(uri);
-            useVaultStore.getState().showStreakToast('Saved clean Polaroid to Photos ✨');
           }
         } catch {}
+        await Share.share({ url: uri }).catch(() => {});
+        useVaultStore.getState().showStreakToast('Saved clean Polaroid to Photos ✨');
+      } else if (Platform.OS === 'android') {
+        // React Native's built-in Share.share ignores local image URLs on Android (only sends text),
+        // so save the clean PNG to Gallery and offer a direct jump to Instagram Stories.
+        const perm = await MediaLibrary.requestPermissionsAsync();
+        if (!perm.granted) {
+          useVaultStore.getState().showStreakToast('Allow Photos permission to save your Polaroid');
+          return;
+        }
+        await MediaLibrary.saveToLibraryAsync(uri);
+        useVaultStore.getState().showStreakToast('Saved clean Polaroid to Photos ✨');
+        Alert.alert(
+          'Polaroid saved ✨',
+          'Your clean Polaroid (photo + caption + ble;p) is saved to your Gallery and ready to drop onto Instagram Stories.',
+          [
+            { text: 'Done', style: 'cancel' },
+            {
+              text: 'Open Instagram',
+              onPress: () => {
+                Linking.openURL('instagram://story-camera').catch(() => {
+                  Linking.openURL('instagram://app').catch(() => {});
+                });
+              },
+            },
+          ]
+        );
       }
-      await Share.share(
-        Platform.OS === 'ios'
-          ? { url: uri }
-          : { message: 'ble;p', url: uri }
-      ).catch(() => {});
     } catch {
       useVaultStore.getState().showStreakToast('Could not create share card');
     } finally {

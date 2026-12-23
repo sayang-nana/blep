@@ -3098,18 +3098,41 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                     gap: 10,
                   }}
                 >
-                  <Text
-                    numberOfLines={1}
+                  <View
                     style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
                       flex: 1,
-                      fontSize: 15,
-                      fontWeight: '600',
-                      color: '#18181B',
-                      letterSpacing: -0.2,
                     }}
                   >
-                    {exportCap || 'lately'}
-                  </Text>
+                    {exportAvatar ? (
+                      <Image
+                        source={{ uri: exportAvatar }}
+                        style={{
+                          width: 19,
+                          height: 19,
+                          borderRadius: 9.5,
+                          backgroundColor: '#E4E4E7',
+                          borderWidth: 0.75,
+                          borderColor: 'rgba(24, 24, 27, 0.1)',
+                        }}
+                      />
+                    ) : null}
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 11.5,
+                        fontWeight: '600',
+                        color: '#71717A',
+                        letterSpacing: -0.1,
+                        flexShrink: 1,
+                      }}
+                    >
+                      @{exportHandle}
+                      {exportDept ? ` · ${exportDept}` : ''}
+                    </Text>
+                  </View>
                   <Text
                     style={{
                       fontSize: 12,
@@ -3122,40 +3145,17 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                   </Text>
                 </View>
 
-                <View
+                <Text
+                  numberOfLines={1}
                   style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 6,
+                    fontSize: 15,
+                    fontWeight: '600',
+                    color: '#18181B',
+                    letterSpacing: -0.2,
                   }}
                 >
-                  {exportAvatar ? (
-                    <Image
-                      source={{ uri: exportAvatar }}
-                      style={{
-                        width: 19,
-                        height: 19,
-                        borderRadius: 9.5,
-                        backgroundColor: '#E4E4E7',
-                        borderWidth: 0.75,
-                        borderColor: 'rgba(24, 24, 27, 0.1)',
-                      }}
-                    />
-                  ) : null}
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      fontSize: 11.5,
-                      fontWeight: '600',
-                      color: '#71717A',
-                      letterSpacing: -0.1,
-                      flexShrink: 1,
-                    }}
-                  >
-                    @{exportHandle}
-                    {exportDept ? ` · ${exportDept}` : ''}
-                  </Text>
-                </View>
+                  {exportCap || 'lately'}
+                </Text>
               </View>
             </View>
           </View>

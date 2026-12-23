@@ -3546,12 +3546,32 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         );
                       })()}
 
-                      <View style={{ justifyContent: 'center' }}>
-                        <Text style={{ fontSize: 12.5, fontWeight: '800', color: theme.textPrimary, letterSpacing: -0.1, lineHeight: 15 }}>
+                      <View style={{ justifyContent: 'center', flexShrink: 0 }}>
+                        <Text
+                          numberOfLines={1}
+                          style={{
+                            fontSize: 12.5,
+                            fontWeight: '800',
+                            color: theme.textPrimary,
+                            letterSpacing: -0.1,
+                            lineHeight: 17,
+                            includeFontPadding: false,
+                          }}
+                        >
                           {displayedCrew.length} Crew
                         </Text>
                         {!effectiveIsOwner && mutualFriends.length > 0 && (
-                          <Text style={{ fontSize: 10.5, fontWeight: '600', color: theme.textSecondary, opacity: 0.78, lineHeight: 13 }}>
+                          <Text
+                            numberOfLines={1}
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: '600',
+                              color: theme.textSecondary,
+                              opacity: 0.78,
+                              lineHeight: 14,
+                              includeFontPadding: false,
+                            }}
+                          >
                             {mutualFriends.length} mutual
                           </Text>
                         )}

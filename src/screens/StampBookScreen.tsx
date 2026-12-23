@@ -6,6 +6,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   Dimensions,
+  useWindowDimensions,
   StatusBar,
   Platform,
   Animated,
@@ -13,7 +14,7 @@ import {
   ScrollView,
   LayoutChangeEvent,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { ChevronLeft, ChevronRight, Sparkles, Calendar, Film, Camera, Heart } from 'lucide-react-native';
@@ -46,6 +47,10 @@ export const StampBookScreen: React.FC<StampBookScreenProps> = React.memo(({
   onSnapAction,
   onOpenProfile,
 }) => {
+  const { width: winWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const responsiveCellWidth = Math.floor((winWidth - GRID_PADDING * 2 - COL_GAP * 6) / 7);
+  const responsiveCellHeight = Math.max(58, Math.min(76, Math.round(responsiveCellWidth * 1.48)));
   const {
     archiveData,
     selectedYear,
@@ -394,8 +399,8 @@ export const StampBookScreen: React.FC<StampBookScreenProps> = React.memo(({
   }, [selectedYear, selectedMonth, archiveData, activeFilter]);
 
   const [cellDimensions, setCellDimensions] = useState({
-    width: INITIAL_CELL_WIDTH,
-    height: INITIAL_CELL_HEIGHT,
+    width: responsiveCellWidth,
+    height: responsiveCellHeight,
   });
 
   const handleGridLayout = useCallback(
@@ -532,7 +537,10 @@ export const StampBookScreen: React.FC<StampBookScreenProps> = React.memo(({
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(106, insets.bottom + 84) },
+        ]}
       >
         {/* ============================================================ */}
         {/* 1. HERO GOOGLE-DOODLE BANNER (Music Player Style Faded Image) */}

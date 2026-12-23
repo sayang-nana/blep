@@ -3022,7 +3022,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
         </View>
       </Modal>
 
-      {/* Off-screen clean 9:16 Polaroid Story export card (ONLY photo + caption + ble;p stamp — never Friends/location/comments) */}
+      {/* Off-screen cropped Polaroid sticker export card (ONLY Polaroid: photo + caption + pfp/@username/dept + ble;p stamp — transparent corners so users pick their own IG Story bg!) */}
       {(shareTargetMoment || currentMoment) && (() => {
         const exportM: any = shareTargetMoment || currentMoment!;
         const exportUri =
@@ -3034,6 +3034,9 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
             ? exportM.mediaUri
             : undefined;
         const exportCap = exportM.caption ? exportM.caption.trim() : '';
+        const exportAvatar = exportM.authorAvatar || getLiveMomentAvatar(currentMoment || exportM);
+        const exportHandle = String(exportM.authorHandle || getLiveMomentHandle(currentMoment || exportM)).replace(/^@/, '');
+        const exportDept = exportM.authorClass || userProfile?.department || '';
         return (
           <View
             pointerEvents="none"
@@ -3051,55 +3054,46 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
               ref={sharePolaroidRef}
               collapsable={false}
               style={{
-                width: 360,
-                height: 640,
-                backgroundColor: '#FAF8F2',
-                alignItems: 'center',
-                justifyContent: 'center',
-                paddingHorizontal: 24,
+                width: 320,
+                height: 404,
+                backgroundColor: '#FFFDF9',
+                borderRadius: 16,
+                paddingTop: 12,
+                paddingHorizontal: 12,
+                paddingBottom: 68,
+                borderWidth: 1,
+                borderColor: 'rgba(24, 24, 27, 0.09)',
               }}
             >
               <View
                 style={{
-                  width: 312,
-                  height: 378,
-                  backgroundColor: '#FFFDF9',
-                  borderRadius: 16,
-                  paddingTop: 12,
-                  paddingHorizontal: 12,
-                  paddingBottom: 52,
-                  borderWidth: 1,
-                  borderColor: 'rgba(24, 24, 27, 0.08)',
-                  shadowColor: '#18181B',
-                  shadowOffset: { width: 0, height: 14 },
-                  shadowOpacity: 0.14,
-                  shadowRadius: 24,
-                  elevation: 8,
+                  flex: 1,
+                  width: '100%',
+                  borderRadius: 8,
+                  overflow: 'hidden',
+                  backgroundColor: '#F4F4F5',
+                }}
+              >
+                {exportUri ? (
+                  <Image
+                    source={{ uri: exportUri }}
+                    style={{ width: '100%', height: '100%' }}
+                    resizeMode="cover"
+                  />
+                ) : null}
+              </View>
+              <View
+                style={{
+                  position: 'absolute',
+                  left: 14,
+                  right: 14,
+                  bottom: 11,
+                  height: 46,
+                  justifyContent: 'space-between',
                 }}
               >
                 <View
                   style={{
-                    flex: 1,
-                    width: '100%',
-                    borderRadius: 8,
-                    overflow: 'hidden',
-                    backgroundColor: '#F4F4F5',
-                  }}
-                >
-                  {exportUri ? (
-                    <Image
-                      source={{ uri: exportUri }}
-                      style={{ width: '100%', height: '100%' }}
-                      resizeMode="cover"
-                    />
-                  ) : null}
-                </View>
-                <View
-                  style={{
-                    position: 'absolute',
-                    left: 16,
-                    right: 16,
-                    bottom: 14,
                     flexDirection: 'row',
                     alignItems: 'center',
                     justifyContent: 'space-between',
@@ -3127,6 +3121,41 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                     }}
                   >
                     ble;p
+                  </Text>
+                </View>
+
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  {exportAvatar ? (
+                    <Image
+                      source={{ uri: exportAvatar }}
+                      style={{
+                        width: 19,
+                        height: 19,
+                        borderRadius: 9.5,
+                        backgroundColor: '#E4E4E7',
+                        borderWidth: 0.75,
+                        borderColor: 'rgba(24, 24, 27, 0.1)',
+                      }}
+                    />
+                  ) : null}
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: '600',
+                      color: '#71717A',
+                      letterSpacing: -0.1,
+                      flexShrink: 1,
+                    }}
+                  >
+                    @{exportHandle}
+                    {exportDept ? ` · ${exportDept}` : ''}
                   </Text>
                 </View>
               </View>

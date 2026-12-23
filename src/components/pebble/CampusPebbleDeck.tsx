@@ -3057,12 +3057,10 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                 width: 320,
                 height: 404,
                 backgroundColor: '#FFFDF9',
-                borderRadius: 16,
+                borderRadius: 0,
                 paddingTop: 12,
                 paddingHorizontal: 12,
                 paddingBottom: 68,
-                borderWidth: 1,
-                borderColor: 'rgba(24, 24, 27, 0.09)',
               }}
             >
               <View

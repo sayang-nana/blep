@@ -20,6 +20,7 @@ import {
 import { captureRef } from 'react-native-view-shot';
 import * as MediaLibrary from 'expo-media-library/legacy';
 import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system/legacy';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -354,13 +355,46 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
       caption?: string;
     } | null
   ) => {
-    const m = targetMoment || currentMoment;
+    const m: any = targetMoment || currentMoment;
     if (!m || isSharingPolaroid) return;
     setShareTargetMoment(m);
     setIsSharingPolaroid(true);
     try {
       try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
-      // Give the off-screen Polaroid card time to lay out and paint
+      const rawVideoUrl =
+        m.videoUri ||
+        (m.imageUri && isVideoUrl(m.imageUri) ? m.imageUri : undefined) ||
+        (m.mediaUri && isVideoUrl(m.mediaUri) ? m.mediaUri : undefined);
+
+      // Video Pebble: share the actual playable .mp4 instead of a still frame snapshot
+      if (rawVideoUrl) {
+        useVaultStore.getState().showStreakToast('Preparing video...');
+        let localVideoUri = rawVideoUrl;
+        if (rawVideoUrl.startsWith('http')) {
+          const dest = `${FileSystem.cacheDirectory}blep_share_${Date.now()}.mp4`;
+          const dl = await FileSystem.downloadAsync(rawVideoUrl, dest);
+          localVideoUri = dl.uri;
+        }
+        const canShare = await Sharing.isAvailableAsync();
+        if (canShare) {
+          await Sharing.shareAsync(localVideoUri, {
+            mimeType: 'video/mp4',
+            dialogTitle: 'Share Pebble Video',
+            UTI: 'public.mpeg-4',
+          });
+        } else {
+          const perm = await MediaLibrary.requestPermissionsAsync(true);
+          if (!perm.granted) {
+            useVaultStore.getState().showStreakToast('Allow Photos permission to save your video');
+            return;
+          }
+          await MediaLibrary.saveToLibraryAsync(localVideoUri);
+          useVaultStore.getState().showStreakToast('Saved video to Photos ✨');
+        }
+        return;
+      }
+
+      // Photo Pebble: give the off-screen Polaroid card time to lay out and paint
       await new Promise((r) => setTimeout(r, 180));
       if (!sharePolaroidRef.current) return;
       const uri = await captureRef(sharePolaroidRef, {

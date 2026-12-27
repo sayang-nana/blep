@@ -1658,6 +1658,11 @@ export const AuthScreen: React.FC = () => {
                     </TouchableOpacity>
                   )}
                 </View>
+                {forgotStep === 'verify' && (
+                  <Text style={{ fontSize: 11.5, color: '#78716C', textAlign: 'center', marginTop: 10 }}>
+                    Didn’t see the email? Check Spam or Promotions.
+                  </Text>
+                )}
               </View>
             ) : (
             <>
@@ -1836,6 +1841,9 @@ export const AuthScreen: React.FC = () => {
                     <Text style={styles.otpLinkMuted}>Change email</Text>
                   </TouchableOpacity>
                 </View>
+                <Text style={{ fontSize: 11.5, color: '#78716C', textAlign: 'center', marginTop: 10 }}>
+                  Didn’t see the email? Check Spam or Promotions.
+                </Text>
               </View>
             )}
 

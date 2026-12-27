@@ -1111,6 +1111,7 @@ export default function App() {
                 <CampusPebbleDeck
                   onOpenProfile={handleOpenProfile}
                   onNavigateTab={handleNavigateTab}
+                  onOpenMembers={() => setIsMembersDrawerOpen(true)}
                   isProfileOpen={isProfileModalOpen || activeTab !== 'deck'}
                 />
               </View>

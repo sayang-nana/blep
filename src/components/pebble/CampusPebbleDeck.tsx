@@ -71,6 +71,7 @@ const CUSTOM_REACTION_EMOJIS = ['🔥', '✨', '😂', '⚡', '🎉', '😭', '�
 
 interface CampusPebbleDeckProps {
   onOpenProfile?: (author?: PebbleMoment) => void;
+  onOpenMembers?: () => void;
   onNavigateTab?: (tab: NavTabKey) => void;
   isProfileOpen?: boolean;
 }
@@ -203,6 +204,7 @@ const CampusGridCardThumb: React.FC<{ item: PebbleMoment }> = ({ item }) => {
 
 export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
   onOpenProfile,
+  onOpenMembers,
   onNavigateTab,
   isProfileOpen = false,
 }) => {
@@ -1982,31 +1984,24 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
             <View style={styles.caughtUpTitleRow}>
               <View style={styles.caughtUpTitleLeft}>
                 <Text style={styles.caughtUpTitleText}>
-                  {pebbleFeedTab === 'friends'
-                    ? moments.length === 0
-                      ? 'Catch up with friends ✨'
-                      : 'All caught up with friends ✌️'
-                    : "That's all in campus rn ✌️"}
+                  {moments.length === 0
+                    ? pebbleFeedTab === 'campus'
+                      ? 'No Pebbles yet'
+                      : friendKeys.ids.size === 0
+                        ? 'Build your Crew'
+                        : 'Friends are quiet'
+                    : pebbleFeedTab === 'friends'
+                      ? 'All caught up with friends ✌️'
+                      : "That's all in campus rn ✌️"}
                 </Text>
-                <View style={styles.caughtUpCountTag}>
-                  <Text style={styles.caughtUpCountTagText}>{moments.length}</Text>
-                </View>
+                {moments.length > 0 && (
+                  <View style={styles.caughtUpCountTag}>
+                    <Text style={styles.caughtUpCountTagText}>{moments.length}</Text>
+                  </View>
+                )}
               </View>
 
-              {pebbleFeedTab === 'friends' && moments.length === 0 ? (
-                <TouchableOpacity
-                  activeOpacity={0.75}
-                  onPress={() => {
-                    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
-                    setPebbleFeedTab('campus');
-                    const firstUnseen = campusMoments.findIndex((m) => !seenMomentIds.includes(m.id));
-                    setCurrentIndex(firstUnseen >= 0 ? firstUnseen : campusMoments.length);
-                  }}
-                  style={styles.caughtUpTopRewindBtn}
-                >
-                  <Text style={styles.caughtUpTopRewindText}>Campus →</Text>
-                </TouchableOpacity>
-              ) : (
+              {moments.length > 0 && (
                 <TouchableOpacity
                   activeOpacity={0.7}
                   onPress={() => {
@@ -2034,53 +2029,139 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
           <ScrollView
             style={styles.caughtUpScrollView}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.caughtUpScrollContent}
+            contentContainerStyle={[
+              styles.caughtUpScrollContent,
+              { paddingBottom: Math.max(106, insets.bottom + 84) },
+            ]}
           >
-            {pebbleFeedTab === 'friends' && moments.length === 0 && (
-              <View
-                style={{
-                  marginHorizontal: 16,
-                  marginTop: 20,
-                  padding: 24,
-                  borderRadius: 24,
-                  backgroundColor: '#F4F4F5',
-                  alignItems: 'center',
-                  gap: 10,
-                }}
-              >
-                <Ionicons name="people-outline" size={32} color="#6366F1" />
-                <Text style={{ fontSize: 16, fontWeight: '800', color: '#18181B', textAlign: 'center' }}>
-                  {friendKeys.ids.size === 0
-                    ? 'Add classmates to catch up with friends'
-                    : 'Your friends are quiet right now'}
-                </Text>
-                <Text style={{ fontSize: 13, color: '#71717A', textAlign: 'center', lineHeight: 19 }}>
-                  {friendKeys.ids.size === 0
-                    ? 'Swipe from the right edge to open Campus Members or tap any classmate’s Desk to add them.'
-                    : 'When your accepted friends drop a 24h Pebble, it will show up right here.'}
-                </Text>
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={() => {
-                    setPebbleFeedTab('campus');
-                    const firstUnseen = campusMoments.findIndex((m) => !seenMomentIds.includes(m.id));
-                    setCurrentIndex(firstUnseen >= 0 ? firstUnseen : campusMoments.length);
-                  }}
-                  style={{
-                    marginTop: 6,
-                    paddingHorizontal: 18,
-                    paddingVertical: 10,
-                    borderRadius: 18,
-                    backgroundColor: '#18181B',
-                  }}
-                >
-                  <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>
-                    Explore Campus Deck →
-                  </Text>
-                </TouchableOpacity>
+            {moments.length === 0 ? (
+              <View style={styles.emptyPolaroidStage}>
+                <View style={styles.emptyPolaroidBack} />
+                <View style={styles.emptyPolaroidCard}>
+                  <View style={styles.emptyPolaroidWindow}>
+                    <View style={styles.emptyPolaroidIconBadge}>
+                      <Ionicons
+                        name={
+                          pebbleFeedTab === 'campus'
+                            ? 'camera-outline'
+                            : friendKeys.ids.size === 0
+                              ? 'people-outline'
+                              : 'sparkles-outline'
+                        }
+                        size={30}
+                        color="#18181B"
+                      />
+                    </View>
+                    <Text style={styles.emptyPolaroidHeadline}>
+                      {pebbleFeedTab === 'campus'
+                        ? 'Be the first on campus today'
+                        : friendKeys.ids.size === 0
+                          ? 'Add friends to see their day'
+                          : 'Your Crew is quiet right now'}
+                    </Text>
+                    <Text style={styles.emptyPolaroidSubtext}>
+                      {pebbleFeedTab === 'campus'
+                        ? 'Drop a 24h Pebble and start the deck for everyone here.'
+                        : friendKeys.ids.size === 0
+                          ? 'Find classmates or share your QR code to fill this deck.'
+                          : 'Drop a Pebble so your friends see what you’re up to.'}
+                    </Text>
+
+                    {pebbleFeedTab === 'campus' ? (
+                      <TouchableOpacity
+                        activeOpacity={0.88}
+                        onPress={() => {
+                          try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch {}
+                          setIsSnapModalOpen(true);
+                        }}
+                        style={styles.emptyPolaroidPrimaryBtn}
+                      >
+                        <Ionicons name="camera" size={16} color="#FFFFFF" />
+                        <Text style={styles.emptyPolaroidPrimaryBtnText}>Drop the first Pebble</Text>
+                      </TouchableOpacity>
+                    ) : friendKeys.ids.size === 0 ? (
+                      <View style={styles.emptyPolaroidActions}>
+                        <TouchableOpacity
+                          activeOpacity={0.88}
+                          onPress={() => {
+                            try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch {}
+                            onOpenMembers?.();
+                          }}
+                          style={styles.emptyPolaroidPrimaryBtn}
+                        >
+                          <Ionicons name="person-add" size={15} color="#FFFFFF" />
+                          <Text style={styles.emptyPolaroidPrimaryBtnText}>Find Friends</Text>
+                        </TouchableOpacity>
+                        <View style={styles.emptyPolaroidSecondaryRow}>
+                          <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => {
+                              try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+                              onOpenProfile?.();
+                            }}
+                            style={styles.emptyPolaroidSecondaryBtn}
+                          >
+                            <Ionicons name="qr-code-outline" size={14} color="#18181B" />
+                            <Text style={styles.emptyPolaroidSecondaryBtnText}>QR Code</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => {
+                              try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+                              setPebbleFeedTab('campus');
+                              const firstUnseen = campusMoments.findIndex((m) => !seenMomentIds.includes(m.id));
+                              setCurrentIndex(firstUnseen >= 0 ? firstUnseen : campusMoments.length);
+                            }}
+                            style={styles.emptyPolaroidSecondaryBtn}
+                          >
+                            <Text style={styles.emptyPolaroidSecondaryBtnText}>Explore Campus →</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    ) : (
+                      <View style={styles.emptyPolaroidActions}>
+                        <TouchableOpacity
+                          activeOpacity={0.88}
+                          onPress={() => {
+                            try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch {}
+                            setIsSnapModalOpen(true);
+                          }}
+                          style={styles.emptyPolaroidPrimaryBtn}
+                        >
+                          <Ionicons name="camera" size={16} color="#FFFFFF" />
+                          <Text style={styles.emptyPolaroidPrimaryBtnText}>Drop a Pebble</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          activeOpacity={0.8}
+                          onPress={() => {
+                            try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+                            setPebbleFeedTab('campus');
+                            const firstUnseen = campusMoments.findIndex((m) => !seenMomentIds.includes(m.id));
+                            setCurrentIndex(firstUnseen >= 0 ? firstUnseen : campusMoments.length);
+                          }}
+                          style={styles.emptyPolaroidSecondaryBtn}
+                        >
+                          <Text style={styles.emptyPolaroidSecondaryBtnText}>Explore Campus →</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                  </View>
+
+                  <View style={styles.emptyPolaroidChin}>
+                    <Text style={styles.emptyPolaroidChinCaption}>
+                      {pebbleFeedTab === 'campus'
+                        ? 'waiting for the first drop'
+                        : friendKeys.ids.size === 0
+                          ? 'your crew starts here'
+                          : 'quiet hours on crew'}
+                    </Text>
+                    <Text style={styles.emptyPolaroidChinBrand}>ble;p</Text>
+                  </View>
+                </View>
               </View>
-            )}
-            <View style={styles.caughtUpTwoColGrid}>
+            ) : (
+              <>
+                <View style={styles.caughtUpTwoColGrid}>
               {moments.map((m, idx) => (
                 <TouchableOpacity
                   key={`two-col-${m.id}`}
@@ -2174,6 +2255,8 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                 <Text style={styles.caughtUpRewindBtnText}>Replay from start</Text>
               </TouchableOpacity>
             </View>
+              </>
+            )}
           </ScrollView>
         </View>
       )}
@@ -3647,6 +3730,142 @@ const styles = StyleSheet.create({
   },
   caughtUpScrollContent: {
     paddingBottom: Platform.OS === 'ios' ? 120 : 105,
+  },
+  emptyPolaroidStage: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 22,
+    paddingBottom: 18,
+    paddingHorizontal: 8,
+  },
+  emptyPolaroidBack: {
+    position: 'absolute',
+    top: 26,
+    width: '88%',
+    maxWidth: 320,
+    bottom: 24,
+    borderRadius: 18,
+    backgroundColor: '#F5EFE6',
+    borderWidth: 1,
+    borderColor: 'rgba(24, 24, 27, 0.08)',
+    transform: [{ rotate: '-4deg' }, { translateX: -6 }],
+  },
+  emptyPolaroidCard: {
+    width: '90%',
+    maxWidth: 332,
+    backgroundColor: '#FFFDF9',
+    borderRadius: 18,
+    paddingTop: 14,
+    paddingHorizontal: 14,
+    paddingBottom: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(24, 24, 27, 0.08)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.08,
+    shadowRadius: 20,
+    elevation: 6,
+    transform: [{ rotate: '1deg' }],
+  },
+  emptyPolaroidWindow: {
+    backgroundColor: '#F7F3EC',
+    borderRadius: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 28,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(24, 24, 27, 0.06)',
+  },
+  emptyPolaroidIconBadge: {
+    width: 60,
+    height: 60,
+    borderRadius: 20,
+    backgroundColor: '#FFFDF9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(24, 24, 27, 0.08)',
+    marginBottom: 14,
+  },
+  emptyPolaroidHeadline: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#18181B',
+    textAlign: 'center',
+    letterSpacing: -0.3,
+  },
+  emptyPolaroidSubtext: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#71717A',
+    textAlign: 'center',
+    marginTop: 6,
+    marginBottom: 18,
+    maxWidth: 250,
+  },
+  emptyPolaroidActions: {
+    width: '100%',
+    alignItems: 'center',
+    gap: 10,
+  },
+  emptyPolaroidPrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: '#18181B',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 999,
+    minWidth: 190,
+  },
+  emptyPolaroidPrimaryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  emptyPolaroidSecondaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  emptyPolaroidSecondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#FFFDF9',
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(24, 24, 27, 0.12)',
+  },
+  emptyPolaroidSecondaryBtnText: {
+    color: '#18181B',
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  emptyPolaroidChin: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 14,
+    paddingHorizontal: 4,
+  },
+  emptyPolaroidChinCaption: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#52525B',
+    fontStyle: 'italic',
+  },
+  emptyPolaroidChinBrand: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#A1A1AA',
+    letterSpacing: -0.2,
   },
   caughtUpTwoColGrid: {
     flexDirection: 'row',

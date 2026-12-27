@@ -1530,7 +1530,7 @@ export const AuthScreen: React.FC = () => {
                 </Text>
                 <Text style={styles.otpBody}>
                   {forgotStep === 'request'
-                    ? 'Enter your Parul University email and we will send a recovery code.'
+                    ? 'Enter your account email and we will send a recovery code.'
                     : `Enter the code sent to ${email.trim().toLowerCase()} and choose a new password.`}
                 </Text>
 

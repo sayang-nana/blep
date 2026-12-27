@@ -2662,14 +2662,18 @@ export async function resendCampusConfirmation(
 export async function requestCampusPasswordReset(
   email: string
 ): Promise<{ success: boolean; email?: string; error?: string }> {
-  const emailCheck = validateCampusEmail(email);
-  if (!emailCheck.valid || !emailCheck.campusId) {
-    return { success: false, error: emailCheck.error || 'Enter a valid Parul University email.' };
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    return { success: false, error: 'Enter a valid email address.' };
+  }
+  const isBanned = await checkEmailBanned(cleanEmail);
+  if (isBanned) {
+    return { success: false, error: 'This email is permanently banned from ble;p.' };
   }
   try {
-    const { error } = await supabase.auth.resetPasswordForEmail(emailCheck.email);
+    const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail);
     if (error) return { success: false, error: error.message };
-    return { success: true, email: emailCheck.email };
+    return { success: true, email: cleanEmail };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Could not send reset code.' };
   }
@@ -2680,10 +2684,11 @@ export async function verifyCampusPasswordReset(
   token: string,
   newPassword: string
 ): Promise<CampusAuthResult> {
-  const emailCheck = validateCampusEmail(email);
-  if (!emailCheck.valid || !emailCheck.campusId) {
-    return { success: false, error: emailCheck.error || 'Enter a valid Parul University email.' };
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    return { success: false, error: 'Enter a valid email address.' };
   }
+  const emailCheck = validateCampusEmail(cleanEmail);
   const cleanToken = (token || '').replace(/\s+/g, '').trim();
   if (!/^\d{6,8}$/.test(cleanToken)) {
     return { success: false, error: 'Enter the reset code from your email.' };
@@ -2694,7 +2699,7 @@ export async function verifyCampusPasswordReset(
 
   try {
     const { data, error } = await supabase.auth.verifyOtp({
-      email: emailCheck.email,
+      email: cleanEmail,
       token: cleanToken,
       type: 'recovery',
     });
@@ -2709,7 +2714,10 @@ export async function verifyCampusPasswordReset(
       return { success: false, error: updateErr.message || 'Could not update password.' };
     }
 
-    const hydrated = await hydrateProfileFromAuthUser(data.user, emailCheck);
+    const hydrated = await hydrateProfileFromAuthUser(
+      data.user,
+      emailCheck.valid ? emailCheck : { email: cleanEmail, campusId: data.user.user_metadata?.campus_id }
+    );
     return { success: true, ...hydrated };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Password reset failed.' };

@@ -358,6 +358,88 @@ export async function fetchRemoteProfilesList(): Promise<Array<{ id: string; nam
   }
 }
 
+export interface ExactProfileMatch {
+  id: string;
+  name: string;
+  username: string;
+  discriminator: string;
+  avatarUri: string;
+  department: string;
+  campusId: string;
+  themeId: string;
+}
+
+/**
+ * Exact @username (or @username#discriminator) lookup across campuses.
+ * Intentionally strict (no partial browsing) to preserve campus exclusivity.
+ */
+export async function lookupProfileExactByHandle(rawInput: string): Promise<ExactProfileMatch | null> {
+  try {
+    const stripped = (rawInput || '').trim().replace(/^@+/, '');
+    if (!stripped) return null;
+
+    const hashIdx = stripped.indexOf('#');
+    const handle = (hashIdx >= 0 ? stripped.slice(0, hashIdx) : stripped).trim().toLowerCase();
+    const requestedDisc = hashIdx >= 0 ? stripped.slice(hashIdx + 1).trim() : '';
+    if (!handle || handle.length < 2) return null;
+
+    const activeCampus = getActiveCampusId();
+    let data: any = null;
+
+    // 1. Check active campus with exact username match first
+    const { data: localData, error: localErr } = await supabase
+      .from('profiles')
+      .select('id, name, username, discriminator, avatar_uri, department, campus_id, theme_id, account_status')
+      .eq('campus_id', activeCampus)
+      .ilike('username', handle)
+      .limit(5);
+
+    if (!localErr && Array.isArray(localData) && localData.length > 0) {
+      const exactLocal = localData.filter(
+        (r: any) =>
+          String(r.username || '').replace(/^@/, '').toLowerCase() === handle &&
+          r.account_status !== 'suspended' &&
+          (!requestedDisc || String(r.discriminator || '').trim() === requestedDisc)
+      );
+      if (exactLocal.length > 0) data = exactLocal[0];
+    }
+
+    // 2. Fallback to cross-campus SECURITY DEFINER RPC (exact identifier only)
+    if (!data) {
+      try {
+        const { data: rpcRows } = await supabase.rpc('lookup_profile_by_qr', {
+          p_identifier: handle,
+          p_campus_id: null,
+        });
+        const rows = Array.isArray(rpcRows) ? rpcRows : rpcRows ? [rpcRows] : [];
+        const match = rows.find(
+          (r: any) =>
+            r &&
+            String(r.username || '').replace(/^@/, '').toLowerCase() === handle &&
+            r.account_status !== 'suspended' &&
+            (!requestedDisc || String(r.discriminator || '').trim() === requestedDisc)
+        );
+        if (match) data = match;
+      } catch {}
+    }
+
+    if (!data || !data.id || data.account_status === 'suspended') return null;
+
+    return {
+      id: String(data.id),
+      name: data.name || 'Campus Student',
+      username: String(data.username || handle).replace(/^@/, ''),
+      discriminator: String(data.discriminator || '2026'),
+      avatarUri: data.avatar_uri || '',
+      department: data.department || "Class '27",
+      campusId: data.campus_id || activeCampus,
+      themeId: data.theme_id || 'parchment',
+    };
+  } catch {
+    return null;
+  }
+}
+
 // ==========================================
 // 2. QUAD 2D SCRAPBOOK (SPATIAL CANVAS)
 // ==========================================

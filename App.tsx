@@ -1420,6 +1420,7 @@ export default function App() {
                 authorName: member.name,
                 authorAvatar: member.avatarUri,
                 authorClass: member.department,
+                campusId: member.campusId,
               });
             }}
           />

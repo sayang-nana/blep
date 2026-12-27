@@ -19,6 +19,7 @@ import { fetchRemoteProfilesList } from '../../services/backendService';
 import { useVaultStore } from '../../store/vaultStore';
 import { safeHaptics } from '../../utils/haptics';
 import { CORNER_THEMES } from '../profile/ProfileModal';
+import { AddFriendModal } from './AddFriendModal';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const DRAWER_W = Math.min(Math.round(SCREEN_W * 0.82), 340);
@@ -30,6 +31,7 @@ export interface CampusMemberItem {
   avatarUri: string;
   department: string;
   themeId?: string;
+  campusId?: string;
 }
 
 interface CampusMembersDrawerProps {
@@ -52,6 +54,7 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
   const [loading, setLoading] = useState(false);
   const [members, setMembers] = useState<CampusMemberItem[]>([]);
   const [query, setQuery] = useState('');
+  const [showAddFriend, setShowAddFriend] = useState(false);
 
   const translateX = useRef(new Animated.Value(DRAWER_W)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
@@ -222,9 +225,22 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
               </View>
             </View>
           </View>
-          <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.8}>
-            <Ionicons name="close" size={18} color="#18181B" />
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              onPress={() => {
+                safeHaptics.impactLight();
+                setShowAddFriend(true);
+              }}
+              style={styles.addFriendBtn}
+              activeOpacity={0.82}
+            >
+              <Ionicons name="person-add-outline" size={14} color="#FFFFFF" />
+              <Text style={styles.addFriendBtnText}>Add</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.8}>
+              <Ionicons name="close" size={18} color="#18181B" />
+            </TouchableOpacity>
+          </View>
         </View>
 
         <View style={styles.searchWrap}>
@@ -370,6 +386,22 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
           />
         )}
       </Animated.View>
+      <AddFriendModal
+        visible={showAddFriend}
+        onClose={() => setShowAddFriend(false)}
+        onViewDesk={(profile) => {
+          setShowAddFriend(false);
+          onSelectMember({
+            id: profile.id,
+            name: profile.name,
+            username: profile.username,
+            avatarUri: profile.avatarUri,
+            department: profile.department,
+            themeId: profile.themeId,
+            campusId: profile.campusId,
+          });
+        }}
+      />
     </View>
   );
 };
@@ -466,6 +498,25 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     color: '#57534E',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  addFriendBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 34,
+    paddingHorizontal: 11,
+    borderRadius: 17,
+    backgroundColor: '#18181B',
+  },
+  addFriendBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   closeBtn: {
     width: 34,

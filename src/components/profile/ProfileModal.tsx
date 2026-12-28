@@ -3013,9 +3013,25 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     })
   ).current;
 
+  const backdropOpacity = dismissY.interpolate({
+    inputRange: [0, Dimensions.get('window').height * 0.6],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+
   return (
-    <Modal visible={visible} animationType="slide" transparent={false} statusBarTranslucent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" transparent={true} statusBarTranslucent onRequestClose={onClose}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <RNAnimated.View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            backgroundColor: 'rgba(15, 15, 18, 0.28)',
+            opacity: backdropOpacity,
+          },
+        ]}
+      />
       <RNAnimated.View
         style={[
           styles.rootContainer,

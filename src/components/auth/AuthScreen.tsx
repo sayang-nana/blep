@@ -418,7 +418,11 @@ const MixedScrapbookBoard: React.FC<{
   );
 };
 
-export const AuthScreen: React.FC = () => {
+interface AuthScreenProps {
+  onNewSignupVerified?: () => void;
+}
+
+export const AuthScreen: React.FC<AuthScreenProps> = ({ onNewSignupVerified }) => {
   const setCurrentUser = useVaultStore((s) => s.setCurrentUser);
   const setAuthenticated = useVaultStore((s) => s.setAuthenticated);
   const setIsCampusPassOpen = useVaultStore((s) => s.setIsCampusPassOpen);
@@ -735,8 +739,9 @@ export const AuthScreen: React.FC = () => {
       setVerificationEmailSent(null);
       setOtpCode('');
       setCurrentUser(res.profile, res.userId);
+      onNewSignupVerified?.();
       setAuthenticated(true, res.campusId || 'parul.edu');
-      showStreakToast(`Welcome to ble;p @ Parul, ${res.profile.name}! 🎉`);
+      showStreakToast(`Welcome to ble;p, ${res.profile.name}! 🎉`);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Verification failed.');
     } finally {
@@ -1382,35 +1387,6 @@ export const AuthScreen: React.FC = () => {
             </Text>
           </View>
 
-          {isSignUp && (
-            <TouchableOpacity
-              onPress={handlePickAvatar}
-              style={styles.avatarUploadRow}
-              activeOpacity={0.8}
-            >
-              {avatarUri ? (
-                <Image source={{ uri: avatarUri }} style={styles.avatarPreviewImg} />
-              ) : (
-                <View style={styles.avatarPlaceholder}>
-                  <Ionicons name="camera-outline" size={24} color="#0047AB" />
-                </View>
-              )}
-              <View style={{ flex: 1 }}>
-                <Text style={styles.avatarUploadTitle}>
-                  {avatarUri ? 'Looking good!' : 'Add a profile photo'}
-                </Text>
-                <Text style={styles.avatarUploadSub}>
-                  Stamps onto your Campus Pass &amp; Scrapbook cards
-                </Text>
-              </View>
-              <View style={styles.uploadBadgeBtn}>
-                <Text style={styles.uploadBadgeText}>
-                  {avatarUri ? 'Change' : 'Pick'}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          )}
-
           <View
             style={styles.formCard}
             onLayout={(e) => {
@@ -1467,56 +1443,6 @@ export const AuthScreen: React.FC = () => {
                       You can pick any <Text style={{ fontWeight: '800' }}>@alias or nickname</Text> here.
                     </Text>
                   </View>
-                </View>
-
-                <Text style={styles.inputLabel}>DEPARTMENT &amp; CLASS</Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={{ marginBottom: 10 }}
-                >
-                  <View style={styles.chipRow}>
-                    {PRESET_DEPARTMENTS.map((dept) => (
-                      <TouchableOpacity
-                        key={dept}
-                        onPress={() => setDepartment(dept)}
-                        style={[
-                          styles.choiceChip,
-                          department === dept && styles.choiceChipActive,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.choiceChipText,
-                            department === dept && styles.choiceChipTextActive,
-                          ]}
-                        >
-                          {dept}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </ScrollView>
-                <View style={[styles.chipRow, { marginBottom: 16 }]}>
-                  {PRESET_YEARS.map((yr) => (
-                    <TouchableOpacity
-                      key={yr}
-                      onPress={() => setGradYear(yr)}
-                      style={[
-                        styles.choiceChip,
-                        gradYear === yr && styles.choiceChipActive,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.choiceChipText,
-                          gradYear === yr && styles.choiceChipTextActive,
-                        ]}
-                      >
-                        &apos;{yr.slice(-2)}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
                 </View>
               </>
             )}

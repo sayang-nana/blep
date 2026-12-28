@@ -14,6 +14,7 @@ import { SnapUploadModal } from './src/components/quad/SnapUploadModal';
 import { ProfileModal } from './src/components/profile/ProfileModal';
 import { CampusPassModal } from './src/components/auth/CampusPassModal';
 import { AuthScreen } from './src/components/auth/AuthScreen';
+import { WelcomeDeskSetupScreen } from './src/components/auth/WelcomeDeskSetupScreen';
 import { RestrictedAppealScreen } from './src/components/safety/RestrictedAppealScreen';
 import { CampusMembersDrawer } from './src/components/safety/CampusMembersDrawer';
 import { InAppActivityToast } from './src/components/safety/InAppActivityToast';
@@ -349,6 +350,7 @@ export default function App() {
   const setAccountStatus = useVaultStore((state) => state.setAccountStatus);
   const [showNotifPrompt, setShowNotifPrompt] = useState(false);
   const [enablingNotifs, setEnablingNotifs] = useState(false);
+  const [showWelcomeSetup, setShowWelcomeSetup] = useState(false);
 
   const markNotifPromptDismissed = useCallback(async () => {
     try {
@@ -500,7 +502,7 @@ export default function App() {
                 dismissed = Boolean(info.exists);
               } catch {}
             }
-            if (!dismissed) {
+            if (!dismissed && !showWelcomeSetup) {
               notifPromptTimer = setTimeout(() => {
                 setShowNotifPrompt(true);
               }, 3500);
@@ -604,7 +606,7 @@ export default function App() {
       clearInterval(fgSyncInterval);
       appStateSub.remove();
     };
-  }, [isAuthenticated, currentUserId, setAccountStatus, setIsCampusPassOpen]);
+  }, [isAuthenticated, currentUserId, setAccountStatus, setIsCampusPassOpen, showWelcomeSetup]);
 
   // Initial Supabase remote hydration & live real-time subscription
   useEffect(() => {
@@ -1150,9 +1152,11 @@ export default function App() {
       <SafeAreaProvider>
         <View style={{ flex: 1, backgroundColor: '#F4F4F6' }}>
           {!isAuthenticated ? (
-            <AuthScreen />
+            <AuthScreen onNewSignupVerified={() => setShowWelcomeSetup(true)} />
           ) : accountStatus === 'restricted' || accountStatus === 'pending_review' || accountStatus === 'suspended' ? (
             <RestrictedAppealScreen />
+          ) : showWelcomeSetup ? (
+            <WelcomeDeskSetupScreen onComplete={() => setShowWelcomeSetup(false)} />
           ) : (
             <Animated.View style={{ flex: 1, opacity: tabOpacity }}>
               <View
@@ -1486,6 +1490,7 @@ export default function App() {
           <NotificationPermissionModal
             visible={
               isAuthenticated &&
+              !showWelcomeSetup &&
               accountStatus !== 'restricted' &&
               accountStatus !== 'pending_review' &&
               accountStatus !== 'suspended' &&

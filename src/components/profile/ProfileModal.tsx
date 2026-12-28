@@ -3044,17 +3044,23 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           nativeControls={false}
         />
 
-        {/* Top Header Bar (supports swipe-down to close) */}
-        <View style={styles.topBar} {...headerDragDownPan.panHandlers}>
-          {/* Left: Close Button */}
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={onClose}
-            style={[styles.circleActionBtn, { backgroundColor: theme.cardBg, borderColor: theme.borderColor }]}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <Ionicons name="close" size={20} color={theme.textPrimary} />
-          </TouchableOpacity>
+        {/* Top Sheet Drag Handle Bar + Header (swipe down from top to close any profile) */}
+        <View {...headerDragDownPan.panHandlers}>
+          <View style={styles.sheetDragHandleWrap}>
+            <View
+              style={[
+                styles.sheetDragHandle,
+                {
+                  backgroundColor: isDark
+                    ? 'rgba(255, 255, 255, 0.24)'
+                    : 'rgba(24, 24, 27, 0.16)',
+                },
+              ]}
+            />
+          </View>
+          <View style={styles.topBar}>
+            {/* Left spacer keeps corner title perfectly centered */}
+            <View style={{ width: 38, height: 38 }} />
 
           {/* Center: Perfectly Centered Corner Title */}
           <View style={styles.cornerTitleWrapper} pointerEvents="none">
@@ -3122,6 +3128,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <Ionicons name="ellipsis-horizontal" size={18} color={theme.textPrimary} />
             </TouchableOpacity>
           )}
+          </View>
         </View>
 
         {!effectiveIsOwner && blockedMatch ? (
@@ -6341,13 +6348,25 @@ const styles = StyleSheet.create({
   rootContainer: {
     flex: 1,
   },
+  sheetDragHandleWrap: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 10,
+    paddingBottom: 2,
+  },
+  sheetDragHandle: {
+    width: 40,
+    height: 4.5,
+    borderRadius: 3,
+  },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 18,
-    paddingVertical: 10,
-    height: 56,
+    paddingVertical: 8,
+    height: 48,
     zIndex: 10,
     position: 'relative',
   },

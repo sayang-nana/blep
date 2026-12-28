@@ -14,6 +14,7 @@ import {
   PanResponder,
   ActivityIndicator,
   Alert,
+  Linking,
   Animated as RNAnimated,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -674,10 +675,7 @@ export const SOCIAL_PLATFORMS: PlatformConfig[] = [
   { id: 'website', label: 'Website / Portfolio', iconName: 'globe-outline', placeholder: 'yourdomain.com', prefix: 'https://', color: '#6366F1' },
 ];
 
-export const DEFAULT_SOCIAL_LINKS: SocialLink[] = [
-  { id: 'soc-insta', platform: 'instagram', value: 'alex.rivera' },
-  { id: 'soc-spot', platform: 'spotify', value: 'alexrivera' },
-];
+export const DEFAULT_SOCIAL_LINKS: SocialLink[] = [];
 
 export interface PlacedIosEmoji {
   id: string;
@@ -2135,7 +2133,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     setIsSocialSheetOpen(true);
   };
 
-  const handleSocialPress = (link: SocialLink) => {
+  const handleSocialPress = async (link: SocialLink) => {
     safeHaptics.impactLight();
     if (isCustomizing) {
       handleOpenEditSocial(link);
@@ -2145,10 +2143,63 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     const cfg = SOCIAL_PLATFORMS.find((p) => p.id === link.platform);
     if (!cfg) return;
 
-    if (link.platform === 'website') {
-      showToast(`Opening ${link.value} ↗`);
-    } else {
-      showToast(`${cfg.prefix}${link.value.replace(/^@/, '')} on ${cfg.label}`);
+    const raw = (link.value || '').trim();
+    if (!raw) return;
+    const cleanHandle = raw.replace(/^@+/, '').replace(/^https?:\/\//i, '').trim();
+
+    // If user pasted a full URL/path directly, normalize to https://
+    let targetUrl: string | null = null;
+    if (/^https?:\/\//i.test(raw)) {
+      targetUrl = raw;
+    } else if (link.platform === 'instagram') {
+      const slug = cleanHandle.replace(/^(www\.)?instagram\.com\//i, '');
+      targetUrl = `https://instagram.com/${slug}`;
+    } else if (link.platform === 'spotify') {
+      if (/^(open\.)?spotify\.com\//i.test(cleanHandle)) {
+        targetUrl = `https://${cleanHandle}`;
+      } else {
+        targetUrl = `https://open.spotify.com/search/${encodeURIComponent(cleanHandle)}`;
+      }
+    } else if (link.platform === 'twitter') {
+      const slug = cleanHandle.replace(/^(www\.)?(twitter|x)\.com\//i, '');
+      targetUrl = `https://x.com/${slug}`;
+    } else if (link.platform === 'github') {
+      const slug = cleanHandle.replace(/^(www\.)?github\.com\//i, '');
+      targetUrl = `https://github.com/${slug}`;
+    } else if (link.platform === 'youtube') {
+      if (/^(www\.)?(youtube\.com|youtu\.be)\//i.test(cleanHandle)) {
+        targetUrl = `https://${cleanHandle}`;
+      } else {
+        targetUrl = `https://youtube.com/@${cleanHandle}`;
+      }
+    } else if (link.platform === 'linkedin') {
+      if (/^(www\.)?linkedin\.com\//i.test(cleanHandle)) {
+        targetUrl = `https://${cleanHandle}`;
+      } else {
+        const slug = cleanHandle.replace(/^in\//i, '');
+        targetUrl = `https://linkedin.com/in/${slug}`;
+      }
+    } else if (link.platform === 'website') {
+      targetUrl = `https://${cleanHandle}`;
+    } else if (link.platform === 'discord') {
+      showToast(`Discord: ${raw}`);
+      return;
+    }
+
+    if (!targetUrl) {
+      showToast(`${cfg.prefix}${cleanHandle} on ${cfg.label}`);
+      return;
+    }
+
+    try {
+      const canOpen = await Linking.canOpenURL(targetUrl);
+      if (canOpen) {
+        await Linking.openURL(targetUrl);
+      } else {
+        await Linking.openURL(targetUrl);
+      }
+    } catch {
+      showToast(`Couldn't open ${cfg.label} link`);
     }
   };
 

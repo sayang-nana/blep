@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Dimensions,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -20,13 +21,105 @@ import { useVaultStore } from '../../store/vaultStore';
 import { syncRemoteProfile, uploadMediaToSupabase } from '../../services/backendService';
 import { safeHaptics } from '../../utils/haptics';
 
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const STAGE_WIDTH = Math.min(SCREEN_WIDTH - 48, 360);
+
 const DISPLAY_FONT = Platform.select({
   web: "'Syne', sans-serif",
   default: 'Syne_800ExtraBold',
 });
 
-const PRESET_DEPARTMENTS = ['CSE', 'IT', 'Design', 'BBA', 'B.Arch', 'MBA'];
+const PRESET_DEPARTMENTS = [
+  'CSE',
+  'IT',
+  'ECE',
+  'ME',
+  'Design',
+  'BBA',
+  'MBA',
+  'BCA',
+  'MCA',
+  'B.Com',
+  'B.Sc',
+  'B.Arch',
+];
 const PRESET_YEARS = ['2026', '2027', '2028', '2029', '2030'];
+
+const ABBREVIATION_MAP: Record<string, string> = {
+  btech: 'B.Tech',
+  'b.tech': 'B.Tech',
+  mtech: 'M.Tech',
+  'm.tech': 'M.Tech',
+  bcom: 'B.Com',
+  'b.com': 'B.Com',
+  mcom: 'M.Com',
+  'm.com': 'M.Com',
+  bsc: 'B.Sc',
+  'b.sc': 'B.Sc',
+  msc: 'M.Sc',
+  'm.sc': 'M.Sc',
+  barch: 'B.Arch',
+  'b.arch': 'B.Arch',
+  bdes: 'B.Des',
+  'b.des': 'B.Des',
+  mdes: 'M.Des',
+  'm.des': 'M.Des',
+  bba: 'BBA',
+  mba: 'MBA',
+  bca: 'BCA',
+  mca: 'MCA',
+  cse: 'CSE',
+  ece: 'ECE',
+  eee: 'EEE',
+  it: 'IT',
+  me: 'ME',
+  ce: 'CE',
+  ai: 'AI/ML',
+  aiml: 'AI/ML',
+  'ai/ml': 'AI/ML',
+  llb: 'LLB',
+  mbbs: 'MBBS',
+  bpharm: 'B.Pharm',
+  'b.pharm': 'B.Pharm',
+  ba: 'BA',
+  ma: 'MA',
+};
+
+function formatDepartmentLabel(raw: string): string {
+  const cleaned = raw.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return '';
+  const mapped = ABBREVIATION_MAP[cleaned.toLowerCase()];
+  if (mapped) return mapped;
+  if (/^[a-zA-Z]{2,4}$/.test(cleaned)) return cleaned.toUpperCase();
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
+interface DeskStickerOption {
+  emojiId: string;
+  title: string;
+  char: string;
+  code: string;
+}
+
+const DESK_STICKERS: DeskStickerOption[] = [
+  { emojiId: 'headphones', title: 'Headphones', char: '🎧', code: '1f3a7' },
+  { emojiId: 'camera', title: 'Camera', char: '📷', code: '1f4f7' },
+  { emojiId: 'coffee', title: 'Coffee', char: '☕', code: '2615' },
+  { emojiId: 'laptop', title: 'MacBook', char: '💻', code: '1f4bb' },
+  { emojiId: 'vinyl', title: 'Vinyl Disc', char: '💿', code: '1f4bf' },
+  { emojiId: 'boba', title: 'Boba', char: '🧋', code: '1f9cb' },
+  { emojiId: 'sparkles', title: 'Sparkles', char: '✨', code: '2728' },
+  { emojiId: 'palette', title: 'Palette', char: '🎨', code: '1f3a8' },
+  { emojiId: 'basketball', title: 'Basketball', char: '🏀', code: '1f3c0' },
+  { emojiId: 'bolt', title: 'Zap', char: '⚡', code: '26a1' },
+];
+
+const STICKER_SLOTS = [
+  { x: 18, y: 20, rotation: -12, size: 46 },
+  { x: STAGE_WIDTH - 64, y: 20, rotation: 10, size: 46 },
+  { x: 22, y: 120, rotation: -8, size: 44 },
+  { x: STAGE_WIDTH - 68, y: 120, rotation: 12, size: 44 },
+];
 
 interface WelcomeDeskSetupScreenProps {
   onComplete: () => void;
@@ -42,24 +135,14 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
   const setUserProfile = useVaultStore((s) => s.setUserProfile);
   const showStreakToast = useVaultStore((s) => s.showStreakToast);
 
-  const initialDeptParts = useMemo(() => {
-    const raw = (userProfile.department || "CSE '27").trim();
-    const match = raw.match(/^(.+?)\s+'?(\d{2,4})$/);
-    if (match) {
-      const yr = match[2].length === 2 ? `20${match[2]}` : match[2];
-      return {
-        dept: PRESET_DEPARTMENTS.includes(match[1]) ? match[1] : 'CSE',
-        yr: PRESET_YEARS.includes(yr) ? yr : '2027',
-      };
-    }
-    return { dept: 'CSE', yr: '2027' };
-  }, [userProfile.department]);
-
   const [avatarUri, setAvatarUri] = useState<string>(userProfile.avatarUri || '');
-  const [department, setDepartment] = useState<string>(initialDeptParts.dept);
-  const [gradYear, setGradYear] = useState<string>(initialDeptParts.yr);
+  const [selectedDept, setSelectedDept] = useState<string>('');
+  const [isCustomDept, setIsCustomDept] = useState(false);
+  const [customDeptInput, setCustomDeptInput] = useState('');
+  const [gradYear, setGradYear] = useState<string>('');
   const [themeId, setThemeId] = useState<string>(userProfile.themeId || 'parchment');
-  const [bioTagline, setBioTagline] = useState<string>(userProfile.bioTagline || '');
+  const [pickedStickers, setPickedStickers] = useState<DeskStickerOption[]>([]);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const activeTheme = useMemo(
@@ -72,8 +155,20 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
   const firstName = displayName.trim().split(/\s+/)[0] || displayName;
   const handle = (userProfile.username || 'student').replace(/^@/, '');
   const disc = userProfile.discriminator || '2026';
-  const deptLabel = `${department} '${gradYear.slice(-2)}`;
   const initials = displayName.trim().slice(0, 2).toUpperCase();
+
+  const resolvedDept = isCustomDept ? formatDepartmentLabel(customDeptInput) : selectedDept;
+  const deptLabel = resolvedDept && gradYear ? `${resolvedDept} '${gradYear.slice(-2)}` : resolvedDept || '';
+
+  const handleToggleSticker = (sticker: DeskStickerOption) => {
+    safeHaptics.impactLight();
+    setPickedStickers((prev) => {
+      const exists = prev.some((s) => s.emojiId === sticker.emojiId);
+      if (exists) return prev.filter((s) => s.emojiId !== sticker.emojiId);
+      if (prev.length >= 4) return [...prev.slice(1), sticker];
+      return [...prev, sticker];
+    });
+  };
 
   const handlePickPhoto = async () => {
     try {
@@ -94,6 +189,18 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
 
   const handleEnterCampus = async () => {
     if (saving) return;
+    if (!resolvedDept || resolvedDept.length < 2) {
+      setErrorMsg('Please select or type your department first.');
+      safeHaptics.impactLight();
+      return;
+    }
+    if (!gradYear) {
+      setErrorMsg('Please pick your graduation year.');
+      safeHaptics.impactLight();
+      return;
+    }
+
+    setErrorMsg(null);
     setSaving(true);
     safeHaptics.impactMedium();
     try {
@@ -103,12 +210,32 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
         if (uploaded) finalAvatar = uploaded;
       }
 
-      const updates = {
+      const placedEmojis =
+        pickedStickers.length > 0
+          ? pickedStickers.map((s, idx) => {
+              const slot = STICKER_SLOTS[idx % STICKER_SLOTS.length];
+              return {
+                id: `welcome-${s.emojiId}-${idx}`,
+                emojiId: s.emojiId,
+                title: s.title,
+                char: s.char,
+                code: s.code,
+                x: slot.x,
+                y: slot.y,
+                rotation: slot.rotation,
+                size: slot.size,
+              };
+            })
+          : undefined;
+
+      const updates: Record<string, any> = {
         avatarUri: finalAvatar || '',
-        department: deptLabel,
+        department: `${resolvedDept} '${gradYear.slice(-2)}`,
         themeId,
-        bioTagline: bioTagline.trim(),
       };
+      if (placedEmojis) {
+        updates.placedEmojis = placedEmojis;
+      }
 
       setUserProfile(updates);
       if (currentUserId) {
@@ -145,17 +272,9 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
           <View style={styles.brandBadge}>
             <Text style={styles.brandBadgeText}>ble;p</Text>
           </View>
-          <TouchableOpacity
-            onPress={() => {
-              safeHaptics.impactLight();
-              onComplete();
-            }}
-            style={styles.skipBtn}
-            activeOpacity={0.75}
-            disabled={saving}
-          >
-            <Text style={styles.skipBtnText}>Skip</Text>
-          </TouchableOpacity>
+          <View style={styles.stepPill}>
+            <Text style={styles.stepPillText}>Final step</Text>
+          </View>
         </View>
 
         <ScrollView
@@ -163,7 +282,7 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingBottom: Math.max(insets.bottom, 18) + 18 },
+            { paddingBottom: Math.max(insets.bottom, 22) + 20 },
           ]}
         >
           {/* Headline */}
@@ -182,6 +301,27 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
               },
             ]}
           >
+            {/* Corner Sticker Previews */}
+            {pickedStickers.map((s, idx) => {
+              const posStyle =
+                idx === 0
+                  ? styles.stickerTopLeft
+                  : idx === 1
+                    ? styles.stickerTopRight
+                    : idx === 2
+                      ? styles.stickerBottomLeft
+                      : styles.stickerBottomRight;
+              const rot = idx % 2 === 0 ? '-10deg' : '10deg';
+              return (
+                <Text
+                  key={s.emojiId}
+                  style={[styles.floatingSticker, posStyle, { transform: [{ rotate: rot }] }]}
+                >
+                  {s.char}
+                </Text>
+              );
+            })}
+
             <View style={styles.previewCornerRow}>
               <Text style={[styles.previewCornerLabel, { color: activeTheme.textSecondary }]}>
                 ✦ {firstName.toUpperCase()}&apos;S DESK ✦
@@ -246,27 +386,24 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
                 styles.previewDeptPill,
                 {
                   backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.08)' : activeTheme.cardBg,
-                  borderColor: activeTheme.borderColor,
+                  borderColor: deptLabel ? activeTheme.borderColor : activeTheme.accent,
                 },
               ]}
             >
-              <Text style={[styles.previewDeptText, { color: activeTheme.textPrimary }]}>
-                {deptLabel}
+              <Text
+                style={[
+                  styles.previewDeptText,
+                  { color: deptLabel ? activeTheme.textPrimary : activeTheme.accent },
+                ]}
+              >
+                {deptLabel || 'Pick dept & year below'}
               </Text>
             </View>
-
-            {bioTagline.trim().length > 0 && (
-              <Text
-                numberOfLines={2}
-                style={[styles.previewBio, { color: activeTheme.textSecondary }]}
-              >
-                &ldquo;{bioTagline.trim()}&rdquo;
-              </Text>
-            )}
           </View>
 
           {/* Compact Customization Card */}
           <View style={styles.controlsCard}>
+            {/* 1. Desk Theme */}
             <Text style={styles.sectionLabel}>DESK THEME</Text>
             <View style={styles.themeRow}>
               {CORNER_THEMES.map((t) => {
@@ -305,22 +442,28 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
               })}
             </View>
 
-            <Text style={[styles.sectionLabel, { marginTop: 14 }]}>DEPARTMENT &amp; CLASS</Text>
+            {/* 2. Mandatory Department & Year */}
+            <View style={styles.labelRow}>
+              <Text style={styles.sectionLabel}>DEPARTMENT &amp; CLASS</Text>
+              <Text style={styles.requiredTag}>REQUIRED</Text>
+            </View>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               style={{ marginBottom: 8 }}
             >
-              <View style={styles.chipRow}>
+              <View style={styles.chipRowNoWrap}>
                 {PRESET_DEPARTMENTS.map((dept) => {
-                  const active = department === dept;
+                  const active = !isCustomDept && selectedDept === dept;
                   return (
                     <TouchableOpacity
                       key={dept}
                       activeOpacity={0.8}
                       onPress={() => {
                         safeHaptics.impactLight();
-                        setDepartment(dept);
+                        setIsCustomDept(false);
+                        setSelectedDept(dept);
+                        setErrorMsg(null);
                       }}
                       style={[styles.chip, active && styles.chipActive]}
                     >
@@ -330,8 +473,43 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
                     </TouchableOpacity>
                   );
                 })}
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    safeHaptics.impactLight();
+                    setIsCustomDept(true);
+                    setErrorMsg(null);
+                  }}
+                  style={[styles.chip, isCustomDept && styles.chipActive]}
+                >
+                  <Text style={[styles.chipText, isCustomDept && styles.chipTextActive]}>
+                    Other +
+                  </Text>
+                </TouchableOpacity>
               </View>
             </ScrollView>
+
+            {isCustomDept && (
+              <View style={{ marginBottom: 10 }}>
+                <TextInput
+                  value={customDeptInput}
+                  onChangeText={(txt) => {
+                    setCustomDeptInput(txt);
+                    setErrorMsg(null);
+                  }}
+                  placeholder="Type your dept (e.g. btech, bcom, econ)"
+                  placeholderTextColor="#A8A29E"
+                  maxLength={18}
+                  style={styles.customDeptInput}
+                  autoCapitalize="words"
+                />
+                {customDeptInput.trim().length > 0 && (
+                  <Text style={styles.formattedHint}>
+                    Will show as: <Text style={{ fontWeight: '800', color: '#18181B' }}>{formatDepartmentLabel(customDeptInput)}</Text>
+                  </Text>
+                )}
+              </View>
+            )}
 
             <View style={[styles.chipRow, { marginBottom: 14 }]}>
               {PRESET_YEARS.map((yr) => {
@@ -343,6 +521,7 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
                     onPress={() => {
                       safeHaptics.impactLight();
                       setGradYear(yr);
+                      setErrorMsg(null);
                     }}
                     style={[styles.chip, active && styles.chipActive]}
                   >
@@ -354,17 +533,38 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
               })}
             </View>
 
-            <Text style={styles.sectionLabel}>ONE-LINE VIBE (OPTIONAL)</Text>
-            <TextInput
-              value={bioTagline}
-              onChangeText={setBioTagline}
-              placeholder="e.g. living on chai & late nights"
-              placeholderTextColor="#A8A29E"
-              maxLength={60}
-              style={styles.bioInput}
-              returnKeyType="done"
-            />
+            {/* 3. Desk Stickers (Optional, up to 4) */}
+            <View style={styles.labelRow}>
+              <Text style={styles.sectionLabel}>DESK STICKERS</Text>
+              <Text style={styles.optionalTag}>
+                {pickedStickers.length > 0 ? `${pickedStickers.length}/4 PICKED` : 'OPTIONAL'}
+              </Text>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={styles.chipRowNoWrap}>
+                {DESK_STICKERS.map((sticker) => {
+                  const active = pickedStickers.some((s) => s.emojiId === sticker.emojiId);
+                  return (
+                    <TouchableOpacity
+                      key={sticker.emojiId}
+                      activeOpacity={0.8}
+                      onPress={() => handleToggleSticker(sticker)}
+                      style={[styles.stickerBtn, active && styles.stickerBtnActive]}
+                    >
+                      <Text style={styles.stickerBtnEmoji}>{sticker.char}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </ScrollView>
           </View>
+
+          {errorMsg && (
+            <View style={styles.errorBox}>
+              <Ionicons name="alert-circle" size={16} color="#B91C1C" />
+              <Text style={styles.errorText}>{errorMsg}</Text>
+            </View>
+          )}
 
           {/* Primary Enter Campus Button */}
           <TouchableOpacity
@@ -414,28 +614,28 @@ const styles = StyleSheet.create({
     color: '#18181B',
     letterSpacing: -0.4,
   },
-  skipBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+  stepPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 999,
     backgroundColor: 'rgba(255, 253, 249, 0.9)',
     borderWidth: 1,
     borderColor: '#DFD7C8',
   },
-  skipBtnText: {
-    fontSize: 13,
+  stepPillText: {
+    fontSize: 12,
     fontWeight: '700',
     color: '#57534E',
   },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingTop: 10,
+    paddingTop: 8,
     alignItems: 'center',
   },
   heroTitle: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 28,
-    lineHeight: 32,
+    fontSize: 27,
+    lineHeight: 31,
     color: '#18181B',
     textAlign: 'center',
     letterSpacing: -0.6,
@@ -443,7 +643,7 @@ const styles = StyleSheet.create({
   },
   limeTag: {
     marginTop: 8,
-    marginBottom: 16,
+    marginBottom: 14,
     backgroundColor: '#C6F135',
     paddingHorizontal: 14,
     paddingVertical: 3,
@@ -452,7 +652,7 @@ const styles = StyleSheet.create({
   },
   limeTagText: {
     fontFamily: 'Caveat_700Bold',
-    fontSize: 20,
+    fontSize: 19,
     color: '#18181B',
   },
   previewCard: {
@@ -470,6 +670,29 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     elevation: 6,
     marginBottom: 14,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  floatingSticker: {
+    position: 'absolute',
+    fontSize: 26,
+    zIndex: 2,
+  },
+  stickerTopLeft: {
+    top: 48,
+    left: 18,
+  },
+  stickerTopRight: {
+    top: 48,
+    right: 18,
+  },
+  stickerBottomLeft: {
+    bottom: 58,
+    left: 24,
+  },
+  stickerBottomRight: {
+    bottom: 58,
+    right: 24,
   },
   previewCornerRow: {
     width: '100%',
@@ -495,12 +718,12 @@ const styles = StyleSheet.create({
   },
   avatarTapWrap: {
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 11,
   },
   avatarFrame: {
-    width: 92,
-    height: 92,
-    borderRadius: 28,
+    width: 88,
+    height: 88,
+    borderRadius: 26,
     borderWidth: 2,
     overflow: 'hidden',
     alignItems: 'center',
@@ -515,7 +738,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarInitials: {
-    fontSize: 30,
+    fontSize: 29,
     fontWeight: '800',
   },
   cameraPill: {
@@ -548,20 +771,13 @@ const styles = StyleSheet.create({
   previewDeptPill: {
     marginTop: 8,
     paddingHorizontal: 12,
-    paddingVertical: 4,
+    paddingVertical: 4.5,
     borderRadius: 999,
     borderWidth: 1,
   },
   previewDeptText: {
     fontSize: 11.5,
     fontWeight: '700',
-  },
-  previewBio: {
-    marginTop: 9,
-    fontSize: 12.5,
-    fontStyle: 'italic',
-    textAlign: 'center',
-    maxWidth: 260,
   },
   controlsCard: {
     width: '100%',
@@ -571,12 +787,37 @@ const styles = StyleSheet.create({
     padding: 16,
     borderWidth: 1.5,
     borderColor: '#EAE4D7',
-    marginBottom: 16,
+    marginBottom: 14,
+  },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 14,
+    marginBottom: 8,
   },
   sectionLabel: {
     fontSize: 10.5,
     fontWeight: '800',
     letterSpacing: 0.9,
+    color: '#78716C',
+    marginBottom: 8,
+  },
+  requiredTag: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    color: '#B45309',
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    marginBottom: 8,
+  },
+  optionalTag: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.6,
     color: '#78716C',
     marginBottom: 8,
   },
@@ -611,6 +852,10 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 7,
   },
+  chipRowNoWrap: {
+    flexDirection: 'row',
+    gap: 7,
+  },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 6.5,
@@ -631,7 +876,7 @@ const styles = StyleSheet.create({
   chipTextActive: {
     color: '#FFFFFF',
   },
-  bioInput: {
+  customDeptInput: {
     height: 42,
     borderRadius: 13,
     backgroundColor: '#FFFFFF',
@@ -639,8 +884,49 @@ const styles = StyleSheet.create({
     borderColor: '#E2DACB',
     paddingHorizontal: 13,
     fontSize: 13.5,
-    fontWeight: '500',
+    fontWeight: '600',
     color: '#18181B',
+  },
+  formattedHint: {
+    fontSize: 11.5,
+    color: '#78716C',
+    marginTop: 5,
+    marginLeft: 4,
+  },
+  stickerBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#F4F1EA',
+    borderWidth: 1.5,
+    borderColor: '#E5DFD3',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stickerBtnActive: {
+    backgroundColor: '#FFFDF9',
+    borderColor: '#18181B',
+    transform: [{ scale: 1.05 }],
+  },
+  stickerBtnEmoji: {
+    fontSize: 21,
+  },
+  errorBox: {
+    width: '100%',
+    maxWidth: 380,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FEE2E2',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 12,
+  },
+  errorText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#B91C1C',
   },
   enterBtn: {
     width: '100%',

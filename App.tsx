@@ -1236,6 +1236,7 @@ export default function App() {
 
           {/* Universal Floating "Dynamic Island" Nav Bar */}
           {isAuthenticated &&
+            !showWelcomeSetup &&
             accountStatus !== 'restricted' &&
             accountStatus !== 'pending_review' &&
             accountStatus !== 'suspended' && (
@@ -1412,6 +1413,7 @@ export default function App() {
 
           {/* Ergonomic Thumb-Zone Swipe Strip (strictly above FloatingNavBar) + Edge Triggers */}
           {isAuthenticated &&
+            !showWelcomeSetup &&
             accountStatus !== 'restricted' &&
             accountStatus !== 'pending_review' &&
             accountStatus !== 'suspended' && (

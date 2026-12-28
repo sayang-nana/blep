@@ -1,11 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Animated as RNAnimated,
   Dimensions,
   Image,
   KeyboardAvoidingView,
-  PanResponder,
   Platform,
   ScrollView,
   StyleSheet,
@@ -26,8 +24,7 @@ import { safeHaptics } from '../../utils/haptics';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const REAL_STAGE_WIDTH = SCREEN_WIDTH - 40;
-const REAL_STAGE_HEIGHT = 280;
-const PREVIEW_STICKER_SIZE = 40;
+const PREVIEW_STICKER_SIZE = 34;
 
 const DISPLAY_FONT = Platform.select({
   web: "'Syne', sans-serif",
@@ -103,12 +100,6 @@ interface DeskStickerOption {
   code: string;
 }
 
-interface PlacedPreviewSticker extends DeskStickerOption {
-  x: number;
-  y: number;
-  rotation: number;
-}
-
 const DESK_STICKERS: DeskStickerOption[] = [
   { emojiId: 'headphones', title: 'Headphones', char: '🎧', code: '1f3a7' },
   { emojiId: 'camera', title: 'Camera', char: '📷', code: '1f4f7' },
@@ -122,103 +113,13 @@ const DESK_STICKERS: DeskStickerOption[] = [
   { emojiId: 'bolt', title: 'Zap', char: '⚡', code: '26a1' },
 ];
 
-const DEFAULT_SLOTS = [
-  { x: 18, y: 42, rotation: -12 },
-  { x: -1, y: 42, rotation: 10 }, // x computed from card width
-  { x: 24, y: 146, rotation: -8 },
-  { x: -1, y: 146, rotation: 12 },
+// Exact 4 corner positions matched to ProfileModal's DEFAULT_PLACED_EMOJIS stage coordinates
+const REAL_STAGE_CORNER_SLOTS = [
+  { x: 20, y: 24, rotation: -10, size: 46 },
+  { x: Math.max(20, REAL_STAGE_WIDTH - 66), y: 24, rotation: 8, size: 48 },
+  { x: 24, y: 186, rotation: 5, size: 46 },
+  { x: Math.max(24, REAL_STAGE_WIDTH - 66), y: 186, rotation: -4, size: 48 },
 ];
-
-interface DraggablePreviewStickerProps {
-  sticker: PlacedPreviewSticker;
-  cardWidth: number;
-  cardHeight: number;
-  onMoveEnd: (emojiId: string, x: number, y: number) => void;
-  setScrollEnabled: (enabled: boolean) => void;
-}
-
-const DraggablePreviewSticker: React.FC<DraggablePreviewStickerProps> = ({
-  sticker,
-  cardWidth,
-  cardHeight,
-  onMoveEnd,
-  setScrollEnabled,
-}) => {
-  const pan = useRef(new RNAnimated.ValueXY({ x: sticker.x, y: sticker.y })).current;
-  const scaleAnim = useRef(new RNAnimated.Value(1)).current;
-  const posRef = useRef({ x: sticker.x, y: sticker.y });
-  const boundsRef = useRef({ w: cardWidth, h: cardHeight });
-  boundsRef.current = { w: cardWidth, h: cardHeight };
-
-  const responder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
-        setScrollEnabled(false);
-        safeHaptics.impactLight();
-        pan.setOffset({ x: posRef.current.x, y: posRef.current.y });
-        pan.setValue({ x: 0, y: 0 });
-        RNAnimated.spring(scaleAnim, {
-          toValue: 1.15,
-          friction: 6,
-          tension: 140,
-          useNativeDriver: true,
-        }).start();
-      },
-      onPanResponderMove: RNAnimated.event([null, { dx: pan.x, dy: pan.y }], {
-        useNativeDriver: false,
-      }),
-      onPanResponderRelease: (_evt, g) => {
-        pan.flattenOffset();
-        setScrollEnabled(true);
-        RNAnimated.spring(scaleAnim, {
-          toValue: 1,
-          friction: 6,
-          tension: 120,
-          useNativeDriver: true,
-        }).start();
-        const maxX = Math.max(4, boundsRef.current.w - PREVIEW_STICKER_SIZE - 4);
-        const maxY = Math.max(4, boundsRef.current.h - PREVIEW_STICKER_SIZE - 4);
-        const finalX = Math.round(Math.max(4, Math.min(maxX, posRef.current.x + g.dx)));
-        const finalY = Math.round(Math.max(4, Math.min(maxY, posRef.current.y + g.dy)));
-        posRef.current = { x: finalX, y: finalY };
-        pan.setValue({ x: finalX, y: finalY });
-        onMoveEnd(sticker.emojiId, finalX, finalY);
-      },
-      onPanResponderTerminate: () => {
-        pan.flattenOffset();
-        setScrollEnabled(true);
-        RNAnimated.spring(scaleAnim, {
-          toValue: 1,
-          friction: 6,
-          tension: 120,
-          useNativeDriver: true,
-        }).start();
-        pan.setValue({ x: posRef.current.x, y: posRef.current.y });
-      },
-    })
-  ).current;
-
-  return (
-    <RNAnimated.View
-      {...responder.panHandlers}
-      style={[
-        styles.draggableSticker,
-        {
-          transform: [
-            { translateX: pan.x },
-            { translateY: pan.y },
-            { rotate: `${sticker.rotation}deg` },
-            { scale: scaleAnim },
-          ],
-        },
-      ]}
-    >
-      <IosEmoji char={sticker.char} code={sticker.code} size={PREVIEW_STICKER_SIZE} />
-    </RNAnimated.View>
-  );
-};
 
 interface WelcomeDeskSetupScreenProps {
   onComplete: () => void;
@@ -240,9 +141,7 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
   const [customDeptInput, setCustomDeptInput] = useState('');
   const [gradYear, setGradYear] = useState<string>('');
   const [themeId, setThemeId] = useState<string>(userProfile.themeId || 'parchment');
-  const [pickedStickers, setPickedStickers] = useState<PlacedPreviewSticker[]>([]);
-  const [cardSize, setCardSize] = useState({ w: Math.min(SCREEN_WIDTH - 40, 380), h: 240 });
-  const [scrollEnabled, setScrollEnabled] = useState(true);
+  const [pickedStickers, setPickedStickers] = useState<DeskStickerOption[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -266,32 +165,9 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
     setPickedStickers((prev) => {
       const exists = prev.some((s) => s.emojiId === sticker.emojiId);
       if (exists) return prev.filter((s) => s.emojiId !== sticker.emojiId);
-
-      const nextList = prev.length >= 4 ? prev.slice(1) : prev;
-      const slotIdx = nextList.length % DEFAULT_SLOTS.length;
-      const slot = DEFAULT_SLOTS[slotIdx];
-      const spawnX =
-        slot.x < 0
-          ? Math.max(12, cardSize.w - PREVIEW_STICKER_SIZE - 18)
-          : slot.x;
-      const spawnY = Math.min(Math.max(36, cardSize.h - PREVIEW_STICKER_SIZE - 18), slot.y);
-
-      return [
-        ...nextList,
-        {
-          ...sticker,
-          x: spawnX,
-          y: spawnY,
-          rotation: slot.rotation,
-        },
-      ];
+      if (prev.length >= 4) return [...prev.slice(1), sticker];
+      return [...prev, sticker];
     });
-  };
-
-  const handleStickerMoveEnd = (emojiId: string, x: number, y: number) => {
-    setPickedStickers((prev) =>
-      prev.map((s) => (s.emojiId === emojiId ? { ...s, x, y } : s))
-    );
   };
 
   const handlePickPhoto = async () => {
@@ -334,22 +210,22 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
         if (uploaded) finalAvatar = uploaded;
       }
 
-      // Map preview sticker coordinates proportionally onto the real ProfileModal stage
-      const scaleX = REAL_STAGE_WIDTH / Math.max(1, cardSize.w);
-      const scaleY = REAL_STAGE_HEIGHT / Math.max(1, cardSize.h);
       const placedEmojis =
         pickedStickers.length > 0
-          ? pickedStickers.map((s, idx) => ({
-              id: `welcome-${s.emojiId}-${idx}`,
-              emojiId: s.emojiId,
-              title: s.title,
-              char: s.char,
-              code: s.code,
-              x: Math.round(Math.max(4, Math.min(REAL_STAGE_WIDTH - 48, s.x * scaleX))),
-              y: Math.round(Math.max(4, Math.min(REAL_STAGE_HEIGHT - 48, s.y * scaleY))),
-              rotation: s.rotation,
-              size: 46,
-            }))
+          ? pickedStickers.map((s, idx) => {
+              const slot = REAL_STAGE_CORNER_SLOTS[idx % REAL_STAGE_CORNER_SLOTS.length];
+              return {
+                id: `welcome-${s.emojiId}-${idx}`,
+                emojiId: s.emojiId,
+                title: s.title,
+                char: s.char,
+                code: s.code,
+                x: slot.x,
+                y: slot.y,
+                rotation: slot.rotation,
+                size: slot.size,
+              };
+            })
           : undefined;
 
       const updates: Record<string, any> = {
@@ -402,13 +278,9 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
         </View>
 
         <ScrollView
-          scrollEnabled={scrollEnabled}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[
-            styles.scrollContent,
-            { paddingBottom: Math.max(insets.bottom, 22) + 20 },
-          ]}
+          contentContainerStyle={styles.scrollContent}
         >
           {/* Headline */}
           <Text style={styles.heroTitle}>make your desk yours</Text>
@@ -416,14 +288,8 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
             <Text style={styles.limeTagText}>one last fun step</Text>
           </View>
 
-          {/* Live Interactive Profile Desk Preview */}
+          {/* Compact Live Profile Desk Preview */}
           <View
-            onLayout={(e) => {
-              const { width, height } = e.nativeEvent.layout;
-              if (width > 0 && height > 0) {
-                setCardSize({ w: width, h: height });
-              }
-            }}
             style={[
               styles.previewCard,
               {
@@ -432,6 +298,32 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
               },
             ]}
           >
+            {/* 4 Corner iOS Sticker Previews (matched to ProfileModal corners) */}
+            {pickedStickers.map((sticker, idx) => {
+              const slotStyle =
+                idx === 0
+                  ? styles.slotTopLeft
+                  : idx === 1
+                    ? styles.slotTopRight
+                    : idx === 2
+                      ? styles.slotBottomLeft
+                      : styles.slotBottomRight;
+              const rot = REAL_STAGE_CORNER_SLOTS[idx % 4].rotation;
+              return (
+                <View
+                  key={sticker.emojiId}
+                  pointerEvents="none"
+                  style={[
+                    styles.previewSticker,
+                    slotStyle,
+                    { transform: [{ rotate: `${rot}deg` }] },
+                  ]}
+                >
+                  <IosEmoji char={sticker.char} code={sticker.code} size={PREVIEW_STICKER_SIZE} />
+                </View>
+              );
+            })}
+
             <View style={styles.previewCornerRow}>
               <Text style={[styles.previewCornerLabel, { color: activeTheme.textSecondary }]}>
                 ✦ {firstName.toUpperCase()}&apos;S DESK ✦
@@ -476,7 +368,7 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
                 )}
               </View>
               <View style={[styles.cameraPill, { backgroundColor: activeTheme.accent }]}>
-                <Ionicons name="camera" size={13} color="#FFFFFF" />
+                <Ionicons name="camera" size={12} color="#FFFFFF" />
                 <Text style={styles.cameraPillText}>
                   {avatarUri ? 'change' : 'add photo'}
                 </Text>
@@ -509,71 +401,57 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
                 {deptLabel || 'Pick dept & year below'}
               </Text>
             </View>
-
-            {/* Draggable iOS 3D Sticker Layer */}
-            {pickedStickers.map((sticker) => (
-              <DraggablePreviewSticker
-                key={sticker.emojiId}
-                sticker={sticker}
-                cardWidth={cardSize.w}
-                cardHeight={cardSize.h}
-                onMoveEnd={handleStickerMoveEnd}
-                setScrollEnabled={setScrollEnabled}
-              />
-            ))}
           </View>
 
-          {pickedStickers.length > 0 && (
-            <Text style={styles.dragHintText}>Drag stickers anywhere on your desk</Text>
-          )}
-
-          {/* Compact Customization Card */}
-          <View style={styles.controlsCard}>
-            {/* 1. Desk Theme */}
-            <Text style={styles.sectionLabel}>DESK THEME</Text>
-            <View style={styles.themeRow}>
-              {CORNER_THEMES.map((t) => {
-                const selected = t.id === themeId;
-                return (
-                  <TouchableOpacity
-                    key={t.id}
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      safeHaptics.impactLight();
-                      setThemeId(t.id);
-                    }}
-                    style={[
-                      styles.themeSwatchOuter,
-                      selected && { borderColor: '#18181B' },
-                    ]}
-                  >
-                    <View
+          {/* Compact ProfileModal-Style Customize Dock */}
+          <View style={styles.dockCard}>
+            {/* Row 1: Single-line Ambience + Swatches */}
+            <View style={styles.ambienceRow}>
+              <View style={styles.ambienceLabelWrap}>
+                <Text style={styles.ambienceIcon}>🎨</Text>
+                <Text style={styles.dockLabel}>AMBIENCE</Text>
+              </View>
+              <View style={styles.swatchRow}>
+                {CORNER_THEMES.map((t) => {
+                  const selected = t.id === themeId;
+                  return (
+                    <TouchableOpacity
+                      key={t.id}
+                      activeOpacity={0.8}
+                      onPress={() => {
+                        safeHaptics.impactLight();
+                        setThemeId(t.id);
+                      }}
                       style={[
-                        styles.themeSwatchInner,
-                        {
-                          backgroundColor: t.id === 'midnight' ? '#0F1117' : t.bg,
-                          borderColor: t.borderColor,
-                        },
+                        styles.swatchOuter,
+                        selected && { borderColor: activeTheme.accent },
                       ]}
                     >
                       <View
                         style={[
-                          styles.themeSwatchDot,
-                          { backgroundColor: t.accent },
+                          styles.swatchInner,
+                          {
+                            backgroundColor: t.id === 'midnight' ? '#0F1117' : t.bg,
+                            borderColor: t.borderColor,
+                          },
                         ]}
-                      />
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
+                      >
+                        <View style={[styles.swatchDot, { backgroundColor: t.accent }]} />
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
             </View>
 
-            {/* 2. Mandatory Department & Year (Wrapped — every chip + "+ Other" visible) */}
-            <View style={styles.labelRow}>
-              <Text style={styles.sectionLabel}>DEPARTMENT &amp; CLASS</Text>
-              <Text style={styles.requiredTag}>REQUIRED</Text>
+            <View style={styles.dockDivider} />
+
+            {/* Row 2: Dept & Year */}
+            <View style={styles.dockSectionHeader}>
+              <Text style={styles.dockLabel}>DEPT &amp; CLASS</Text>
+              <Text style={styles.requiredPill}>REQUIRED</Text>
             </View>
-            <View style={[styles.chipRow, { marginBottom: 10 }]}>
+            <View style={styles.chipWrap}>
               {PRESET_DEPARTMENTS.map((dept) => {
                 const active = !isCustomDept && selectedDept === dept;
                 return (
@@ -616,14 +494,14 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
             </View>
 
             {isCustomDept && (
-              <View style={{ marginBottom: 10 }}>
+              <View style={{ marginTop: 8 }}>
                 <TextInput
                   value={customDeptInput}
                   onChangeText={(txt) => {
                     setCustomDeptInput(txt);
                     setErrorMsg(null);
                   }}
-                  placeholder="Type your dept (e.g. btech, bcom, ba)"
+                  placeholder="Type dept (e.g. btech, bcom, ba)"
                   placeholderTextColor="#A8A29E"
                   maxLength={18}
                   style={styles.customDeptInput}
@@ -640,7 +518,7 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
               </View>
             )}
 
-            <View style={[styles.chipRow, { marginBottom: 14 }]}>
+            <View style={[styles.chipWrap, { marginTop: 8 }]}>
               {PRESET_YEARS.map((yr) => {
                 const active = gradYear === yr;
                 return (
@@ -652,7 +530,7 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
                       setGradYear(yr);
                       setErrorMsg(null);
                     }}
-                    style={[styles.chip, active && styles.chipActive]}
+                    style={[styles.yearChip, active && styles.chipActive]}
                   >
                     <Text style={[styles.chipText, active && styles.chipTextActive]}>
                       &apos;{yr.slice(-2)}
@@ -662,15 +540,17 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
               })}
             </View>
 
-            {/* 3. Real iOS Desk Stickers (Optional, up to 4, draggable) */}
-            <View style={styles.labelRow}>
-              <Text style={styles.sectionLabel}>DESK STICKERS</Text>
-              <Text style={styles.optionalTag}>
-                {pickedStickers.length > 0 ? `${pickedStickers.length}/4 PICKED` : 'OPTIONAL'}
+            <View style={styles.dockDivider} />
+
+            {/* Row 3: Compact Real iOS Stickers Row */}
+            <View style={styles.dockSectionHeader}>
+              <Text style={styles.dockLabel}>STICKERS</Text>
+              <Text style={styles.optionalMeta}>
+                {pickedStickers.length > 0 ? `${pickedStickers.length}/4 · edit anytime on profile` : 'OPTIONAL · UP TO 4'}
               </Text>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View style={styles.chipRowNoWrap}>
+              <View style={styles.stickerRow}>
                 {DESK_STICKERS.map((sticker) => {
                   const active = pickedStickers.some((s) => s.emojiId === sticker.emojiId);
                   return (
@@ -678,7 +558,7 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
                       key={sticker.emojiId}
                       activeOpacity={0.8}
                       onPress={() => handleToggleSticker(sticker)}
-                      style={[styles.stickerBtn, active && styles.stickerBtnActive]}
+                      style={[styles.stickerTile, active && styles.stickerTileActive]}
                     >
                       <IosEmoji char={sticker.char} code={sticker.code} size={26} />
                     </TouchableOpacity>
@@ -690,12 +570,19 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
 
           {errorMsg && (
             <View style={styles.errorBox}>
-              <Ionicons name="alert-circle" size={16} color="#B91C1C" />
+              <Ionicons name="alert-circle" size={15} color="#B91C1C" />
               <Text style={styles.errorText}>{errorMsg}</Text>
             </View>
           )}
+        </ScrollView>
 
-          {/* Primary Enter Campus Button */}
+        {/* Pinned Safe-Area Bottom Footer (never hides behind Android nav bar) */}
+        <View
+          style={[
+            styles.bottomFooter,
+            { paddingBottom: Math.max(insets.bottom, 16) + 10 },
+          ]}
+        >
           <TouchableOpacity
             activeOpacity={0.88}
             disabled={saving}
@@ -711,7 +598,7 @@ export const WelcomeDeskSetupScreen: React.FC<WelcomeDeskSetupScreenProps> = ({
               </>
             )}
           </TouchableOpacity>
-        </ScrollView>
+        </View>
       </KeyboardAvoidingView>
     </View>
   );
@@ -727,127 +614,134 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingBottom: 6,
+    paddingBottom: 4,
   },
   brandBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 4,
     borderRadius: 10,
     backgroundColor: '#FFFDF9',
     borderWidth: 1.5,
     borderColor: '#18181B',
   },
   brandBadgeText: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '800',
     color: '#18181B',
     letterSpacing: -0.4,
   },
   stepPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
     borderRadius: 999,
     backgroundColor: 'rgba(255, 253, 249, 0.9)',
     borderWidth: 1,
     borderColor: '#DFD7C8',
   },
   stepPillText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
     color: '#57534E',
   },
   scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
+    paddingHorizontal: 18,
+    paddingTop: 6,
+    paddingBottom: 14,
     alignItems: 'center',
   },
   heroTitle: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 27,
-    lineHeight: 31,
+    fontSize: 24,
+    lineHeight: 28,
     color: '#18181B',
     textAlign: 'center',
-    letterSpacing: -0.6,
-    marginTop: 4,
+    letterSpacing: -0.5,
   },
   limeTag: {
-    marginTop: 8,
-    marginBottom: 14,
+    marginTop: 6,
+    marginBottom: 12,
     backgroundColor: '#C6F135',
-    paddingHorizontal: 14,
-    paddingVertical: 3,
+    paddingHorizontal: 13,
+    paddingVertical: 2,
     borderRadius: 8,
-    transform: [{ rotate: '-1.8deg' }],
+    transform: [{ rotate: '-1.6deg' }],
   },
   limeTagText: {
     fontFamily: 'Caveat_700Bold',
-    fontSize: 19,
+    fontSize: 18,
     color: '#18181B',
   },
   previewCard: {
     width: '100%',
     maxWidth: 380,
-    borderRadius: 24,
-    paddingHorizontal: 18,
-    paddingTop: 14,
-    paddingBottom: 18,
+    borderRadius: 22,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 15,
     alignItems: 'center',
     borderWidth: 1.5,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
+    shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.08,
-    shadowRadius: 20,
-    elevation: 6,
-    marginBottom: 8,
+    shadowRadius: 16,
+    elevation: 5,
+    marginBottom: 12,
     position: 'relative',
-    overflow: 'hidden',
   },
-  draggableSticker: {
+  previewSticker: {
     position: 'absolute',
-    left: 0,
-    top: 0,
     width: PREVIEW_STICKER_SIZE,
     height: PREVIEW_STICKER_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 20,
+    zIndex: 5,
   },
-  dragHintText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: '#78716C',
-    marginBottom: 10,
+  slotTopLeft: {
+    top: 38,
+    left: 16,
+  },
+  slotTopRight: {
+    top: 38,
+    right: 16,
+  },
+  slotBottomLeft: {
+    bottom: 24,
+    left: 20,
+  },
+  slotBottomRight: {
+    bottom: 24,
+    right: 20,
   },
   previewCornerRow: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   previewCornerLabel: {
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '800',
     letterSpacing: 1,
   },
   previewCampusChip: {
     paddingHorizontal: 8,
-    paddingVertical: 2.5,
+    paddingVertical: 2,
     borderRadius: 999,
     borderWidth: 1,
   },
   previewCampusChipText: {
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '700',
   },
   avatarTapWrap: {
     alignItems: 'center',
-    marginBottom: 11,
+    marginBottom: 8,
   },
   avatarFrame: {
-    width: 88,
-    height: 88,
-    borderRadius: 26,
+    width: 78,
+    height: 78,
+    borderRadius: 24,
     borderWidth: 2,
     overflow: 'hidden',
     alignItems: 'center',
@@ -862,74 +756,121 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarInitials: {
-    fontSize: 29,
+    fontSize: 26,
     fontWeight: '800',
   },
   cameraPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    marginTop: -12,
-    paddingHorizontal: 11,
-    paddingVertical: 4,
+    marginTop: -11,
+    paddingHorizontal: 10,
+    paddingVertical: 3.5,
     borderRadius: 999,
     borderWidth: 2,
     borderColor: '#FFFFFF',
   },
   cameraPillText: {
     color: '#FFFFFF',
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '800',
   },
   previewName: {
-    fontSize: 19,
+    fontSize: 17.5,
     fontWeight: '800',
     letterSpacing: -0.3,
     textAlign: 'center',
   },
   previewHandle: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
-    marginTop: 2,
+    marginTop: 1,
   },
   previewDeptPill: {
-    marginTop: 8,
+    marginTop: 7,
     paddingHorizontal: 12,
-    paddingVertical: 4.5,
+    paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1,
   },
   previewDeptText: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '700',
   },
-  controlsCard: {
+  // Compact ProfileModal-style Customize Dock
+  dockCard: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: '#FFFDF9',
+    backgroundColor: '#FFFFFF',
     borderRadius: 22,
-    padding: 16,
-    borderWidth: 1.5,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderWidth: 1.2,
     borderColor: '#EAE4D7',
-    marginTop: 6,
-    marginBottom: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.05,
+    shadowRadius: 14,
+    elevation: 3,
   },
-  labelRow: {
+  ambienceRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 14,
-    marginBottom: 8,
+    gap: 8,
   },
-  sectionLabel: {
+  ambienceLabelWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  ambienceIcon: {
+    fontSize: 13,
+  },
+  dockLabel: {
     fontSize: 10.5,
     fontWeight: '800',
     letterSpacing: 0.9,
     color: '#78716C',
+  },
+  swatchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  swatchOuter: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    padding: 2,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  swatchInner: {
+    flex: 1,
+    borderRadius: 13,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchDot: {
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
+  },
+  dockDivider: {
+    height: 1,
+    backgroundColor: '#F1ECE2',
+    marginVertical: 11,
+  },
+  dockSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 8,
   },
-  requiredTag: {
-    fontSize: 9.5,
+  requiredPill: {
+    fontSize: 9,
     fontWeight: '800',
     letterSpacing: 0.6,
     color: '#B45309',
@@ -937,55 +878,31 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 999,
-    marginBottom: 8,
   },
-  optionalTag: {
-    fontSize: 9.5,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-    color: '#78716C',
-    marginBottom: 8,
+  optionalMeta: {
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    color: '#A8A29E',
   },
-  themeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  themeSwatchOuter: {
-    width: 44,
-    height: 44,
-    borderRadius: 16,
-    padding: 2.5,
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  themeSwatchInner: {
-    flex: 1,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  themeSwatchDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-  },
-  chipRow: {
+  chipWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 7,
-  },
-  chipRowNoWrap: {
-    flexDirection: 'row',
-    gap: 7,
+    gap: 6,
   },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6.5,
+    paddingHorizontal: 10.5,
+    paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: '#F4F1EA',
+    backgroundColor: '#F5F2EC',
+    borderWidth: 1,
+    borderColor: '#E5DFD3',
+  },
+  yearChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#F5F2EC',
     borderWidth: 1,
     borderColor: '#E5DFD3',
   },
@@ -1002,7 +919,7 @@ const styles = StyleSheet.create({
     borderStyle: 'solid',
   },
   chipText: {
-    fontSize: 12.5,
+    fontSize: 11.5,
     fontWeight: '700',
     color: '#57534E',
   },
@@ -1010,36 +927,45 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   customDeptInput: {
-    height: 42,
-    borderRadius: 13,
-    backgroundColor: '#FFFFFF',
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#FBF9F5',
     borderWidth: 1.2,
     borderColor: '#E2DACB',
-    paddingHorizontal: 13,
-    fontSize: 13.5,
+    paddingHorizontal: 12,
+    fontSize: 13,
     fontWeight: '600',
     color: '#18181B',
   },
   formattedHint: {
-    fontSize: 11.5,
+    fontSize: 11,
     color: '#78716C',
-    marginTop: 5,
+    marginTop: 4,
     marginLeft: 4,
   },
-  stickerBtn: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
-    backgroundColor: '#F4F1EA',
-    borderWidth: 1.5,
-    borderColor: '#E5DFD3',
+  stickerRow: {
+    flexDirection: 'row',
+    gap: 7,
+  },
+  stickerTile: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    backgroundColor: '#F9F7F3',
+    borderWidth: 1.2,
+    borderColor: '#EAE4D7',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
   },
-  stickerBtnActive: {
+  stickerTileActive: {
     backgroundColor: '#FFFDF9',
     borderColor: '#18181B',
-    transform: [{ scale: 1.05 }],
+    borderWidth: 1.8,
   },
   errorBox: {
     width: '100%',
@@ -1050,18 +976,23 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEE2E2',
     borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 9,
-    marginBottom: 12,
+    paddingVertical: 8,
+    marginTop: 10,
   },
   errorText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '700',
     color: '#B91C1C',
+  },
+  bottomFooter: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    alignItems: 'center',
   },
   enterBtn: {
     width: '100%',
     maxWidth: 380,
-    height: 52,
+    height: 50,
     borderRadius: 999,
     backgroundColor: '#18181B',
     flexDirection: 'row',
@@ -1069,14 +1000,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
+    shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.16,
-    shadowRadius: 16,
+    shadowRadius: 14,
     elevation: 6,
   },
   enterBtnText: {
     color: '#FFFFFF',
-    fontSize: 15.5,
+    fontSize: 15,
     fontWeight: '800',
     letterSpacing: -0.2,
   },

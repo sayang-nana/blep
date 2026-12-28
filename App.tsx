@@ -17,6 +17,7 @@ import { AuthScreen } from './src/components/auth/AuthScreen';
 import { RestrictedAppealScreen } from './src/components/safety/RestrictedAppealScreen';
 import { CampusMembersDrawer } from './src/components/safety/CampusMembersDrawer';
 import { InAppActivityToast } from './src/components/safety/InAppActivityToast';
+import { NotificationPermissionModal } from './src/components/safety/NotificationPermissionModal';
 import { FloatingNavBar, NavTabKey } from './src/components/navigation/FloatingNavBar';
 import { QuadPost } from './src/types/quad';
 import { CampusVaultDrop } from './src/types/vault';
@@ -28,6 +29,9 @@ import * as VideoThumbnails from 'expo-video-thumbnails';
 import * as Updates from 'expo-updates';
 import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
+import * as FileSystem from 'expo-file-system/legacy';
+
+const NOTIF_PROMPT_FLAG_FILE = 'blep_notif_soft_prompt_dismissed_v1.txt';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -343,6 +347,49 @@ export default function App() {
   const isAuthenticated = useVaultStore((state) => state.isAuthenticated);
   const accountStatus = useVaultStore((state) => state.accountStatus);
   const setAccountStatus = useVaultStore((state) => state.setAccountStatus);
+  const [showNotifPrompt, setShowNotifPrompt] = useState(false);
+  const [enablingNotifs, setEnablingNotifs] = useState(false);
+
+  const markNotifPromptDismissed = useCallback(async () => {
+    try {
+      if (FileSystem.documentDirectory) {
+        await FileSystem.writeAsStringAsync(
+          `${FileSystem.documentDirectory}${NOTIF_PROMPT_FLAG_FILE}`,
+          '1'
+        );
+      }
+    } catch {}
+  }, []);
+
+  const handleEnableNotifications = useCallback(async () => {
+    if (!currentUserId || Platform.OS === 'web') {
+      setShowNotifPrompt(false);
+      return;
+    }
+    setEnablingNotifs(true);
+    try {
+      const { status } = await Notifications.requestPermissionsAsync();
+      if (status === 'granted') {
+        const tokenRes = await Notifications.getExpoPushTokenAsync({
+          projectId: '67f98a8e-e7e4-4191-94c6-c09943ae56f3',
+        });
+        if (tokenRes?.data) {
+          await saveExpoPushToken(currentUserId, tokenRes.data);
+        }
+      }
+      await markNotifPromptDismissed();
+    } catch {
+      await markNotifPromptDismissed();
+    } finally {
+      setEnablingNotifs(false);
+      setShowNotifPrompt(false);
+    }
+  }, [currentUserId, markNotifPromptDismissed]);
+
+  const handleDismissNotifPrompt = useCallback(async () => {
+    setShowNotifPrompt(false);
+    await markNotifPromptDismissed();
+  }, [markNotifPromptDismissed]);
 
   // Pre-warm Scrapbook & Campus Diary right after initial render so every tab switch is 0ms instant
   useEffect(() => {
@@ -423,6 +470,7 @@ export default function App() {
     useVaultStore.getState().refreshFriendships().catch(() => { });
     useVaultStore.getState().refreshNotifications().catch(() => { });
 
+    let notifPromptTimer: ReturnType<typeof setTimeout> | null = null;
     if (Platform.OS !== 'web') {
       (async () => {
         try {
@@ -434,18 +482,28 @@ export default function App() {
               lightColor: '#6366F1',
             });
           }
-          const { status: existingStatus } = await Notifications.getPermissionsAsync();
-          let finalStatus = existingStatus;
-          if (existingStatus !== 'granted') {
-            const { status } = await Notifications.requestPermissionsAsync();
-            finalStatus = status;
-          }
-          if (finalStatus === 'granted') {
+          const { status: existingStatus, canAskAgain } = await Notifications.getPermissionsAsync();
+          if (existingStatus === 'granted') {
             const tokenRes = await Notifications.getExpoPushTokenAsync({
               projectId: '67f98a8e-e7e4-4191-94c6-c09943ae56f3',
             });
             if (tokenRes?.data) {
               await saveExpoPushToken(currentUserId, tokenRes.data);
+            }
+          } else if (canAskAgain !== false) {
+            let dismissed = false;
+            if (FileSystem.documentDirectory) {
+              try {
+                const info = await FileSystem.getInfoAsync(
+                  `${FileSystem.documentDirectory}${NOTIF_PROMPT_FLAG_FILE}`
+                );
+                dismissed = Boolean(info.exists);
+              } catch {}
+            }
+            if (!dismissed) {
+              notifPromptTimer = setTimeout(() => {
+                setShowNotifPrompt(true);
+              }, 3500);
             }
           }
         } catch {}
@@ -537,6 +595,7 @@ export default function App() {
     });
 
     return () => {
+      if (notifPromptTimer) clearTimeout(notifPromptTimer);
       unsubStatus();
       unsubCampusStatus();
       unsubFriends();
@@ -1423,6 +1482,18 @@ export default function App() {
                 campusId: member.campusId,
               });
             }}
+          />
+          <NotificationPermissionModal
+            visible={
+              isAuthenticated &&
+              accountStatus !== 'restricted' &&
+              accountStatus !== 'pending_review' &&
+              accountStatus !== 'suspended' &&
+              showNotifPrompt
+            }
+            loading={enablingNotifs}
+            onEnable={handleEnableNotifications}
+            onDismiss={handleDismissNotifPrompt}
           />
         </View>
       </SafeAreaProvider>

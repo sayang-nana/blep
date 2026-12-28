@@ -262,9 +262,7 @@ export const useVaultStore = create<VaultStoreState>()(
                 avatarTag: "that's me",
                 avatarUri: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80',
                 anthem: null,
-                socialLinks: [
-                    { id: 'soc-insta', platform: 'instagram', value: 'alex.rivera' },
-                ],
+                socialLinks: [],
                 placedEmojis: [],
                 themeId: 'parchment',
             },

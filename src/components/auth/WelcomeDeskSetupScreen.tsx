@@ -24,6 +24,7 @@ import { safeHaptics } from '../../utils/haptics';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const REAL_STAGE_WIDTH = SCREEN_WIDTH - 40;
+const REAL_STAGE_HEIGHT = 440;
 const PREVIEW_STICKER_SIZE = 34;
 
 const DISPLAY_FONT = Platform.select({
@@ -113,12 +114,12 @@ const DESK_STICKERS: DeskStickerOption[] = [
   { emojiId: 'bolt', title: 'Zap', char: '⚡', code: '26a1' },
 ];
 
-// Exact 4 corner positions matched to ProfileModal's DEFAULT_PLACED_EMOJIS stage coordinates
+// Exact 4 corner positions matched to ProfileModal's real 440px stage
 const REAL_STAGE_CORNER_SLOTS = [
   { x: 20, y: 24, rotation: -10, size: 46 },
   { x: Math.max(20, REAL_STAGE_WIDTH - 66), y: 24, rotation: 8, size: 48 },
-  { x: 24, y: 186, rotation: 5, size: 46 },
-  { x: Math.max(24, REAL_STAGE_WIDTH - 66), y: 186, rotation: -4, size: 48 },
+  { x: 22, y: REAL_STAGE_HEIGHT - 116, rotation: 5, size: 46 },
+  { x: Math.max(22, REAL_STAGE_WIDTH - 68), y: REAL_STAGE_HEIGHT - 116, rotation: -4, size: 48 },
 ];
 
 interface WelcomeDeskSetupScreenProps {

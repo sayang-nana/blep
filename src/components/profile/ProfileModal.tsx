@@ -4996,7 +4996,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     <View style={styles.managerEmptyBox}>
                       <Ionicons name="images-outline" size={32} color={theme.textSecondary} />
                       <Text style={[styles.managerEmptyText, { color: theme.textSecondary }]}>
-                        No polaroids pinned. Add up to 5 photos to showcase on your desk!
+                        No polaroids pinned. Add up to 4 photos to showcase on your desk!
                       </Text>
                     </View>
                   ) : (

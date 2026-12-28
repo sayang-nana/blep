@@ -25,6 +25,7 @@ import { CampusVaultDrop } from './src/types/vault';
 import { INITIAL_QUAD_POSTS } from './src/data/mockQuadData';
 import { useVaultStore } from './src/store/vaultStore';
 import { StudentProfileData, getStudentProfile, isCurrentUser } from './src/data/mockStudentProfiles';
+import { safeHaptics } from './src/utils/haptics';
 import { saveRemoteQuadSnap, fetchRemoteQuadSnaps, subscribeQuadScrapbook, subscribeToMyAccountStatus, subscribeToCampusSuspensionChanges, subscribeCampusFriendships, subscribeCampusNotifications, saveExpoPushToken, uploadMediaToSupabase, fetchRemoteProfile, PEER_PROFILE_CACHE } from './src/services/backendService';
 import * as VideoThumbnails from 'expo-video-thumbnails';
 import * as Updates from 'expo-updates';
@@ -292,29 +293,47 @@ export default function App() {
     []
   );
 
+  const handleNavSwipe = useCallback((direction: 'left' | 'right') => {
+    const cur = activeTabRef.current;
+    if (direction === 'left') {
+      // Swipe left (←): Pebble -> Scrapbook -> Campus Diary -> Profile
+      if (cur === 'deck') {
+        safeHaptics.impactLight();
+        setActiveTab('feed');
+      } else if (cur === 'feed') {
+        safeHaptics.impactLight();
+        setActiveTab('inbox');
+      } else if (cur === 'inbox') {
+        safeHaptics.impactLight();
+        setViewingProfileData(null);
+        setIsProfileModalOpen(true);
+      }
+    } else {
+      // Swipe right (→): Campus Diary -> Scrapbook -> Pebble
+      if (cur === 'inbox') {
+        safeHaptics.impactLight();
+        setActiveTab('feed');
+      } else if (cur === 'feed') {
+        safeHaptics.impactLight();
+        setActiveTab('deck');
+      }
+    }
+  }, []);
+
   const thumbZoneGesture = useMemo(
     () =>
       Gesture.Pan()
         .runOnJS(true)
-        .activeOffsetX([-8, 8])
-        .failOffsetY([-44, 44])
+        .activeOffsetX([-10, 10])
+        .failOffsetY([-36, 36])
         .onEnd((e) => {
-          const cur = activeTabRef.current;
-          if (e.translationX < -18 || e.velocityX < -180) {
-            // Swipe left (←): Pebble -> Scrapbook -> Campus Diary -> Profile
-            if (cur === 'deck') setActiveTab('feed');
-            else if (cur === 'feed') setActiveTab('inbox');
-            else if (cur === 'inbox') {
-              setViewingProfileData(null);
-              setIsProfileModalOpen(true);
-            }
-          } else if (e.translationX > 18 || e.velocityX > 180) {
-            // Swipe right (→): Campus Diary -> Scrapbook -> Pebble
-            if (cur === 'inbox') setActiveTab('feed');
-            else if (cur === 'feed') setActiveTab('deck');
+          if (e.translationX < -20 || e.velocityX < -200) {
+            handleNavSwipe('left');
+          } else if (e.translationX > 20 || e.velocityX > 200) {
+            handleNavSwipe('right');
           }
         }),
-    []
+    [handleNavSwipe]
   );
 
   useEffect(() => {
@@ -1248,6 +1267,7 @@ export default function App() {
                 }
                 hasUnreadSparks={true}
                 onTabChange={handleNavigateTab}
+                onSwipeTab={handleNavSwipe}
                 onSnapAction={handleOpenSnapModal}
                 userAvatarUri={userProfile.avatarUri}
               />
@@ -1420,7 +1440,7 @@ export default function App() {
               <SafeAreaInsetsContext.Consumer>
                 {(insets) => {
                   const navBottom = (insets?.bottom || 0) > 0 ? (insets?.bottom || 0) + 8 : 16;
-                  const thumbBottom = navBottom + 58;
+                  const zoneHeight = navBottom + 104;
                   return (
                     <>
                       <GestureDetector gesture={thumbZoneGesture}>
@@ -1428,10 +1448,10 @@ export default function App() {
                           collapsable={false}
                           style={{
                             position: 'absolute',
-                            bottom: thumbBottom,
-                            left: 48,
-                            right: 48,
-                            height: 30,
+                            bottom: 0,
+                            left: 20,
+                            right: 20,
+                            height: zoneHeight,
                             backgroundColor: 'rgba(0, 0, 0, 0.001)',
                             zIndex: 900,
                             elevation: 8,
@@ -1445,7 +1465,7 @@ export default function App() {
                             style={{
                               position: 'absolute',
                               top: 80,
-                              bottom: thumbBottom + 30,
+                              bottom: zoneHeight,
                               left: 0,
                               width: 32,
                               backgroundColor: 'rgba(0, 0, 0, 0.001)',
@@ -1460,7 +1480,7 @@ export default function App() {
                           style={{
                             position: 'absolute',
                             top: 80,
-                            bottom: thumbBottom + 30,
+                            bottom: zoneHeight,
                             right: 0,
                             width: 32,
                             backgroundColor: 'rgba(0, 0, 0, 0.001)',

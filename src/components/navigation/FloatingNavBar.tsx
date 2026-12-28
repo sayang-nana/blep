@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Animated, View, TouchableOpacity, StyleSheet, Platform, Image } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Layers, BookOpen, User, Calendar } from 'lucide-react-native';
 import { safeHaptics } from '../../utils/haptics';
@@ -15,6 +16,7 @@ export interface FloatingNavBarProps {
   activeTab?: NavTabKey;
   hasUnreadSparks?: boolean;
   onTabChange?: (tab: NavTabKey) => void;
+  onSwipeTab?: (direction: 'left' | 'right') => void;
   onSnapAction?: () => void;
   userAvatarUri?: string;
   statusTag?: string | null;
@@ -26,8 +28,27 @@ export const FloatingNavBar: React.FC<FloatingNavBarProps> = React.memo(({
   activeTab = 'deck',
   hasUnreadSparks = true,
   onTabChange,
+  onSwipeTab,
   userAvatarUri,
 }) => {
+  const onSwipeTabRef = useRef(onSwipeTab);
+  onSwipeTabRef.current = onSwipeTab;
+
+  const pillPanGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .runOnJS(true)
+        .activeOffsetX([-12, 12])
+        .failOffsetY([-28, 28])
+        .onEnd((e) => {
+          if (e.translationX < -20 || e.velocityX < -200) {
+            onSwipeTabRef.current?.('left');
+          } else if (e.translationX > 20 || e.velocityX > 200) {
+            onSwipeTabRef.current?.('right');
+          }
+        }),
+    []
+  );
   const [current, setCurrent] = useState<NavTabKey>(activeTab);
   const insets = useSafeAreaInsets();
 
@@ -62,8 +83,9 @@ export const FloatingNavBar: React.FC<FloatingNavBarProps> = React.memo(({
       style={[styles.outerWrapper, { bottom: bottomPosition }]}
       pointerEvents="box-none"
     >
-      {/* Floating White Pill Capsule (clean tap navigation with sliding indicator) */}
-      <View style={styles.capsule}>
+      {/* Floating White Pill Capsule (tap or swipe left/right across the pill) */}
+      <GestureDetector gesture={pillPanGesture}>
+        <View collapsable={false} style={styles.capsule}>
         {/* Animated Sliding Active Pill Indicator */}
         <Animated.View
           pointerEvents="none"
@@ -141,7 +163,8 @@ export const FloatingNavBar: React.FC<FloatingNavBarProps> = React.memo(({
             />
           )}
         </TouchableOpacity>
-      </View>
+        </View>
+      </GestureDetector>
     </View>
   );
 });

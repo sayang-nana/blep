@@ -14,6 +14,7 @@ import {
   PanResponder,
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Linking,
   Animated as RNAnimated,
 } from 'react-native';
@@ -4313,7 +4314,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             statusBarTranslucent
             onRequestClose={() => setIsSongSheetOpen(false)}
           >
-            <View style={styles.songModalBackdrop}>
+            <KeyboardAvoidingView
+              behavior="padding"
+              style={styles.songModalBackdrop}
+            >
               <TouchableOpacity
                 activeOpacity={1}
                 onPress={() => setIsSongSheetOpen(false)}
@@ -4658,7 +4662,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   </View>
                 </ScrollView>
               </View>
-            </View>
+            </KeyboardAvoidingView>
           </Modal>
         )}
 
@@ -4673,7 +4677,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             statusBarTranslucent
             onRequestClose={() => setIsSocialSheetOpen(false)}
           >
-            <View style={styles.songModalBackdrop}>
+            <KeyboardAvoidingView
+              behavior="padding"
+              style={styles.songModalBackdrop}
+            >
               <TouchableOpacity
                 activeOpacity={1}
                 onPress={() => setIsSocialSheetOpen(false)}
@@ -4818,7 +4825,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   </TouchableOpacity>
                 </View>
               </View>
-            </View>
+            </KeyboardAvoidingView>
           </Modal>
         )}
 

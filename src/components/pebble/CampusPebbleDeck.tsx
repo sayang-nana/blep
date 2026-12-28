@@ -429,6 +429,50 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
     }
   };
 
+  const pendingJumpRef = useRef<{
+    targetId: string;
+    preferredTab: 'friends' | 'campus';
+    expiresAt: number;
+  } | null>(null);
+
+  const tryJumpToTarget = useCallback(
+    (targetId: string, preferredTab: 'friends' | 'campus'): boolean => {
+      const firstList = preferredTab === 'friends' ? friendsMoments : campusMoments;
+      const secondTab = preferredTab === 'friends' ? 'campus' : 'friends';
+      const secondList = secondTab === 'friends' ? friendsMoments : campusMoments;
+
+      const idx1 = firstList.findIndex((m) => m.id === targetId);
+      if (idx1 >= 0) {
+        setPebbleFeedTab(preferredTab);
+        setIsPaused(false);
+        setCurrentIndex(idx1);
+        return true;
+      }
+      const idx2 = secondList.findIndex((m) => m.id === targetId);
+      if (idx2 >= 0) {
+        setPebbleFeedTab(secondTab);
+        setIsPaused(false);
+        setCurrentIndex(idx2);
+        return true;
+      }
+      return false;
+    },
+    [friendsMoments, campusMoments]
+  );
+
+  // Fulfill a pending notification jump the instant fresh drops arrive
+  useEffect(() => {
+    const pending = pendingJumpRef.current;
+    if (!pending) return;
+    if (Date.now() > pending.expiresAt) {
+      pendingJumpRef.current = null;
+      return;
+    }
+    if (tryJumpToTarget(pending.targetId, pending.preferredTab)) {
+      pendingJumpRef.current = null;
+    }
+  }, [friendsMoments, campusMoments, tryJumpToTarget]);
+
   useEffect(() => {
     if (!pendingPushAction || pendingPushAction.nonce === lastHandledPushNonceRef.current) return;
     lastHandledPushNonceRef.current = pendingPushAction.nonce;
@@ -446,19 +490,29 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
       return;
     }
     if (type === 'friend_drop' || type === 'pebble_reaction' || type === 'pebble_comment') {
-      const targetTab = type === 'friend_drop' ? 'friends' : 'campus';
+      const targetTab: 'friends' | 'campus' = type === 'friend_drop' ? 'friends' : 'campus';
+      if (targetId) {
+        if (tryJumpToTarget(targetId, targetTab)) return;
+        // Post not in memory yet (background / shaky Wi-Fi): wait for fresh sync & jump instantly when it lands
+        pendingJumpRef.current = {
+          targetId,
+          preferredTab: targetTab,
+          expiresAt: Date.now() + 12000,
+        };
+        setPebbleFeedTab(targetTab);
+        useVaultStore.getState().showStreakToast('Opening drop...');
+        useVaultStore.getState().initRemoteSync().catch(() => {});
+        return;
+      }
       const targetList = targetTab === 'friends' ? friendsMoments : campusMoments;
-      const idx = targetId ? targetList.findIndex((m) => m.id === targetId) : -1;
       setPebbleFeedTab(targetTab);
       setIsPaused(false);
-      if (idx >= 0) {
-        setCurrentIndex(idx);
-      } else if (targetList.length > 0) {
+      if (targetList.length > 0) {
         const firstUnseen = targetList.findIndex((m) => !seenMomentIds.includes(m.id));
         setCurrentIndex(firstUnseen >= 0 ? firstUnseen : 0);
       }
     }
-  }, [pendingPushAction, friendsMoments, campusMoments, seenMomentIds, setPendingPushAction]);
+  }, [pendingPushAction, friendsMoments, campusMoments, seenMomentIds, setPendingPushAction, tryJumpToTarget]);
   const [isCustomReactionOpen, setIsCustomReactionOpen] = useState(false);
   const [floatingReaction, setFloatingReaction] = useState<{ id: number; emoji: string } | null>(null);
   const [isMuted, setIsMuted] = useState(false); // Sound plays by default

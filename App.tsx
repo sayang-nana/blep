@@ -909,6 +909,9 @@ export default function App() {
       setIsSnapModalOpen(false);
       setIsMembersDrawerOpen(false);
 
+      // Start fresh sync immediately so newly dropped posts are ready on tap
+      useVaultStore.getState().initRemoteSync().catch(() => {});
+
       if (pushType === 'quad_reaction') {
         setActiveTab('feed');
         return;

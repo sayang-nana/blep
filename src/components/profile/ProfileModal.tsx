@@ -2934,17 +2934,19 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
   const headerDragDownPan = useRef(
     PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onStartShouldSetPanResponderCapture: () => false,
       onMoveShouldSetPanResponderCapture: (_evt, g) =>
-        g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.15,
+        g.dy > 4 && Math.abs(g.dy) > Math.abs(g.dx),
       onMoveShouldSetPanResponder: (_evt, g) =>
-        g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.15,
+        g.dy > 4 && Math.abs(g.dy) > Math.abs(g.dx),
       onPanResponderMove: (_evt, g) => {
         if (g.dy > 0) {
           dismissY.setValue(g.dy);
         }
       },
       onPanResponderRelease: (_evt, g) => {
-        if (g.dy > 65 || g.vy > 0.4) {
+        if (g.dy > 45 || g.vy > 0.3) {
           safeHaptics.impactLight();
           RNAnimated.timing(dismissY, {
             toValue: Dimensions.get('window').height,
@@ -3045,7 +3047,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         />
 
         {/* Top Sheet Drag Handle Bar + Header (swipe down from top to close any profile) */}
-        <View {...headerDragDownPan.panHandlers}>
+        <View collapsable={false} {...headerDragDownPan.panHandlers} style={{ zIndex: 20 }}>
           <View style={styles.sheetDragHandleWrap}>
             <View
               style={[
@@ -6352,21 +6354,21 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 10,
-    paddingBottom: 2,
+    paddingTop: 6,
+    paddingBottom: 0,
   },
   sheetDragHandle: {
-    width: 40,
-    height: 4.5,
-    borderRadius: 3,
+    width: 38,
+    height: 4,
+    borderRadius: 2,
   },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 18,
-    paddingVertical: 8,
-    height: 48,
+    paddingVertical: 4,
+    height: 42,
     zIndex: 10,
     position: 'relative',
   },

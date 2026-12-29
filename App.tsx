@@ -1443,7 +1443,8 @@ export default function App() {
               <SafeAreaInsetsContext.Consumer>
                 {(insets) => {
                   const navBottom = (insets?.bottom || 0) > 0 ? (insets?.bottom || 0) + 8 : 16;
-                  const zoneHeight = navBottom + 104;
+                  // Keep below the Pebble "Reply to..." bar so comment taps are never intercepted
+                  const zoneHeight = navBottom + 56;
                   return (
                     <>
                       <GestureDetector gesture={thumbZoneGesture}>

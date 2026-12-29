@@ -29,6 +29,7 @@ import Svg, { Path } from 'react-native-svg';
 import { PebbleMoment, PebbleComment, PebbleTaggedFriend } from '../../types/pebble';
 import { getStudentProfile, isCurrentUser } from '../../data/mockStudentProfiles';
 import { CampusMomentUploadModal } from './CampusMomentUploadModal';
+import { BookmarkCharmClip } from './BookmarkCharmClip';
 import { NotificationsModal } from '../safety/NotificationsModal';
 import type { NavTabKey } from '../navigation/FloatingNavBar';
 import { SafetyActionSheet, type SafetyTarget } from '../safety/SafetyActionSheet';
@@ -348,32 +349,32 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
     RNAnimated.sequence([
       RNAnimated.parallel([
         RNAnimated.timing(clipPullY, {
-          toValue: -9,
-          duration: 110,
+          toValue: -12,
+          duration: 115,
           useNativeDriver: true,
         }),
         RNAnimated.timing(clipWiggle, {
           toValue: 1,
-          duration: 110,
+          duration: 115,
           useNativeDriver: true,
         }),
       ]),
       RNAnimated.parallel([
         RNAnimated.spring(clipPullY, {
           toValue: 0,
-          friction: 5,
-          tension: 180,
+          friction: 4.5,
+          tension: 190,
           useNativeDriver: true,
         }),
         RNAnimated.spring(clipWiggle, {
           toValue: 0,
-          friction: 5,
-          tension: 180,
+          friction: 4.5,
+          tension: 190,
           useNativeDriver: true,
         }),
       ]),
     ]).start();
-    setTimeout(() => setTaggedMomentForSheet(moment), 130);
+    setTimeout(() => setTaggedMomentForSheet(moment), 140);
   };
   const [isSharingPolaroid, setIsSharingPolaroid] = useState(false);
   const [shareTargetMoment, setShareTargetMoment] = useState<{
@@ -1982,107 +1983,43 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                 );
               })()}
 
-              {/* Cute Paperclip Bookmark Avatar Tag (tap to tug & open With sheet) */}
-              {currentMoment?.taggedFriends && currentMoment.taggedFriends.length > 0 && (
-                <RNAnimated.View
-                  style={[
-                    styles.paperclipAnchor,
-                    {
-                      transform: [
-                        { translateY: clipPullY },
-                        {
-                          rotate: clipWiggle.interpolate({
-                            inputRange: [0, 1],
-                            outputRange: ['0deg', '-7deg'],
-                          }),
-                        },
-                      ],
-                    },
-                  ]}
-                >
-                  <TouchableOpacity
-                    activeOpacity={0.92}
-                    onPress={() => handleClipBookmarkPress(currentMoment)}
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                    accessibilityLabel="Pull bookmark to view tagged friends"
-                    style={styles.paperclipTouchable}
-                  >
-                    {/* Crisp SVG wire paperclip stem sliding over the Polaroid edge */}
-                    <Svg
-                      width={26}
-                      height={54}
-                      viewBox="0 0 26 54"
-                      style={styles.paperclipSvg}
-                      pointerEvents="none"
-                    >
-                      {/* Subtle drop shadow wire */}
-                      <Path
-                        d="M 8 10 L 8 42 C 8 48.5 18 48.5 18 42 L 18 16 C 18 11.5 11.5 11.5 11.5 16 L 11.5 39"
-                        fill="none"
-                        stroke="rgba(0,0,0,0.18)"
-                        strokeWidth={4.2}
-                        strokeLinecap="round"
-                        transform="translate(1, 1.5)"
-                      />
-                      {/* Warm brushed brass / cream-gold wire clip */}
-                      <Path
-                        d="M 8 10 L 8 42 C 8 48.5 18 48.5 18 42 L 18 16 C 18 11.5 11.5 11.5 11.5 16 L 11.5 39"
-                        fill="none"
-                        stroke="#E5E0D5"
-                        strokeWidth={3.6}
-                        strokeLinecap="round"
-                      />
-                      <Path
-                        d="M 8 10 L 8 42 C 8 48.5 18 48.5 18 42 L 18 16 C 18 11.5 11.5 11.5 11.5 16 L 11.5 39"
-                        fill="none"
-                        stroke="#FFFFFF"
-                        strokeWidth={1.3}
-                        strokeLinecap="round"
-                        opacity={0.85}
-                      />
-                    </Svg>
-
-                    {/* Cute round avatar charm sitting on top of the paperclip */}
-                    <View style={styles.paperclipCharm}>
-                      <View style={styles.photoCornerClipAvatars}>
-                        {currentMoment.taggedFriends.slice(0, 2).map((t, idx) =>
-                          t.avatar ? (
-                            <Image
-                              key={t.id || t.handle}
-                              source={{ uri: t.avatar }}
-                              style={[
-                                styles.paperclipAvatar,
-                                idx > 0 && { marginLeft: -10 },
-                              ]}
-                            />
-                          ) : (
-                            <View
-                              key={t.id || t.handle}
-                              style={[
-                                styles.paperclipAvatar,
-                                styles.polaroidWashiAvatarFallback,
-                                idx > 0 && { marginLeft: -10 },
-                              ]}
-                            >
-                              <Text style={styles.photoCornerClipInitial}>
-                                {(t.name || t.handle || '?').charAt(0).toUpperCase()}
-                              </Text>
-                            </View>
-                          )
-                        )}
-                        {currentMoment.taggedFriends.length > 2 && (
-                          <View style={styles.photoCornerClipCountBadge}>
-                            <Text style={styles.photoCornerClipCountText}>
-                              +{currentMoment.taggedFriends.length - 2}
-                            </Text>
-                          </View>
-                        )}
-                      </View>
-                    </View>
-                  </TouchableOpacity>
-                </RNAnimated.View>
-              )}
             </RNAnimated.View>
+
+            {/* Pinterest-Style Brass & Porcelain-Enamel Bookmark Charm Clip (sibling avoids Android top-edge clipping!) */}
+            {currentMoment?.taggedFriends && currentMoment.taggedFriends.length > 0 && (
+              <RNAnimated.View
+                pointerEvents="box-none"
+                style={[
+                  styles.paperclipAnchor,
+                  {
+                    opacity: cardOpacity,
+                    transform: [
+                      { translateX: cardTranslateX },
+                      { scale: cardScale },
+                      { translateY: clipPullY },
+                      {
+                        rotate: clipWiggle.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: ['6deg', '-6deg'],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <TouchableOpacity
+                  activeOpacity={0.94}
+                  onPress={() => handleClipBookmarkPress(currentMoment)}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  accessibilityLabel="Pull bookmark charm to view tagged friends"
+                >
+                  <BookmarkCharmClip
+                    taggedFriends={currentMoment.taggedFriends}
+                    idPrefix={`deck_${currentMoment.id}`}
+                  />
+                </TouchableOpacity>
+              </RNAnimated.View>
+            )}
           </View>
 
           {/* 3. Author Pill & Outside Location + Caption */}
@@ -3604,39 +3541,24 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                     resizeMode="cover"
                   />
                 ) : null}
-                {exportM?.taggedFriends && exportM.taggedFriends.length > 0 && (
-                  <View
-                    style={{
-                      position: 'absolute',
-                      bottom: 10,
-                      right: 10,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 4,
-                      backgroundColor: 'rgba(255, 253, 249, 0.92)',
-                      paddingHorizontal: 8,
-                      paddingVertical: 3.5,
-                      borderRadius: 999,
-                      borderWidth: 1,
-                      borderColor: 'rgba(24, 24, 27, 0.08)',
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 10.5,
-                        fontWeight: '700',
-                        color: '#27272A',
-                        letterSpacing: -0.1,
-                      }}
-                    >
-                      with @{String(exportM.taggedFriends[0].handle || exportM.taggedFriends[0].name).replace(/^@+/, '')}
-                      {exportM.taggedFriends.length > 1
-                        ? ` +${exportM.taggedFriends.length - 1}`
-                        : ''}
-                    </Text>
-                  </View>
-                )}
               </View>
+              {exportM?.taggedFriends && exportM.taggedFriends.length > 0 && (
+                <View
+                  style={{
+                    position: 'absolute',
+                    top: 6,
+                    right: 16,
+                    transform: [{ rotate: '6deg' }],
+                    zIndex: 10,
+                  }}
+                >
+                  <BookmarkCharmClip
+                    taggedFriends={exportM.taggedFriends}
+                    idPrefix="story_export"
+                    scale={0.8}
+                  />
+                </View>
+              )}
               <View
                 style={{
                   position: 'absolute',
@@ -3801,7 +3723,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'flex-start',
     alignItems: 'center',
-    paddingTop: 8,
+    paddingTop: 18,
     paddingBottom: 2,
   },
   stackStageWrapper: {
@@ -4073,10 +3995,10 @@ const styles = StyleSheet.create({
   },
   paperclipAnchor: {
     position: 'absolute',
-    top: 4,
+    top: -18,
     right: 20,
-    zIndex: 50,
-    elevation: 12,
+    zIndex: 60,
+    elevation: 18,
   },
   paperclipTouchable: {
     alignItems: 'center',

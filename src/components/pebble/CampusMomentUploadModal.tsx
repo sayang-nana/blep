@@ -28,6 +28,7 @@ import Svg, { Path, Rect } from 'react-native-svg';
 import { useVaultStore } from '../../store/vaultStore';
 import { lookupProfileExactByHandle } from '../../services/backendService';
 import type { PebbleTaggedFriend } from '../../types/pebble';
+import { BookmarkCharmClip } from './BookmarkCharmClip';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -865,40 +866,14 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                     </View>
                   )}
 
-                  {/* Live Photo-Corner Avatar Clip Preview */}
+                  {/* Live Pinterest Bookmark Charm Clip Preview */}
                   {taggedFriends.length > 0 && (
-                    <View style={styles.previewWashiTag}>
-                      <View style={styles.previewWashiAvatars}>
-                        {taggedFriends.slice(0, 2).map((t, idx) =>
-                          t.avatar ? (
-                            <Image
-                              key={t.id || t.handle}
-                              source={{ uri: t.avatar }}
-                              style={[styles.previewWashiAvatar, idx > 0 && { marginLeft: -8 }]}
-                            />
-                          ) : (
-                            <View
-                              key={t.id || t.handle}
-                              style={[
-                                styles.previewWashiAvatar,
-                                styles.previewWashiAvatarFallback,
-                                idx > 0 && { marginLeft: -8 },
-                              ]}
-                            >
-                              <Text style={styles.previewWashiAvatarInitial}>
-                                {(t.name || t.handle || '?').charAt(0).toUpperCase()}
-                              </Text>
-                            </View>
-                          )
-                        )}
-                        {taggedFriends.length > 2 && (
-                          <View style={styles.previewClipCountBadge}>
-                            <Text style={styles.previewClipCountText}>
-                              +{taggedFriends.length - 2}
-                            </Text>
-                          </View>
-                        )}
-                      </View>
+                    <View style={styles.previewWashiTag} pointerEvents="none">
+                      <BookmarkCharmClip
+                        taggedFriends={taggedFriends}
+                        idPrefix="upload_preview"
+                        scale={0.78}
+                      />
                     </View>
                   )}
                   </View>
@@ -1830,21 +1805,10 @@ const styles = StyleSheet.create({
   },
   previewWashiTag: {
     position: 'absolute',
-    top: 10,
-    right: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 3.5,
-    paddingVertical: 3.5,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(24, 24, 27, 0.08)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.14,
-    shadowRadius: 6,
-    elevation: 5,
+    top: 4,
+    right: 12,
+    transform: [{ rotate: '6deg' }],
+    zIndex: 30,
   },
   previewWashiAvatars: {
     flexDirection: 'row',

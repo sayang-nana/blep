@@ -191,10 +191,14 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
   onSubmit,
 }) => {
   const insets = useSafeAreaInsets();
-  const { width: winW, height: winH } = useWindowDimensions();
-  const availForPreviewH = Math.max(220, winH - insets.top - insets.bottom - 418);
-  const previewW = Math.min(Math.round(winW - 44), Math.round(availForPreviewH * (4 / 5)), 340);
-  const previewH = Math.round(previewW * (5 / 4));
+  const { width: winW } = useWindowDimensions();
+  const [previewSlotSize, setPreviewSlotSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const maxPreviewW = Math.max(180, winW - 44);
+  const previewH =
+    previewSlotSize.h > 0
+      ? Math.max(160, Math.min(previewSlotSize.h - 8, Math.round(maxPreviewW * (5 / 4))))
+      : 280;
+  const previewW = Math.round(previewH * (4 / 5));
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [micPermission, requestMicPermission] = useMicrophonePermissions();
 
@@ -816,18 +820,23 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                 </TouchableOpacity>
               </View>
 
-              <ScrollView
-                ref={reviewScrollRef}
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={[
-                  styles.reviewScrollContent,
-                  { paddingBottom: 14 + (Platform.OS === 'android' ? keyboardHeight : 0) },
+              <View
+                style={[
+                  styles.reviewBodyFlex,
+                  { paddingBottom: keyboardHeight > 0 && Platform.OS === 'android' ? keyboardHeight : 0 },
                 ]}
-                keyboardShouldPersistTaps="handled"
-                keyboardDismissMode="on-drag"
               >
-                {/* Responsive 4:5 Squircle Pebble Preview (fills space proportionally on every screen) */}
-                <View style={[styles.pebblePreviewCard, { width: previewW, height: previewH }]}>
+                {/* Exact flex slot: auto-fills ALL remaining space with zero gap & zero scroll */}
+                <View
+                  style={styles.previewFlexSlot}
+                  onLayout={(e) => {
+                    const { width, height } = e.nativeEvent.layout;
+                    if (height > 0 && Math.abs(height - previewSlotSize.h) > 2) {
+                      setPreviewSlotSize({ w: width, h: height });
+                    }
+                  }}
+                >
+                  <View style={[styles.pebblePreviewCard, { width: previewW, height: previewH }]}>
                   {capturedMedia.mediaType === 'video' ? (
                     <Video
                       source={{ uri: capturedMedia.uri }}
@@ -889,6 +898,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                       </Text>
                     </View>
                   )}
+                  </View>
                 </View>
 
                 {/* Washi-Tape "With" Friend Tagger (+ Tag anyone by @username!) */}
@@ -1067,7 +1077,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                     </Text>
                   </TouchableOpacity>
                 </View>
-              </ScrollView>
+              </View>
 
               {/* Pinned Safe-Area Footer so Drop button NEVER hides behind Android nav bar */}
               <View style={[styles.reviewFooter, { paddingBottom: Math.max(insets.bottom, 16) + 10 }]}>
@@ -1566,10 +1576,19 @@ const styles = StyleSheet.create({
     color: '#18181B',
     letterSpacing: -0.2,
   },
-  reviewScrollContent: {
+  reviewBodyFlex: {
+    flex: 1,
     paddingHorizontal: 20,
-    paddingTop: 10,
+    paddingTop: 6,
+    paddingBottom: 10,
+  },
+  previewFlexSlot: {
+    flex: 1,
+    width: '100%',
     alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+    minHeight: 160,
   },
   reviewFooter: {
     paddingHorizontal: 20,
@@ -1579,9 +1598,9 @@ const styles = StyleSheet.create({
     borderTopColor: '#F4F4F5',
   },
 
-  // Responsive 4:5 Squircle Preview Card (dimensions set dynamically via useWindowDimensions)
+  // Exact auto-fitted 4:5 Squircle Preview Card
   pebblePreviewCard: {
-    borderRadius: 30,
+    borderRadius: 28,
     overflow: 'hidden',
     backgroundColor: '#000000',
     shadowColor: '#18181B',
@@ -1590,7 +1609,6 @@ const styles = StyleSheet.create({
     shadowRadius: 18,
     elevation: 6,
     position: 'relative',
-    marginBottom: 16,
   },
   previewMedia: {
     width: '100%',

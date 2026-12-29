@@ -1904,48 +1904,6 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                   </TouchableOpacity>
                 </View>
               )}
-
-              {/* Signature Washi-Tape "w/ friend" Polaroid Tag */}
-              {currentMoment?.taggedFriends && currentMoment.taggedFriends.length > 0 && (
-                <TouchableOpacity
-                  activeOpacity={0.86}
-                  onPress={() => {
-                    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
-                    setTaggedMomentForSheet(currentMoment);
-                  }}
-                  style={styles.polaroidWashiTag}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <View style={styles.polaroidWashiAvatars}>
-                    {currentMoment.taggedFriends.slice(0, 2).map((t, idx) =>
-                      t.avatar ? (
-                        <Image
-                          key={t.id || t.handle}
-                          source={{ uri: t.avatar }}
-                          style={[styles.polaroidWashiAvatar, idx > 0 && { marginLeft: -6 }]}
-                        />
-                      ) : (
-                        <View
-                          key={t.id || t.handle}
-                          style={[
-                            styles.polaroidWashiAvatar,
-                            styles.polaroidWashiAvatarFallback,
-                            idx > 0 && { marginLeft: -6 },
-                          ]}
-                        >
-                          <Text style={styles.polaroidWashiAvatarInitial}>
-                            {(t.name || t.handle || '?').charAt(0).toUpperCase()}
-                          </Text>
-                        </View>
-                      )
-                    )}
-                  </View>
-                  <Text numberOfLines={1} style={styles.polaroidWashiText}>
-                    w/ {(currentMoment.taggedFriends[0].handle || currentMoment.taggedFriends[0].name).toLowerCase()}
-                    {currentMoment.taggedFriends.length > 1 ? ` +${currentMoment.taggedFriends.length - 1}` : ''}
-                  </Text>
-                </TouchableOpacity>
-              )}
               </View>
 
               {IS_POLAROID && currentMoment && (() => {
@@ -1954,9 +1912,10 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                 const showLoc = Boolean(locStr && locStr.toLowerCase() !== 'unknown');
                 const locHasEmoji = showLoc && /^\p{Extended_Pictographic}/u.test(locStr);
                 const capText = currentMoment.caption ? currentMoment.caption.trim() : '';
+                const tagged = currentMoment.taggedFriends || [];
                 return (
-                  <View style={styles.polaroidChinCol} pointerEvents="none">
-                    <View style={styles.polaroidChinLine}>
+                  <View style={styles.polaroidChinCol} pointerEvents="box-none">
+                    <View style={styles.polaroidChinLine} pointerEvents="none">
                       <Text numberOfLines={1} style={styles.polaroidChinCaption}>
                         {capText || 'lately'}
                       </Text>
@@ -1968,19 +1927,60 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                       )}
                     </View>
                     <View style={styles.polaroidChinLine}>
-                      {showLoc ? (
-                        <View style={styles.polaroidChinLocRow}>
-                          {!locHasEmoji && (
-                            <Ionicons name="location-sharp" size={10} color="#A1A1AA" />
-                          )}
-                          <Text numberOfLines={1} style={styles.polaroidChinMetaText}>
-                            {locStr}
-                          </Text>
-                        </View>
-                      ) : (
-                        <View />
-                      )}
-                      <Text style={styles.polaroidChinStamp}>ble;p</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
+                        {showLoc && (
+                          <View style={styles.polaroidChinLocRow} pointerEvents="none">
+                            {!locHasEmoji && (
+                              <Ionicons name="location-sharp" size={10} color="#A1A1AA" />
+                            )}
+                            <Text numberOfLines={1} style={styles.polaroidChinMetaText}>
+                              {locStr}
+                            </Text>
+                          </View>
+                        )}
+                        {tagged.length > 0 && (
+                          <TouchableOpacity
+                            activeOpacity={0.75}
+                            onPress={() => {
+                              try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+                              setTaggedMomentForSheet(currentMoment);
+                            }}
+                            style={styles.chinWithBtn}
+                            hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
+                          >
+                            <View style={styles.polaroidWashiAvatars}>
+                              {tagged.slice(0, 2).map((t, idx) =>
+                                t.avatar ? (
+                                  <Image
+                                    key={t.id || t.handle}
+                                    source={{ uri: t.avatar }}
+                                    style={[styles.chinWithAvatar, idx > 0 && { marginLeft: -5 }]}
+                                  />
+                                ) : (
+                                  <View
+                                    key={t.id || t.handle}
+                                    style={[
+                                      styles.chinWithAvatar,
+                                      styles.polaroidWashiAvatarFallback,
+                                      idx > 0 && { marginLeft: -5 },
+                                    ]}
+                                  >
+                                    <Text style={styles.chinWithAvatarInitial}>
+                                      {(t.name || t.handle || '?').charAt(0).toUpperCase()}
+                                    </Text>
+                                  </View>
+                                )
+                              )}
+                            </View>
+                            <Text numberOfLines={1} style={styles.chinWithText}>
+                              {tagged.length === 1
+                                ? `@${String(tagged[0].handle || tagged[0].name).replace(/^@+/, '')}`
+                                : `@${String(tagged[0].handle || tagged[0].name).replace(/^@+/, '')} +${tagged.length - 1}`}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                      <Text style={styles.polaroidChinStamp} pointerEvents="none">ble;p</Text>
                     </View>
                   </View>
                 );
@@ -2021,26 +2021,10 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                   hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
                   accessibilityLabel={`View ${currentMoment.authorName}'s profile`}
                 >
-                  <View style={styles.authorPillAvatarStack}>
-                    <Image
-                      source={{ uri: getLiveMomentAvatar(currentMoment) }}
-                      style={styles.authorPillAvatar}
-                    />
-                    {currentMoment.taggedFriends && currentMoment.taggedFriends.length > 0 && (
-                      currentMoment.taggedFriends[0].avatar ? (
-                        <Image
-                          source={{ uri: currentMoment.taggedFriends[0].avatar }}
-                          style={[styles.authorPillAvatar, styles.authorPillCoAvatar]}
-                        />
-                      ) : (
-                        <View style={[styles.authorPillAvatar, styles.authorPillCoAvatar, styles.polaroidWashiAvatarFallback]}>
-                          <Text style={styles.polaroidWashiAvatarInitial}>
-                            {(currentMoment.taggedFriends[0].name || currentMoment.taggedFriends[0].handle || '?').charAt(0).toUpperCase()}
-                          </Text>
-                        </View>
-                      )
-                    )}
-                  </View>
+                  <Image
+                    source={{ uri: getLiveMomentAvatar(currentMoment) }}
+                    style={styles.authorPillAvatar}
+                  />
                   <View style={styles.authorInfoCol}>
                     <View style={styles.authorNameRow}>
                       <Text numberOfLines={1} ellipsizeMode="tail" style={styles.authorPillText}>
@@ -3019,7 +3003,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
           />
           <View style={styles.withSheetCard}>
             <View style={styles.withSheetHeader}>
-              <Text style={styles.withSheetTitle}>in this moment</Text>
+              <Text style={styles.withSheetTitle}>With</Text>
               <TouchableOpacity
                 onPress={() => setTaggedMomentForSheet(null)}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -3532,25 +3516,23 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                       flexDirection: 'row',
                       alignItems: 'center',
                       gap: 4,
-                      backgroundColor: 'rgba(255, 252, 244, 0.94)',
-                      paddingLeft: 5,
-                      paddingRight: 9,
-                      paddingVertical: 3,
-                      borderRadius: 5,
+                      backgroundColor: 'rgba(255, 253, 249, 0.92)',
+                      paddingHorizontal: 8,
+                      paddingVertical: 3.5,
+                      borderRadius: 999,
                       borderWidth: 1,
                       borderColor: 'rgba(24, 24, 27, 0.08)',
-                      transform: [{ rotate: '-3.5deg' }],
                     }}
                   >
                     <Text
                       style={{
-                        fontFamily: 'Caveat_700Bold',
-                        fontSize: 13.5,
-                        color: '#18181B',
-                        lineHeight: 15,
+                        fontSize: 10.5,
+                        fontWeight: '700',
+                        color: '#27272A',
+                        letterSpacing: -0.1,
                       }}
                     >
-                      w/ {(exportM.taggedFriends[0].handle || exportM.taggedFriends[0].name).toLowerCase()}
+                      with @{String(exportM.taggedFriends[0].handle || exportM.taggedFriends[0].name).replace(/^@+/, '')}
                       {exportM.taggedFriends.length > 1
                         ? ` +${exportM.taggedFriends.length - 1}`
                         : ''}
@@ -3992,6 +3974,30 @@ const styles = StyleSheet.create({
     elevation: 6,
     zIndex: 40,
   },
+  chinWithBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flexShrink: 1,
+  },
+  chinWithAvatar: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 1.2,
+    borderColor: '#FFFDF9',
+  },
+  chinWithAvatarInitial: {
+    color: '#FFFFFF',
+    fontSize: 8,
+    fontWeight: '800',
+  },
+  chinWithText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#71717A',
+    letterSpacing: -0.1,
+  },
   polaroidWashiAvatars: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -4047,9 +4053,10 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   withSheetTitle: {
-    fontFamily: 'Caveat_700Bold',
-    fontSize: 22,
+    fontSize: 16,
+    fontWeight: '800',
     color: '#18181B',
+    letterSpacing: -0.2,
   },
   withSheetRow: {
     flexDirection: 'row',

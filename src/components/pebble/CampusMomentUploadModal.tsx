@@ -893,7 +893,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                         )}
                       </View>
                       <Text style={styles.previewWashiText}>
-                        w/ {(taggedFriends[0].handle || taggedFriends[0].name).toLowerCase()}
+                        @{String(taggedFriends[0].handle || taggedFriends[0].name).replace(/^@+/, '')}
                         {taggedFriends.length > 1 ? ` +${taggedFriends.length - 1}` : ''}
                       </Text>
                     </View>
@@ -1832,17 +1832,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(255, 252, 244, 0.94)',
+    backgroundColor: 'rgba(255, 253, 249, 0.94)',
     paddingLeft: 5,
     paddingRight: 10,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: 'rgba(24, 24, 27, 0.08)',
-    transform: [{ rotate: '-3.5deg' }],
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.14,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
     shadowRadius: 6,
     elevation: 4,
   },
@@ -1868,10 +1867,10 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   previewWashiText: {
-    fontFamily: 'Caveat_700Bold',
-    fontSize: 15,
+    fontSize: 12,
+    fontWeight: '700',
     color: '#18181B',
-    lineHeight: 17,
+    letterSpacing: -0.1,
   },
   withSection: {
     width: '100%',

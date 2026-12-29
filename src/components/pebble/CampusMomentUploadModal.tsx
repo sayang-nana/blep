@@ -25,6 +25,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Video, ResizeMode } from '../quad/SafeVideo';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { useVaultStore } from '../../store/vaultStore';
+import { lookupProfileExactByHandle } from '../../services/backendService';
 import type { PebbleTaggedFriend } from '../../types/pebble';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -248,9 +249,75 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
       return [...prev, friend];
     });
   };
+
+  const displayTagCandidates = useMemo<PebbleTaggedFriend[]>(() => {
+    const seen = new Set<string>();
+    const out: PebbleTaggedFriend[] = [];
+    // Show any custom-tagged non-friends first so they stay visibly selected
+    for (const t of taggedFriends) {
+      const key = (t.id || t.handle).toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push(t);
+    }
+    for (const f of availableFriends) {
+      const key = (f.id || f.handle).toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push(f);
+    }
+    return out;
+  }, [taggedFriends, availableFriends]);
+
+  const handleLookupAndTag = async () => {
+    const cleaned = tagInput.trim().replace(/^@+/, '');
+    if (cleaned.length < 2) {
+      setTagError('Enter an exact @username.');
+      return;
+    }
+    setTagError(null);
+    setIsTagSearching(true);
+    try {
+      const match = await lookupProfileExactByHandle(cleaned);
+      if (!match) {
+        setTagError(`No user found for "@${cleaned}".`);
+        return;
+      }
+      if (
+        (currentUserId && match.id === currentUserId) ||
+        match.username.toLowerCase() === (userProfile?.username || '').replace(/^@+/, '').toLowerCase()
+      ) {
+        setTagError("That's you!");
+        return;
+      }
+      const nextFriend: PebbleTaggedFriend = {
+        id: match.id,
+        name: match.name,
+        handle: match.username,
+        avatar: match.avatarUri,
+        department: match.department,
+      };
+      setTaggedFriends((prev) => {
+        const exists = prev.some((t) => t.id === nextFriend.id || t.handle === nextFriend.handle);
+        if (exists) return prev;
+        if (prev.length >= 3) return [...prev.slice(1), nextFriend];
+        return [...prev, nextFriend];
+      });
+      try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+      setTagInput('');
+      setTagError(null);
+      setIsTagModalOpen(false);
+    } finally {
+      setIsTagSearching(false);
+    }
+  };
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
   const [isCustomSpotModalOpen, setIsCustomSpotModalOpen] = useState(false);
   const [customSpotInput, setCustomSpotInput] = useState('');
+  const [isTagModalOpen, setIsTagModalOpen] = useState(false);
+  const [tagInput, setTagInput] = useState('');
+  const [isTagSearching, setIsTagSearching] = useState(false);
+  const [tagError, setTagError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const reviewScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -749,7 +816,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={[
                   styles.reviewScrollContent,
-                  { paddingBottom: Math.max(insets.bottom, 20) + 48 + (Platform.OS === 'android' ? keyboardHeight : 0) },
+                  { paddingBottom: 14 + (Platform.OS === 'android' ? keyboardHeight : 0) },
                 ]}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
@@ -819,62 +886,75 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                   )}
                 </View>
 
-                {/* Washi-Tape "With" Friend Tagger (zero @mention caption clutter!) */}
-                {availableFriends.length > 0 && (
-                  <View style={styles.withSection}>
-                    <View style={styles.withLabelRow}>
-                      <Text style={[styles.sectionLabel, styles.withSectionLabel]}>With</Text>
-                      <Text style={styles.withCountHint}>
-                        {taggedFriends.length > 0 ? `${taggedFriends.length}/3 on Polaroid` : 'Optional · up to 3'}
-                      </Text>
-                    </View>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={styles.withScrollRow}
-                    >
-                      {availableFriends.map((friend) => {
-                        const selected = taggedFriends.some(
-                          (t) => t.id === friend.id || t.handle === friend.handle
-                        );
-                        return (
-                          <TouchableOpacity
-                            key={friend.id || friend.handle}
-                            activeOpacity={0.78}
-                            onPress={() => toggleTaggedFriend(friend)}
-                            style={[styles.withFriendChip, selected && styles.withFriendChipActive]}
-                          >
-                            <View style={styles.withChipAvatarWrap}>
-                              {friend.avatar ? (
-                                <Image source={{ uri: friend.avatar }} style={styles.withChipAvatar} />
-                              ) : (
-                                <View style={[styles.withChipAvatar, styles.withChipAvatarFallback]}>
-                                  <Text style={styles.withChipAvatarInitial}>
-                                    {(friend.name || friend.handle || '?').charAt(0).toUpperCase()}
-                                  </Text>
-                                </View>
-                              )}
-                              {selected && (
-                                <View style={styles.withChipCheck}>
-                                  <Ionicons name="checkmark" size={8} color="#FFFFFF" />
-                                </View>
-                              )}
-                            </View>
-                            <Text
-                              numberOfLines={1}
-                              style={[
-                                styles.withChipName,
-                                selected && styles.withChipNameActive,
-                              ]}
-                            >
-                              {friend.handle || friend.name}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </ScrollView>
+                {/* Washi-Tape "With" Friend Tagger (+ Tag anyone by @username!) */}
+                <View style={styles.withSection}>
+                  <View style={styles.withLabelRow}>
+                    <Text style={[styles.sectionLabel, styles.withSectionLabel]}>With</Text>
+                    <Text style={styles.withCountHint}>
+                      {taggedFriends.length > 0 ? `${taggedFriends.length}/3 on Polaroid` : 'Optional · up to 3'}
+                    </Text>
                   </View>
-                )}
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.withScrollRow}
+                  >
+                    {/* + Tag anyone (even non-friends / cross-campus) */}
+                    <TouchableOpacity
+                      activeOpacity={0.75}
+                      onPress={() => {
+                        setTagError(null);
+                        setTagInput('');
+                        setIsTagModalOpen(true);
+                      }}
+                      style={styles.customSpotPill}
+                    >
+                      <Ionicons name="add" size={14} color="#18181B" />
+                      <Text style={styles.customSpotPillText}>Tag</Text>
+                    </TouchableOpacity>
+
+                    {displayTagCandidates.map((friend) => {
+                      const selected = taggedFriends.some(
+                        (t) => t.id === friend.id || t.handle === friend.handle
+                      );
+                      return (
+                        <TouchableOpacity
+                          key={friend.id || friend.handle}
+                          activeOpacity={0.78}
+                          onPress={() => toggleTaggedFriend(friend)}
+                          style={[styles.withFriendChip, selected && styles.withFriendChipActive]}
+                        >
+                          <View style={styles.withChipAvatarWrap}>
+                            {friend.avatar ? (
+                              <Image source={{ uri: friend.avatar }} style={styles.withChipAvatar} />
+                            ) : (
+                              <View style={[styles.withChipAvatar, styles.withChipAvatarFallback]}>
+                                <Text style={styles.withChipAvatarInitial}>
+                                  {(friend.name || friend.handle || '?').charAt(0).toUpperCase()}
+                                </Text>
+                              </View>
+                            )}
+                            {selected && (
+                              <View style={styles.withChipCheck}>
+                                <Ionicons name="checkmark" size={8} color="#FFFFFF" />
+                              </View>
+                            )}
+                          </View>
+                          <Text
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                            style={[
+                              styles.withChipName,
+                              selected && styles.withChipNameActive,
+                            ]}
+                          >
+                            {friend.handle || friend.name}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
 
                 {/* Campus Spot / Location Pills */}
                 <View style={styles.locationSection}>
@@ -942,7 +1022,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                 </View>
 
                 {/* Audience Toggle: Campus vs Friends Only */}
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 0, marginBottom: 20 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 0, marginBottom: 6 }}>
                   <TouchableOpacity
                     activeOpacity={0.8}
                     onPress={() => setAudience('campus')}
@@ -982,8 +1062,10 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                     </Text>
                   </TouchableOpacity>
                 </View>
+              </ScrollView>
 
-                {/* Primary Action Button: "Drop to Lately ✨" */}
+              {/* Pinned Safe-Area Footer so Drop button NEVER hides behind Android nav bar */}
+              <View style={[styles.reviewFooter, { paddingBottom: Math.max(insets.bottom, 16) + 10 }]}>
                 <TouchableOpacity
                   activeOpacity={0.88}
                   disabled={isSubmitting}
@@ -1009,10 +1091,72 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                     )}
                   </LinearGradient>
                 </TouchableOpacity>
-              </ScrollView>
+              </View>
             </View>
           </KeyboardAvoidingView>
         )}
+
+        {/* Tag Anyone by exact @username Modal (classmates & cross-campus) */}
+        <Modal
+          visible={isTagModalOpen}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={() => setIsTagModalOpen(false)}
+        >
+          <TouchableWithoutFeedback onPress={() => setIsTagModalOpen(false)}>
+            <View style={styles.customSpotBackdrop}>
+              <TouchableWithoutFeedback>
+                <View style={styles.customSpotCard}>
+                  <Text style={styles.customSpotTitle}>Tag someone</Text>
+                  <Text style={styles.customSpotSub}>
+                    Enter an exact @username (any campus).
+                  </Text>
+                  <TextInput
+                    value={tagInput}
+                    onChangeText={(t) => {
+                      setTagInput(t.replace(/^@+/, ''));
+                      setTagError(null);
+                    }}
+                    placeholder="username"
+                    placeholderTextColor="#A1A1AA"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    autoFocus
+                    returnKeyType="done"
+                    onSubmitEditing={handleLookupAndTag}
+                    style={[styles.customSpotInput, tagError ? { marginBottom: 8 } : null]}
+                  />
+                  {tagError && (
+                    <Text style={{ fontSize: 12, color: '#DC2626', fontWeight: '600', marginBottom: 12 }}>
+                      {tagError}
+                    </Text>
+                  )}
+                  <View style={styles.customSpotBtnRow}>
+                    <TouchableOpacity
+                      activeOpacity={0.75}
+                      onPress={() => setIsTagModalOpen(false)}
+                      style={styles.customSpotCancelBtn}
+                    >
+                      <Text style={styles.customSpotCancelText}>Cancel</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      disabled={isTagSearching}
+                      onPress={handleLookupAndTag}
+                      style={styles.customSpotSaveBtn}
+                    >
+                      {isTagSearching ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <Text style={styles.customSpotSaveText}>Tag</Text>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </TouchableWithoutFeedback>
+            </View>
+          </TouchableWithoutFeedback>
+        </Modal>
 
         {/* Custom Campus Spot Input Modal */}
         <Modal
@@ -1418,24 +1562,32 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   reviewScrollContent: {
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingTop: 10,
     alignItems: 'center',
   },
+  reviewFooter: {
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#F4F4F5',
+  },
 
-  // 4:5 Squircle Preview Card (Matches Viewfinder Dimensions 1:1)
+  // Compact 4:5 Squircle Preview Card (fits cleanly on 1 screen with zero scroll)
   pebblePreviewCard: {
-    width: VIEWFINDER_WIDTH,
-    height: VIEWFINDER_HEIGHT,
-    borderRadius: 36,
+    width: Math.min(Math.round(SCREEN_WIDTH * 0.64), 248),
+    aspectRatio: 4 / 5,
+    borderRadius: 28,
     overflow: 'hidden',
     backgroundColor: '#000000',
     shadowColor: '#18181B',
-    shadowOffset: { width: 0, height: 10 },
+    shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.14,
-    shadowRadius: 20,
+    shadowRadius: 18,
     elevation: 6,
     position: 'relative',
-    marginBottom: 20,
+    marginBottom: 14,
   },
   previewMedia: {
     width: '100%',
@@ -1474,7 +1626,7 @@ const styles = StyleSheet.create({
   // Location Pills
   locationSection: {
     width: '100%',
-    marginBottom: 18,
+    marginBottom: 12,
   },
   locationScrollRow: {
     flexDirection: 'row',
@@ -1702,7 +1854,7 @@ const styles = StyleSheet.create({
   },
   withSection: {
     width: '100%',
-    marginBottom: 16,
+    marginBottom: 12,
   },
   withLabelRow: {
     flexDirection: 'row',

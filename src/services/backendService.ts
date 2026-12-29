@@ -2150,33 +2150,101 @@ export async function addPebbleComment(params: {
 
     const targetAuthorId = dropRow?.author_id || params.dropAuthorId || '';
     const targetAuthorHandle = dropRow?.author_handle || '';
-    if ((!insertErr || savedRow) && (targetAuthorId || targetAuthorHandle)) {
-      let resolvedRecipientId = targetAuthorId;
-      if ((!resolvedRecipientId || resolvedRecipientId.startsWith('user-')) && targetAuthorHandle) {
-        const cleanAuthorH = String(targetAuthorHandle).replace(/^@/, '').trim().toLowerCase();
-        if (cleanAuthorH) {
-          const { data: recProf } = await supabase
-            .from('profiles')
-            .select('id')
-            .eq('campus_id', campusId)
-            .ilike('username', cleanAuthorH)
-            .maybeSingle();
-          if (recProf?.id) resolvedRecipientId = recProf.id;
+    const previewUri = dropRow?.thumbnail_uri || dropRow?.media_uri || params.dropPreviewUri || undefined;
+    const snippet = cleanBody.length > 48 ? `${cleanBody.slice(0, 45)}...` : cleanBody;
+    const notifiedIds = new Set<string>();
+    if (params.author.id) notifiedIds.add(params.author.id);
+
+    const resolveUserIdByHandle = async (rawH: string): Promise<string> => {
+      const h = String(rawH || '').replace(/^@+/, '').trim().toLowerCase();
+      if (!h || h.length < 2) return '';
+      try {
+        const { data: recProf } = await supabase
+          .from('profiles')
+          .select('id')
+          .eq('campus_id', campusId)
+          .ilike('username', h)
+          .maybeSingle();
+        if (recProf?.id) return String(recProf.id);
+      } catch {}
+      try {
+        const { data: rpcRows } = await supabase.rpc('lookup_profile_by_qr', {
+          p_identifier: h,
+          p_campus_id: null,
+        });
+        const match = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows;
+        if (match?.id) return String(match.id);
+      } catch {}
+      return '';
+    };
+
+    if (!insertErr || savedRow) {
+      // 1. Notify the post owner
+      if (targetAuthorId || targetAuthorHandle) {
+        let resolvedRecipientId = targetAuthorId;
+        if ((!resolvedRecipientId || resolvedRecipientId.startsWith('user-')) && targetAuthorHandle) {
+          const looked = await resolveUserIdByHandle(targetAuthorHandle);
+          if (looked) resolvedRecipientId = looked;
+        }
+        if (resolvedRecipientId && !notifiedIds.has(resolvedRecipientId)) {
+          notifiedIds.add(resolvedRecipientId);
+          createCampusNotification({
+            recipientId: resolvedRecipientId,
+            actorId: params.author.id,
+            actorName: params.author.name,
+            actorHandle: cleanHandle,
+            actorAvatar: params.author.avatar,
+            type: 'pebble_comment',
+            targetId: params.dropId,
+            targetPreviewUri: previewUri,
+            message: `commented "${snippet}" on your Pebble`,
+          }).catch(() => {});
         }
       }
-      if (resolvedRecipientId && resolvedRecipientId !== params.author.id) {
-        const snippet = cleanBody.length > 48 ? `${cleanBody.slice(0, 45)}...` : cleanBody;
-        createCampusNotification({
-          recipientId: resolvedRecipientId,
-          actorId: params.author.id,
-          actorName: params.author.name,
-          actorHandle: cleanHandle,
-          actorAvatar: params.author.avatar,
-          type: 'pebble_comment',
-          targetId: params.dropId,
-          targetPreviewUri: dropRow?.thumbnail_uri || dropRow?.media_uri || params.dropPreviewUri || undefined,
-          message: `commented "${snippet}" on your Pebble`,
-        }).catch(() => {});
+
+      // 2. Notify the person being replied to + any @mentioned users (deduplicated)
+      const replyHandleClean = params.replyToHandle
+        ? params.replyToHandle.replace(/^@+/, '').trim().toLowerCase()
+        : '';
+      if (replyHandleClean && replyHandleClean !== cleanHandle) {
+        const replyRecipientId = await resolveUserIdByHandle(replyHandleClean);
+        if (replyRecipientId && !notifiedIds.has(replyRecipientId)) {
+          notifiedIds.add(replyRecipientId);
+          createCampusNotification({
+            recipientId: replyRecipientId,
+            actorId: params.author.id,
+            actorName: params.author.name,
+            actorHandle: cleanHandle,
+            actorAvatar: params.author.avatar,
+            type: 'pebble_comment',
+            targetId: params.dropId,
+            targetPreviewUri: previewUri,
+            message: `replied to your comment: "${snippet}"`,
+          }).catch(() => {});
+        }
+      }
+
+      const mentionMatches = cleanBody.match(/@([a-zA-Z0-9._-]{2,32})/g) || [];
+      const seenMentions = new Set<string>();
+      for (const rawMention of mentionMatches) {
+        const mh = rawMention.replace(/^@+/, '').toLowerCase();
+        if (!mh || mh === cleanHandle || mh === replyHandleClean || seenMentions.has(mh)) continue;
+        seenMentions.add(mh);
+        const mentionedId = await resolveUserIdByHandle(mh);
+        if (mentionedId && !notifiedIds.has(mentionedId)) {
+          notifiedIds.add(mentionedId);
+          createCampusNotification({
+            recipientId: mentionedId,
+            actorId: params.author.id,
+            actorName: params.author.name,
+            actorHandle: cleanHandle,
+            actorAvatar: params.author.avatar,
+            type: 'pebble_comment',
+            targetId: params.dropId,
+            targetPreviewUri: previewUri,
+            message: `mentioned you: "${snippet}"`,
+          }).catch(() => {});
+        }
       }
     }
 

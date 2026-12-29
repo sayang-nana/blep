@@ -533,7 +533,35 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
   const [isCommentsSheetOpen, setIsCommentsSheetOpen] = useState(false);
   const [commentInput, setCommentInput] = useState('');
   const [replyTargetHandle, setReplyTargetHandle] = useState<string | null>(null);
+  const [expandedThreadIds, setExpandedThreadIds] = useState<Record<string, boolean>>({});
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
+
+  const threadedComments = useMemo(() => {
+    const parents: Array<{ parent: PebbleComment; replies: PebbleComment[] }> = [];
+    const parentByHandle = new Map<string, { parent: PebbleComment; replies: PebbleComment[] }>();
+    // Process oldest -> newest so replies attach to the most recent parent comment by that handle
+    const chronological = [...dropComments].sort((a, b) => a.createdAt - b.createdAt);
+    for (const c of chronological) {
+      const replyHandle = (c.replyToHandle || '').replace(/^@+/, '').trim().toLowerCase();
+      const authorHandle = (c.authorHandle || '').replace(/^@+/, '').trim().toLowerCase();
+      if (replyHandle && parentByHandle.has(replyHandle)) {
+        const thread = parentByHandle.get(replyHandle)!;
+        thread.replies.push(c);
+        // Also allow chaining replies to someone who replied inside the same thread
+        if (authorHandle && !parentByHandle.has(authorHandle)) {
+          parentByHandle.set(authorHandle, thread);
+        }
+      } else {
+        const thread = { parent: c, replies: [] as PebbleComment[] };
+        parents.push(thread);
+        if (authorHandle) {
+          parentByHandle.set(authorHandle, thread);
+        }
+      }
+    }
+    // Keep newest parent comments at the top, replies oldest -> newest inside each thread
+    return parents.reverse();
+  }, [dropComments]);
   const [cycleIndex, setCycleIndex] = useState(0);
   const cycleAnim = useRef(new RNAnimated.Value(1)).current;
   const commentInputRef = useRef<any>(null);
@@ -2537,58 +2565,153 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                 </View>
               ) : (
                 <>
-                  {dropComments.map((c) => {
+                  {threadedComments.map(({ parent: c, replies }) => {
                     const curUid = useVaultStore.getState()?.currentUserId || 'user-alex';
                     const isLiked = c.likedBy.includes(curUid);
                     const cleanHandle = String(c.authorHandle || '@student').replace(/^@/, '');
+                    const isExpanded = Boolean(expandedThreadIds[c.id]);
                     return (
-                      <View key={c.id} style={styles.commentRow}>
-                        {c.authorAvatar ? (
-                          <Image source={{ uri: c.authorAvatar }} style={styles.commentAvatar} />
-                        ) : (
-                          <View style={[styles.commentAvatar, styles.cyclingPillAvatarFallback]}>
-                            <Text style={styles.cyclingPillAvatarInitial}>
-                              {cleanHandle.charAt(0).toUpperCase()}
+                      <View key={c.id}>
+                        <View style={styles.commentRow}>
+                          {c.authorAvatar ? (
+                            <Image source={{ uri: c.authorAvatar }} style={styles.commentAvatar} />
+                          ) : (
+                            <View style={[styles.commentAvatar, styles.cyclingPillAvatarFallback]}>
+                              <Text style={styles.cyclingPillAvatarInitial}>
+                                {cleanHandle.charAt(0).toUpperCase()}
+                              </Text>
+                            </View>
+                          )}
+                          <View style={styles.commentBodyCol}>
+                            <View style={styles.commentMetaRow}>
+                              <Text style={styles.commentHandle}>@{cleanHandle}</Text>
+                              <Text style={styles.commentTime}>{formatTimeAgo(c.createdAt)}</Text>
+                            </View>
+                            <Text style={styles.commentText}>
+                              {c.replyToHandle ? (
+                                <Text style={styles.commentReplyTag}>{c.replyToHandle} </Text>
+                              ) : null}
+                              {c.body}
                             </Text>
+                            <TouchableOpacity
+                              onPress={() => {
+                                setReplyTargetHandle(`@${cleanHandle}`);
+                                setExpandedThreadIds((prev) => ({ ...prev, [c.id]: true }));
+                                setTimeout(() => commentInputRef.current?.focus(), 80);
+                              }}
+                              hitSlop={{ top: 6, bottom: 6, left: 6, right: 12 }}
+                            >
+                              <Text style={styles.commentReplyBtnText}>Reply</Text>
+                            </TouchableOpacity>
                           </View>
-                        )}
-                        <View style={styles.commentBodyCol}>
-                          <View style={styles.commentMetaRow}>
-                            <Text style={styles.commentHandle}>@{cleanHandle}</Text>
-                            <Text style={styles.commentTime}>{formatTimeAgo(c.createdAt)}</Text>
-                          </View>
-                          <Text style={styles.commentText}>
-                            {c.replyToHandle ? (
-                              <Text style={styles.commentReplyTag}>{c.replyToHandle} </Text>
-                            ) : null}
-                            {c.body}
-                          </Text>
                           <TouchableOpacity
-                            onPress={() => {
-                              setReplyTargetHandle(`@${cleanHandle}`);
-                              setTimeout(() => commentInputRef.current?.focus(), 80);
-                            }}
-                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 12 }}
+                            onPress={() => handleToggleCommentLike(c.id)}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            style={styles.commentLikeCol}
                           >
-                            <Text style={styles.commentReplyBtnText}>Reply</Text>
+                            <Ionicons
+                              name={isLiked ? 'heart' : 'heart-outline'}
+                              size={16}
+                              color={isLiked ? '#F43F5E' : '#71717A'}
+                            />
+                            {c.likedBy.length > 0 && (
+                              <Text style={[styles.commentLikeCount, isLiked && { color: '#F43F5E' }]}>
+                                {c.likedBy.length}
+                              </Text>
+                            )}
                           </TouchableOpacity>
                         </View>
-                        <TouchableOpacity
-                          onPress={() => handleToggleCommentLike(c.id)}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          style={styles.commentLikeCol}
-                        >
-                          <Ionicons
-                            name={isLiked ? 'heart' : 'heart-outline'}
-                            size={16}
-                            color={isLiked ? '#F43F5E' : '#71717A'}
-                          />
-                          {c.likedBy.length > 0 && (
-                            <Text style={[styles.commentLikeCount, isLiked && { color: '#F43F5E' }]}>
-                              {c.likedBy.length}
-                            </Text>
-                          )}
-                        </TouchableOpacity>
+
+                        {replies.length > 0 && (
+                          <View style={styles.replyThreadWrap}>
+                            {!isExpanded ? (
+                              <TouchableOpacity
+                                activeOpacity={0.75}
+                                onPress={() =>
+                                  setExpandedThreadIds((prev) => ({ ...prev, [c.id]: true }))
+                                }
+                                style={styles.viewRepliesToggle}
+                              >
+                                <View style={styles.viewRepliesLine} />
+                                <Text style={styles.viewRepliesText}>
+                                  {replies.length === 1
+                                    ? 'View 1 reply'
+                                    : `View ${replies.length} replies`}
+                                </Text>
+                              </TouchableOpacity>
+                            ) : (
+                              <>
+                                {replies.map((r) => {
+                                  const rLiked = r.likedBy.includes(curUid);
+                                  const rHandle = String(r.authorHandle || '@student').replace(/^@/, '');
+                                  return (
+                                    <View key={r.id} style={styles.nestedReplyRow}>
+                                      {r.authorAvatar ? (
+                                        <Image
+                                          source={{ uri: r.authorAvatar }}
+                                          style={styles.nestedReplyAvatar}
+                                        />
+                                      ) : (
+                                        <View style={[styles.nestedReplyAvatar, styles.cyclingPillAvatarFallback]}>
+                                          <Text style={[styles.cyclingPillAvatarInitial, { fontSize: 11 }]}>
+                                            {rHandle.charAt(0).toUpperCase()}
+                                          </Text>
+                                        </View>
+                                      )}
+                                      <View style={styles.commentBodyCol}>
+                                        <View style={styles.commentMetaRow}>
+                                          <Text style={styles.commentHandle}>@{rHandle}</Text>
+                                          <Text style={styles.commentTime}>{formatTimeAgo(r.createdAt)}</Text>
+                                        </View>
+                                        <Text style={styles.commentText}>
+                                          {r.replyToHandle ? (
+                                            <Text style={styles.commentReplyTag}>{r.replyToHandle} </Text>
+                                          ) : null}
+                                          {r.body}
+                                        </Text>
+                                        <TouchableOpacity
+                                          onPress={() => {
+                                            setReplyTargetHandle(`@${rHandle}`);
+                                            setTimeout(() => commentInputRef.current?.focus(), 80);
+                                          }}
+                                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 12 }}
+                                        >
+                                          <Text style={styles.commentReplyBtnText}>Reply</Text>
+                                        </TouchableOpacity>
+                                      </View>
+                                      <TouchableOpacity
+                                        onPress={() => handleToggleCommentLike(r.id)}
+                                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                        style={styles.commentLikeCol}
+                                      >
+                                        <Ionicons
+                                          name={rLiked ? 'heart' : 'heart-outline'}
+                                          size={15}
+                                          color={rLiked ? '#F43F5E' : '#71717A'}
+                                        />
+                                        {r.likedBy.length > 0 && (
+                                          <Text style={[styles.commentLikeCount, rLiked && { color: '#F43F5E' }]}>
+                                            {r.likedBy.length}
+                                          </Text>
+                                        )}
+                                      </TouchableOpacity>
+                                    </View>
+                                  );
+                                })}
+                                <TouchableOpacity
+                                  activeOpacity={0.75}
+                                  onPress={() =>
+                                    setExpandedThreadIds((prev) => ({ ...prev, [c.id]: false }))
+                                  }
+                                  style={styles.viewRepliesToggle}
+                                >
+                                  <View style={styles.viewRepliesLine} />
+                                  <Text style={styles.viewRepliesText}>Hide replies</Text>
+                                </TouchableOpacity>
+                              </>
+                            )}
+                          </View>
+                        )}
                       </View>
                     );
                   })}
@@ -5188,6 +5311,38 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '600',
     marginTop: 2,
+  },
+  replyThreadWrap: {
+    marginLeft: 45,
+    marginTop: 8,
+    gap: 10,
+  },
+  nestedReplyRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 9,
+  },
+  nestedReplyAvatar: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    marginTop: 2,
+  },
+  viewRepliesToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  viewRepliesLine: {
+    width: 24,
+    height: 1,
+    backgroundColor: 'rgba(161, 161, 170, 0.5)',
+  },
+  viewRepliesText: {
+    color: '#A1A1AA',
+    fontSize: 11.5,
+    fontWeight: '600',
   },
   commentLikeCol: {
     alignItems: 'center',

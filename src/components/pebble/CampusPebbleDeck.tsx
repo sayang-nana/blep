@@ -2043,15 +2043,8 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                   </View>
                   <View style={styles.authorInfoCol}>
                     <View style={styles.authorNameRow}>
-                      <Text numberOfLines={1} style={styles.authorPillText}>
+                      <Text numberOfLines={1} ellipsizeMode="tail" style={styles.authorPillText}>
                         @{String(getLiveMomentHandle(currentMoment)).replace(/^@/, '')}
-                        {currentMoment.taggedFriends && currentMoment.taggedFriends.length > 0
-                          ? ` w/ @${String(currentMoment.taggedFriends[0].handle || '').replace(/^@+/, '')}${
-                              currentMoment.taggedFriends.length > 1
-                                ? ` +${currentMoment.taggedFriends.length - 1}`
-                                : ''
-                            }`
-                          : ''}
                       </Text>
                       <Text style={styles.authorTimeText}>· {formatTimeAgo(currentMoment.createdAt || currentMoment.timeAgo)}</Text>
                     </View>
@@ -3979,7 +3972,7 @@ const styles = StyleSheet.create({
   },
   polaroidWashiTag: {
     position: 'absolute',
-    bottom: 12,
+    bottom: 14,
     right: 12,
     flexDirection: 'row',
     alignItems: 'center',
@@ -4092,17 +4085,20 @@ const styles = StyleSheet.create({
   },
   authorInfoCol: {
     justifyContent: 'center',
+    flexShrink: 1,
   },
   authorNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
+    flexShrink: 1,
   },
   authorPillText: {
     fontSize: 13.5,
     fontWeight: '800',
     color: '#18181B',
     letterSpacing: -0.2,
+    flexShrink: 1,
   },
   authorTimeText: {
     fontSize: 11.5,

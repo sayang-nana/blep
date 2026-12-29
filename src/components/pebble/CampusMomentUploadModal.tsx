@@ -749,7 +749,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={[
                   styles.reviewScrollContent,
-                  { paddingBottom: insets.bottom + 24 + (Platform.OS === 'android' ? keyboardHeight : 0) },
+                  { paddingBottom: Math.max(insets.bottom, 20) + 48 + (Platform.OS === 'android' ? keyboardHeight : 0) },
                 ]}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
@@ -823,7 +823,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                 {availableFriends.length > 0 && (
                   <View style={styles.withSection}>
                     <View style={styles.withLabelRow}>
-                      <Text style={styles.sectionLabel}>With</Text>
+                      <Text style={[styles.sectionLabel, styles.withSectionLabel]}>With</Text>
                       <Text style={styles.withCountHint}>
                         {taggedFriends.length > 0 ? `${taggedFriends.length}/3 on Polaroid` : 'Optional · up to 3'}
                       </Text>
@@ -1708,12 +1708,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    width: '100%',
     marginBottom: 8,
+  },
+  withSectionLabel: {
+    width: 'auto',
+    marginBottom: 0,
+    alignSelf: 'center',
   },
   withCountHint: {
     fontSize: 11,
     fontWeight: '600',
     color: '#A1A1AA',
+    flexShrink: 0,
   },
   withScrollRow: {
     flexDirection: 'row',

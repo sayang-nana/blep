@@ -1701,7 +1701,8 @@ const styles = StyleSheet.create({
     lineHeight: 17,
   },
   withSection: {
-    marginBottom: 14,
+    width: '100%',
+    marginBottom: 16,
   },
   withLabelRow: {
     flexDirection: 'row',
@@ -1715,21 +1716,24 @@ const styles = StyleSheet.create({
     color: '#A1A1AA',
   },
   withScrollRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
+    paddingVertical: 2,
     paddingRight: 8,
   },
   withFriendChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingLeft: 4,
-    paddingRight: 11,
-    paddingVertical: 4,
+    height: 36,
+    paddingLeft: 5,
+    paddingRight: 12,
     borderRadius: 999,
     backgroundColor: '#F4F4F5',
     borderWidth: 1.2,
     borderColor: '#E4E4E7',
-    maxWidth: 140,
+    maxWidth: 160,
   },
   withFriendChipActive: {
     backgroundColor: '#18181B',

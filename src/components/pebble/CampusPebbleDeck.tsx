@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Path } from 'react-native-svg';
 import { PebbleMoment, PebbleComment, PebbleTaggedFriend } from '../../types/pebble';
 import { getStudentProfile, isCurrentUser } from '../../data/mockStudentProfiles';
 import { CampusMomentUploadModal } from './CampusMomentUploadModal';
@@ -337,6 +338,43 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
   const [isGridModalOpen, setIsGridModalOpen] = useState(false);
   const [isSnapModalOpen, setIsSnapModalOpen] = useState(false);
   const [taggedMomentForSheet, setTaggedMomentForSheet] = useState<PebbleMoment | null>(null);
+  const clipPullY = useRef(new RNAnimated.Value(0)).current;
+  const clipWiggle = useRef(new RNAnimated.Value(0)).current;
+
+  const handleClipBookmarkPress = (moment: PebbleMoment) => {
+    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+    clipPullY.setValue(0);
+    clipWiggle.setValue(0);
+    RNAnimated.sequence([
+      RNAnimated.parallel([
+        RNAnimated.timing(clipPullY, {
+          toValue: -9,
+          duration: 110,
+          useNativeDriver: true,
+        }),
+        RNAnimated.timing(clipWiggle, {
+          toValue: 1,
+          duration: 110,
+          useNativeDriver: true,
+        }),
+      ]),
+      RNAnimated.parallel([
+        RNAnimated.spring(clipPullY, {
+          toValue: 0,
+          friction: 5,
+          tension: 180,
+          useNativeDriver: true,
+        }),
+        RNAnimated.spring(clipWiggle, {
+          toValue: 0,
+          friction: 5,
+          tension: 180,
+          useNativeDriver: true,
+        }),
+      ]),
+    ]).start();
+    setTimeout(() => setTaggedMomentForSheet(moment), 130);
+  };
   const [isSharingPolaroid, setIsSharingPolaroid] = useState(false);
   const [shareTargetMoment, setShareTargetMoment] = useState<{
     id?: string;
@@ -1944,53 +1982,105 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                 );
               })()}
 
-              {/* Photo-Corner Avatar Clip (peeks off top-right edge of Polaroid frame — zero photo clutter!) */}
+              {/* Cute Paperclip Bookmark Avatar Tag (tap to tug & open With sheet) */}
               {currentMoment?.taggedFriends && currentMoment.taggedFriends.length > 0 && (
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={() => {
-                    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
-                    setTaggedMomentForSheet(currentMoment);
-                  }}
-                  style={styles.photoCornerClip}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  accessibilityLabel="View tagged friends"
+                <RNAnimated.View
+                  style={[
+                    styles.paperclipAnchor,
+                    {
+                      transform: [
+                        { translateY: clipPullY },
+                        {
+                          rotate: clipWiggle.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: ['0deg', '-7deg'],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
                 >
-                  <View style={styles.photoCornerClipAvatars}>
-                    {currentMoment.taggedFriends.slice(0, 2).map((t, idx) =>
-                      t.avatar ? (
-                        <Image
-                          key={t.id || t.handle}
-                          source={{ uri: t.avatar }}
-                          style={[
-                            styles.photoCornerClipAvatar,
-                            idx > 0 && { marginLeft: -8 },
-                          ]}
-                        />
-                      ) : (
-                        <View
-                          key={t.id || t.handle}
-                          style={[
-                            styles.photoCornerClipAvatar,
-                            styles.polaroidWashiAvatarFallback,
-                            idx > 0 && { marginLeft: -8 },
-                          ]}
-                        >
-                          <Text style={styles.photoCornerClipInitial}>
-                            {(t.name || t.handle || '?').charAt(0).toUpperCase()}
-                          </Text>
-                        </View>
-                      )
-                    )}
-                    {currentMoment.taggedFriends.length > 2 && (
-                      <View style={styles.photoCornerClipCountBadge}>
-                        <Text style={styles.photoCornerClipCountText}>
-                          +{currentMoment.taggedFriends.length - 2}
-                        </Text>
+                  <TouchableOpacity
+                    activeOpacity={0.92}
+                    onPress={() => handleClipBookmarkPress(currentMoment)}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    accessibilityLabel="Pull bookmark to view tagged friends"
+                    style={styles.paperclipTouchable}
+                  >
+                    {/* Crisp SVG wire paperclip stem sliding over the Polaroid edge */}
+                    <Svg
+                      width={26}
+                      height={54}
+                      viewBox="0 0 26 54"
+                      style={styles.paperclipSvg}
+                      pointerEvents="none"
+                    >
+                      {/* Subtle drop shadow wire */}
+                      <Path
+                        d="M 8 10 L 8 42 C 8 48.5 18 48.5 18 42 L 18 16 C 18 11.5 11.5 11.5 11.5 16 L 11.5 39"
+                        fill="none"
+                        stroke="rgba(0,0,0,0.18)"
+                        strokeWidth={4.2}
+                        strokeLinecap="round"
+                        transform="translate(1, 1.5)"
+                      />
+                      {/* Warm brushed brass / cream-gold wire clip */}
+                      <Path
+                        d="M 8 10 L 8 42 C 8 48.5 18 48.5 18 42 L 18 16 C 18 11.5 11.5 11.5 11.5 16 L 11.5 39"
+                        fill="none"
+                        stroke="#E5E0D5"
+                        strokeWidth={3.6}
+                        strokeLinecap="round"
+                      />
+                      <Path
+                        d="M 8 10 L 8 42 C 8 48.5 18 48.5 18 42 L 18 16 C 18 11.5 11.5 11.5 11.5 16 L 11.5 39"
+                        fill="none"
+                        stroke="#FFFFFF"
+                        strokeWidth={1.3}
+                        strokeLinecap="round"
+                        opacity={0.85}
+                      />
+                    </Svg>
+
+                    {/* Cute round avatar charm sitting on top of the paperclip */}
+                    <View style={styles.paperclipCharm}>
+                      <View style={styles.photoCornerClipAvatars}>
+                        {currentMoment.taggedFriends.slice(0, 2).map((t, idx) =>
+                          t.avatar ? (
+                            <Image
+                              key={t.id || t.handle}
+                              source={{ uri: t.avatar }}
+                              style={[
+                                styles.paperclipAvatar,
+                                idx > 0 && { marginLeft: -10 },
+                              ]}
+                            />
+                          ) : (
+                            <View
+                              key={t.id || t.handle}
+                              style={[
+                                styles.paperclipAvatar,
+                                styles.polaroidWashiAvatarFallback,
+                                idx > 0 && { marginLeft: -10 },
+                              ]}
+                            >
+                              <Text style={styles.photoCornerClipInitial}>
+                                {(t.name || t.handle || '?').charAt(0).toUpperCase()}
+                              </Text>
+                            </View>
+                          )
+                        )}
+                        {currentMoment.taggedFriends.length > 2 && (
+                          <View style={styles.photoCornerClipCountBadge}>
+                            <Text style={styles.photoCornerClipCountText}>
+                              +{currentMoment.taggedFriends.length - 2}
+                            </Text>
+                          </View>
+                        )}
                       </View>
-                    )}
-                  </View>
-                </TouchableOpacity>
+                    </View>
+                  </TouchableOpacity>
+                </RNAnimated.View>
               )}
             </RNAnimated.View>
           </View>
@@ -3980,6 +4070,40 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 6,
     zIndex: 40,
+  },
+  paperclipAnchor: {
+    position: 'absolute',
+    top: 4,
+    right: 20,
+    zIndex: 50,
+    elevation: 12,
+  },
+  paperclipTouchable: {
+    alignItems: 'center',
+  },
+  paperclipSvg: {
+    marginTop: 14,
+  },
+  paperclipCharm: {
+    position: 'absolute',
+    top: 0,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 999,
+    padding: 3,
+    borderWidth: 1.2,
+    borderColor: 'rgba(24, 24, 27, 0.1)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    elevation: 8,
+  },
+  paperclipAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
   },
   photoCornerClip: {
     position: 'absolute',

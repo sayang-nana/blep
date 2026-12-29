@@ -865,7 +865,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                     </View>
                   )}
 
-                  {/* Live Washi-Tape "w/ friend" Preview Stamp */}
+                  {/* Live Photo-Corner Avatar Clip Preview */}
                   {taggedFriends.length > 0 && (
                     <View style={styles.previewWashiTag}>
                       <View style={styles.previewWashiAvatars}>
@@ -874,7 +874,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                             <Image
                               key={t.id || t.handle}
                               source={{ uri: t.avatar }}
-                              style={[styles.previewWashiAvatar, idx > 0 && { marginLeft: -6 }]}
+                              style={[styles.previewWashiAvatar, idx > 0 && { marginLeft: -8 }]}
                             />
                           ) : (
                             <View
@@ -882,7 +882,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                               style={[
                                 styles.previewWashiAvatar,
                                 styles.previewWashiAvatarFallback,
-                                idx > 0 && { marginLeft: -6 },
+                                idx > 0 && { marginLeft: -8 },
                               ]}
                             >
                               <Text style={styles.previewWashiAvatarInitial}>
@@ -891,11 +891,14 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                             </View>
                           )
                         )}
+                        {taggedFriends.length > 2 && (
+                          <View style={styles.previewClipCountBadge}>
+                            <Text style={styles.previewClipCountText}>
+                              +{taggedFriends.length - 2}
+                            </Text>
+                          </View>
+                        )}
                       </View>
-                      <Text style={styles.previewWashiText}>
-                        @{String(taggedFriends[0].handle || taggedFriends[0].name).replace(/^@+/, '')}
-                        {taggedFriends.length > 1 ? ` +${taggedFriends.length - 1}` : ''}
-                      </Text>
                     </View>
                   )}
                   </View>
@@ -1827,34 +1830,48 @@ const styles = StyleSheet.create({
   },
   previewWashiTag: {
     position: 'absolute',
-    bottom: 12,
-    right: 12,
+    top: 10,
+    right: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(255, 253, 249, 0.94)',
-    paddingLeft: 5,
-    paddingRight: 10,
-    paddingVertical: 4,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 3.5,
+    paddingVertical: 3.5,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: 'rgba(24, 24, 27, 0.08)',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.14,
     shadowRadius: 6,
-    elevation: 4,
+    elevation: 5,
   },
   previewWashiAvatars: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   previewWashiAvatar: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderColor: '#FFFDF9',
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  previewClipCountBadge: {
+    marginLeft: -8,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#18181B',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewClipCountText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '800',
   },
   previewWashiAvatarFallback: {
     backgroundColor: '#18181B',

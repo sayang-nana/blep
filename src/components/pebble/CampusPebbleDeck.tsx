@@ -1912,10 +1912,9 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                 const showLoc = Boolean(locStr && locStr.toLowerCase() !== 'unknown');
                 const locHasEmoji = showLoc && /^\p{Extended_Pictographic}/u.test(locStr);
                 const capText = currentMoment.caption ? currentMoment.caption.trim() : '';
-                const tagged = currentMoment.taggedFriends || [];
                 return (
-                  <View style={styles.polaroidChinCol} pointerEvents="box-none">
-                    <View style={styles.polaroidChinLine} pointerEvents="none">
+                  <View style={styles.polaroidChinCol} pointerEvents="none">
+                    <View style={styles.polaroidChinLine}>
                       <Text numberOfLines={1} style={styles.polaroidChinCaption}>
                         {capText || 'lately'}
                       </Text>
@@ -1927,64 +1926,72 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                       )}
                     </View>
                     <View style={styles.polaroidChinLine}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
-                        {showLoc && (
-                          <View style={styles.polaroidChinLocRow} pointerEvents="none">
-                            {!locHasEmoji && (
-                              <Ionicons name="location-sharp" size={10} color="#A1A1AA" />
-                            )}
-                            <Text numberOfLines={1} style={styles.polaroidChinMetaText}>
-                              {locStr}
-                            </Text>
-                          </View>
-                        )}
-                        {tagged.length > 0 && (
-                          <TouchableOpacity
-                            activeOpacity={0.75}
-                            onPress={() => {
-                              try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
-                              setTaggedMomentForSheet(currentMoment);
-                            }}
-                            style={styles.chinWithBtn}
-                            hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
-                          >
-                            <View style={styles.polaroidWashiAvatars}>
-                              {tagged.slice(0, 2).map((t, idx) =>
-                                t.avatar ? (
-                                  <Image
-                                    key={t.id || t.handle}
-                                    source={{ uri: t.avatar }}
-                                    style={[styles.chinWithAvatar, idx > 0 && { marginLeft: -5 }]}
-                                  />
-                                ) : (
-                                  <View
-                                    key={t.id || t.handle}
-                                    style={[
-                                      styles.chinWithAvatar,
-                                      styles.polaroidWashiAvatarFallback,
-                                      idx > 0 && { marginLeft: -5 },
-                                    ]}
-                                  >
-                                    <Text style={styles.chinWithAvatarInitial}>
-                                      {(t.name || t.handle || '?').charAt(0).toUpperCase()}
-                                    </Text>
-                                  </View>
-                                )
-                              )}
-                            </View>
-                            <Text numberOfLines={1} style={styles.chinWithText}>
-                              {tagged.length === 1
-                                ? `@${String(tagged[0].handle || tagged[0].name).replace(/^@+/, '')}`
-                                : `@${String(tagged[0].handle || tagged[0].name).replace(/^@+/, '')} +${tagged.length - 1}`}
-                            </Text>
-                          </TouchableOpacity>
-                        )}
-                      </View>
-                      <Text style={styles.polaroidChinStamp} pointerEvents="none">ble;p</Text>
+                      {showLoc ? (
+                        <View style={styles.polaroidChinLocRow}>
+                          {!locHasEmoji && (
+                            <Ionicons name="location-sharp" size={10} color="#A1A1AA" />
+                          )}
+                          <Text numberOfLines={1} style={styles.polaroidChinMetaText}>
+                            {locStr}
+                          </Text>
+                        </View>
+                      ) : (
+                        <View />
+                      )}
+                      <Text style={styles.polaroidChinStamp}>ble;p</Text>
                     </View>
                   </View>
                 );
               })()}
+
+              {/* Photo-Corner Avatar Clip (peeks off top-right edge of Polaroid frame — zero photo clutter!) */}
+              {currentMoment?.taggedFriends && currentMoment.taggedFriends.length > 0 && (
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+                    setTaggedMomentForSheet(currentMoment);
+                  }}
+                  style={styles.photoCornerClip}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityLabel="View tagged friends"
+                >
+                  <View style={styles.photoCornerClipAvatars}>
+                    {currentMoment.taggedFriends.slice(0, 2).map((t, idx) =>
+                      t.avatar ? (
+                        <Image
+                          key={t.id || t.handle}
+                          source={{ uri: t.avatar }}
+                          style={[
+                            styles.photoCornerClipAvatar,
+                            idx > 0 && { marginLeft: -8 },
+                          ]}
+                        />
+                      ) : (
+                        <View
+                          key={t.id || t.handle}
+                          style={[
+                            styles.photoCornerClipAvatar,
+                            styles.polaroidWashiAvatarFallback,
+                            idx > 0 && { marginLeft: -8 },
+                          ]}
+                        >
+                          <Text style={styles.photoCornerClipInitial}>
+                            {(t.name || t.handle || '?').charAt(0).toUpperCase()}
+                          </Text>
+                        </View>
+                      )
+                    )}
+                    {currentMoment.taggedFriends.length > 2 && (
+                      <View style={styles.photoCornerClipCountBadge}>
+                        <Text style={styles.photoCornerClipCountText}>
+                          +{currentMoment.taggedFriends.length - 2}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                </TouchableOpacity>
+              )}
             </RNAnimated.View>
           </View>
 
@@ -3973,6 +3980,55 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 6,
     zIndex: 40,
+  },
+  photoCornerClip: {
+    position: 'absolute',
+    top: -15,
+    right: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 999,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(24, 24, 27, 0.08)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    elevation: 10,
+    zIndex: 45,
+  },
+  photoCornerClipAvatars: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  photoCornerClipAvatar: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  photoCornerClipInitial: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  photoCornerClipCountBadge: {
+    marginLeft: -8,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#18181B',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoCornerClipCountText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '800',
   },
   chinWithBtn: {
     flexDirection: 'row',

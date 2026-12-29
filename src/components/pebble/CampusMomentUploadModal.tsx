@@ -10,6 +10,7 @@ import {
   ScrollView,
   Platform,
   Dimensions,
+  useWindowDimensions,
   ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
@@ -190,6 +191,10 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
   onSubmit,
 }) => {
   const insets = useSafeAreaInsets();
+  const { width: winW, height: winH } = useWindowDimensions();
+  const availForPreviewH = Math.max(220, winH - insets.top - insets.bottom - 418);
+  const previewW = Math.min(Math.round(winW - 44), Math.round(availForPreviewH * (4 / 5)), 340);
+  const previewH = Math.round(previewW * (5 / 4));
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [micPermission, requestMicPermission] = useMicrophonePermissions();
 
@@ -821,8 +826,8 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
               >
-                {/* 4:5 Squircle Pebble Preview (Identical Dimensions to Viewfinder) */}
-                <View style={styles.pebblePreviewCard}>
+                {/* Responsive 4:5 Squircle Pebble Preview (fills space proportionally on every screen) */}
+                <View style={[styles.pebblePreviewCard, { width: previewW, height: previewH }]}>
                   {capturedMedia.mediaType === 'video' ? (
                     <Video
                       source={{ uri: capturedMedia.uri }}
@@ -1574,11 +1579,9 @@ const styles = StyleSheet.create({
     borderTopColor: '#F4F4F5',
   },
 
-  // Compact 4:5 Squircle Preview Card (fits cleanly on 1 screen with zero scroll)
+  // Responsive 4:5 Squircle Preview Card (dimensions set dynamically via useWindowDimensions)
   pebblePreviewCard: {
-    width: Math.min(Math.round(SCREEN_WIDTH * 0.64), 248),
-    aspectRatio: 4 / 5,
-    borderRadius: 28,
+    borderRadius: 30,
     overflow: 'hidden',
     backgroundColor: '#000000',
     shadowColor: '#18181B',
@@ -1587,7 +1590,7 @@ const styles = StyleSheet.create({
     shadowRadius: 18,
     elevation: 6,
     position: 'relative',
-    marginBottom: 14,
+    marginBottom: 16,
   },
   previewMedia: {
     width: '100%',

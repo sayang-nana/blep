@@ -26,7 +26,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
-import { PebbleMoment, PebbleComment, PebbleTaggedFriend } from '../../types/pebble';
+import { PebbleMoment, PebbleComment, PebbleTaggedFriend, PebbleClipStyle } from '../../types/pebble';
 import { getStudentProfile, isCurrentUser } from '../../data/mockStudentProfiles';
 import { CampusMomentUploadModal } from './CampusMomentUploadModal';
 import { BookmarkCharmClip } from './BookmarkCharmClip';
@@ -1394,6 +1394,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
     audience?: 'campus' | 'friends';
     location?: string;
     taggedFriends?: PebbleTaggedFriend[];
+    clipStyle?: PebbleClipStyle;
   }) => {
     setIsSnapModalOpen(false);
 
@@ -1415,6 +1416,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
       caption: data.caption || 'campus lately ✨',
       location: data.location || undefined,
       taggedFriends: data.taggedFriends,
+      clipStyle: data.clipStyle,
       createdAt: Date.now(),
       timeAgo: 'now',
       sparksCount: 1,
@@ -1438,6 +1440,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
       teaserHook: data.caption || 'Campus lately',
       location: data.location || undefined,
       taggedFriends: data.taggedFriends,
+      clipStyle: data.clipStyle,
       isReplacement: false,
     });
 
@@ -2015,6 +2018,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                 >
                   <BookmarkCharmClip
                     taggedFriends={currentMoment.taggedFriends}
+                    clipStyle={currentMoment.clipStyle}
                     idPrefix={`deck_${currentMoment.id}`}
                   />
                 </TouchableOpacity>
@@ -3554,6 +3558,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                 >
                   <BookmarkCharmClip
                     taggedFriends={exportM.taggedFriends}
+                    clipStyle={exportM.clipStyle}
                     idPrefix="story_export"
                     scale={0.8}
                   />

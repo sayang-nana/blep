@@ -3,7 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import { CampusVaultDrop } from '../types/vault';
-import { PebbleMoment, PebbleTaggedFriend } from '../types/pebble';
+import { PebbleMoment, PebbleTaggedFriend, PebbleClipStyle } from '../types/pebble';
 import { isCurrentUser, registerVaultStore } from '../data/mockStudentProfiles';
 import { isVideoUrl } from '../utils/thumbnailHelper';
 import { generateOptimizedThumbnail } from '../utils/compressMedia';
@@ -65,6 +65,7 @@ export interface ExecuteVaultDropParams {
     teaserHook?: string;
     location?: string;
     taggedFriends?: PebbleTaggedFriend[];
+    clipStyle?: PebbleClipStyle;
     isReplacement?: boolean;
     unlockPrice?: number;
 }
@@ -959,6 +960,7 @@ export const useVaultStore = create<VaultStoreState>()(
                 teaserHook,
                 location,
                 taggedFriends,
+                clipStyle,
                 isReplacement = false,
                 unlockPrice = 0,
             }) => {
@@ -987,6 +989,7 @@ export const useVaultStore = create<VaultStoreState>()(
                     caption: caption || teaserHook || 'campus lately ✨',
                     location: location || '',
                     taggedFriends: taggedFriends && taggedFriends.length > 0 ? taggedFriends : undefined,
+                    clipStyle: taggedFriends && taggedFriends.length > 0 ? (clipStyle || 'flower') : undefined,
                     createdAt: Date.now(),
                     timeAgo: 'now',
                     sparksCount: 1,

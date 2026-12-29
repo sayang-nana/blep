@@ -1,5 +1,7 @@
 export type PebbleMediaType = 'photo' | 'video';
 
+export type PebbleClipStyle = 'flower' | 'neko' | 'heart' | 'star';
+
 export interface PebbleViewer {
   id: string;
   name: string;
@@ -63,6 +65,7 @@ export interface PebbleMoment {
   reactions?: PebbleReactionsBreakdown;
   viewers?: PebbleViewer[];
   taggedFriends?: PebbleTaggedFriend[];
+  clipStyle?: PebbleClipStyle;
   hasSeen?: boolean;
   isUserPinned?: boolean;
 }

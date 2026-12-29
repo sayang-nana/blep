@@ -158,7 +158,7 @@ async function fetchLiveProfilesById(
         if (p?.id) byId.set(String(p.id), p);
       }
     }
-  } catch {}
+  } catch { }
   return byId;
 }
 
@@ -220,7 +220,7 @@ export async function fetchRemoteProfile(
         } else if (rpcRows && !Array.isArray(rpcRows)) {
           data = rpcRows;
         }
-      } catch {}
+      } catch { }
     }
 
     if (!data) return null;
@@ -420,7 +420,7 @@ export async function lookupProfileExactByHandle(rawInput: string): Promise<Exac
             (!requestedDisc || String(r.discriminator || '').trim() === requestedDisc)
         );
         if (match) data = match;
-      } catch {}
+      } catch { }
     }
 
     if (!data || !data.id || data.account_status === 'suspended') return null;
@@ -599,29 +599,29 @@ export async function fetchRemoteQuadSnaps(): Promise<CanvasItem[]> {
       liveById.size === 0
         ? filteredRows
         : filteredRows.map((d: any) => {
-            const p = d.author_id ? liveById.get(String(d.author_id)) : null;
-            const nextStack = Array.isArray(d.stack_items)
-              ? d.stack_items.map((s: any) => {
-                  const sp = s.authorId ? liveById.get(String(s.authorId)) : null;
-                  if (!sp) return s;
-                  return {
-                    ...s,
-                    authorName: sp.name || s.authorName,
-                    authorAvatar: sp.avatar_uri || s.authorAvatar,
-                  };
-                })
-              : d.stack_items;
-            return {
-              ...d,
-              ...(p
-                ? {
-                    author_name: p.name || d.author_name,
-                    author_avatar: p.avatar_uri || d.author_avatar,
-                  }
-                : {}),
-              ...(nextStack ? { stack_items: nextStack } : {}),
-            };
-          });
+          const p = d.author_id ? liveById.get(String(d.author_id)) : null;
+          const nextStack = Array.isArray(d.stack_items)
+            ? d.stack_items.map((s: any) => {
+              const sp = s.authorId ? liveById.get(String(s.authorId)) : null;
+              if (!sp) return s;
+              return {
+                ...s,
+                authorName: sp.name || s.authorName,
+                authorAvatar: sp.avatar_uri || s.authorAvatar,
+              };
+            })
+            : d.stack_items;
+          return {
+            ...d,
+            ...(p
+              ? {
+                author_name: p.name || d.author_name,
+                author_avatar: p.avatar_uri || d.author_avatar,
+              }
+              : {}),
+            ...(nextStack ? { stack_items: nextStack } : {}),
+          };
+        });
 
     // Background prefetch peer profiles so authors have live avatars with 0ms delay
     const authorIds = Array.from(new Set(enrichedRows.map((d: any) => d.author_id || d.author_name).filter(Boolean)));
@@ -916,7 +916,7 @@ export async function toggleQuadPostReaction(
               });
             }
           }
-        } catch {}
+        } catch { }
       })();
     }
 
@@ -949,7 +949,7 @@ function createFreshChannel(baseName: string) {
   const prefix = `realtime:${baseName}`;
   for (const ch of supabase.getChannels()) {
     if (ch.topic === prefix || ch.topic.startsWith(`${prefix}__`)) {
-      supabase.removeChannel(ch).catch(() => {});
+      supabase.removeChannel(ch).catch(() => { });
     }
   }
   const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -1032,9 +1032,9 @@ export async function fetchRemotePebbleDrops(): Promise<PebbleMoment[]> {
 
     const rpcPromise = viewerId
       ? supabase.rpc('fetch_pebble_drops_for_viewer', {
-          p_viewer_id: String(viewerId).trim(),
-          p_viewer_campus: campusId,
-        })
+        p_viewer_id: String(viewerId).trim(),
+        p_viewer_campus: campusId,
+      })
       : Promise.resolve({ data: null, error: { message: 'no_viewer' } } as any);
 
     const [rpcRes, suspended] = await Promise.all([
@@ -1068,16 +1068,16 @@ export async function fetchRemotePebbleDrops(): Promise<PebbleMoment[]> {
       liveById.size === 0
         ? activeDrops
         : activeDrops.map((d: any) => {
-            const p = d.author_id ? liveById.get(String(d.author_id)) : null;
-            if (!p) return d;
-            return {
-              ...d,
-              author_name: p.name || d.author_name,
-              author_handle: p.username || d.author_handle,
-              author_avatar: p.avatar_uri || d.author_avatar,
-              author_class: p.department || d.author_class,
-            };
-          });
+          const p = d.author_id ? liveById.get(String(d.author_id)) : null;
+          if (!p) return d;
+          return {
+            ...d,
+            author_name: p.name || d.author_name,
+            author_handle: p.username || d.author_handle,
+            author_avatar: p.avatar_uri || d.author_avatar,
+            author_class: p.department || d.author_class,
+          };
+        });
 
     // Background prefetch peer profiles so author pills open instantly with 0ms delay & 0 flash
     syncedDrops.forEach((d: any) => {
@@ -1085,19 +1085,27 @@ export async function fetchRemotePebbleDrops(): Promise<PebbleMoment[]> {
       if (h) fetchRemoteProfile(String(h), d.campus_id).catch(() => { });
     });
 
-      return syncedDrops.filter(
-        (d: any) => !isLocalDeviceUri(d.media_uri) && !isLocalDeviceUri(d.video_uri)
-      ).map((d: any) => {
+    return syncedDrops.filter(
+      (d: any) => !isLocalDeviceUri(d.media_uri) && !isLocalDeviceUri(d.video_uri)
+    ).map((d: any) => {
       const stats = d.pebble_stats_and_viewers || {};
       const viewsCount = typeof d.views_count === 'number' ? d.views_count : (stats.views_count || 0);
       const rawStatsReactions = d.reactions || stats.reactions || { flame: 0, sparkle: 0, laugh: 0, bolt: 0 };
       const taggedFriends = Array.isArray(rawStatsReactions?._with)
         ? rawStatsReactions._with.filter((t: any) => t && (t.id || t.handle))
         : undefined;
+      const rawClipStyle = rawStatsReactions?._clip;
+      const clipStyle =
+        rawClipStyle === 'flower' ||
+        rawClipStyle === 'neko' ||
+        rawClipStyle === 'heart' ||
+        rawClipStyle === 'star'
+          ? rawClipStyle
+          : undefined;
       const reactions = (
         rawStatsReactions && typeof rawStatsReactions === 'object'
           ? Object.fromEntries(
-              Object.entries(rawStatsReactions).filter(([k]) => k !== '_with')
+              Object.entries(rawStatsReactions).filter(([k]) => k !== '_with' && k !== '_clip')
             )
           : { flame: 0, sparkle: 0, laugh: 0, bolt: 0 }
       ) as Record<string, number | undefined>;
@@ -1133,6 +1141,7 @@ export async function fetchRemotePebbleDrops(): Promise<PebbleMoment[]> {
         reactions,
         viewers,
         taggedFriends: taggedFriends && taggedFriends.length > 0 ? taggedFriends : undefined,
+        clipStyle,
         isUserPinned: isOwn,
       };
     });
@@ -1460,7 +1469,7 @@ export async function fetchProfilePinnedPhotos(
             candidateIds.add(String(match.id).toLowerCase());
             candidateIds.add(String(match.id));
           }
-        } catch {}
+        } catch { }
       }
     }
 
@@ -1484,7 +1493,7 @@ export async function fetchProfilePinnedPhotos(
           data = rpcPhotos;
           error = null;
         }
-      } catch {}
+      } catch { }
     }
 
     if (error || !data) return [];
@@ -1623,6 +1632,7 @@ export async function saveRemotePebbleDrop(drop: PebbleMoment): Promise<void> {
     };
     if (cleanTags.length > 0) {
       statsReactionsPayload._with = cleanTags;
+      statsReactionsPayload._clip = drop.clipStyle || 'flower';
     }
 
     await supabase.from('pebble_stats_and_viewers').upsert(
@@ -1685,7 +1695,7 @@ export async function saveRemotePebbleDrop(drop: PebbleMoment): Promise<void> {
           });
           if (notifiedIds.size >= 25) break;
         }
-      } catch {}
+      } catch { }
     })();
   } catch (err) {
     console.warn('Save pebble drop error:', err);
@@ -1785,7 +1795,7 @@ export async function updateRemoteProfileDrops(
             .from('campus_notifications')
             .update(payloadNotif)
             .eq('actor_id', profileId);
-        } catch {}
+        } catch { }
       }
     }
   } catch (err) {
@@ -1854,7 +1864,7 @@ export async function recordDropViewer(
         p_viewer: viewer,
       });
       if (!rpcErr) return;
-    } catch {}
+    } catch { }
 
     const { data: currentStats } = await supabase
       .from('pebble_stats_and_viewers')
@@ -1935,7 +1945,7 @@ export async function recordDropReaction(
         handledByRpc = true;
         prevReaction = typeof rpcPrev === 'string' && rpcPrev.trim() ? rpcPrev.trim() : undefined;
       }
-    } catch {}
+    } catch { }
 
     if (!handledByRpc) {
       const { data: currentStats } = await supabase
@@ -2013,7 +2023,7 @@ export async function recordDropReaction(
           targetId: dropId,
           targetPreviewUri: dropRow.thumbnail_uri || dropRow.media_uri || undefined,
           message: `reacted ${emoji} to your Pebble`,
-        }).catch(() => {});
+        }).catch(() => { });
       }
     }
   } catch (err) {
@@ -2069,7 +2079,7 @@ export async function fetchPebbleComments(dropId: string): Promise<PebbleComment
       if (!rpcErr && Array.isArray(rpcData)) {
         comments = rpcData.map(mapPebbleCommentRow);
       }
-    } catch {}
+    } catch { }
 
     if (comments.length === 0) {
       const { data, error } = await supabase
@@ -2186,17 +2196,17 @@ export async function addPebbleComment(params: {
     const created: PebbleComment = savedRow
       ? mapPebbleCommentRow(savedRow)
       : {
-          id,
-          dropId: params.dropId,
-          authorId: params.author.id,
-          authorName: params.author.name,
-          authorHandle: `@${cleanHandle}`,
-          authorAvatar: params.author.avatar,
-          body: cleanBody,
-          replyToHandle: row.reply_to_handle || undefined,
-          likedBy: [],
-          createdAt: Date.now(),
-        };
+        id,
+        dropId: params.dropId,
+        authorId: params.author.id,
+        authorName: params.author.name,
+        authorHandle: `@${cleanHandle}`,
+        authorAvatar: params.author.avatar,
+        body: cleanBody,
+        replyToHandle: row.reply_to_handle || undefined,
+        likedBy: [],
+        createdAt: Date.now(),
+      };
 
     const targetAuthorId = dropRow?.author_id || params.dropAuthorId || '';
     const targetAuthorHandle = dropRow?.author_handle || '';
@@ -2216,7 +2226,7 @@ export async function addPebbleComment(params: {
           .ilike('username', h)
           .maybeSingle();
         if (recProf?.id) return String(recProf.id);
-      } catch {}
+      } catch { }
       try {
         const { data: rpcRows } = await supabase.rpc('lookup_profile_by_qr', {
           p_identifier: h,
@@ -2224,7 +2234,7 @@ export async function addPebbleComment(params: {
         });
         const match = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows;
         if (match?.id) return String(match.id);
-      } catch {}
+      } catch { }
       return '';
     };
 
@@ -2248,7 +2258,7 @@ export async function addPebbleComment(params: {
             targetId: params.dropId,
             targetPreviewUri: previewUri,
             message: `commented "${snippet}" on your Pebble`,
-          }).catch(() => {});
+          }).catch(() => { });
         }
       }
 
@@ -2270,7 +2280,7 @@ export async function addPebbleComment(params: {
             targetId: params.dropId,
             targetPreviewUri: previewUri,
             message: `replied to your comment: "${snippet}"`,
-          }).catch(() => {});
+          }).catch(() => { });
         }
       }
 
@@ -2293,7 +2303,7 @@ export async function addPebbleComment(params: {
             targetId: params.dropId,
             targetPreviewUri: previewUri,
             message: `mentioned you: "${snippet}"`,
-          }).catch(() => {});
+          }).catch(() => { });
         }
       }
     }
@@ -2318,7 +2328,7 @@ export async function togglePebbleCommentLike(
       if (!rpcErr && Array.isArray(rpcLiked)) {
         return rpcLiked;
       }
-    } catch {}
+    } catch { }
     const { data: existing } = await supabase
       .from('pebble_comments')
       .select('liked_by')
@@ -2343,7 +2353,7 @@ export function subscribePebbleComments(
   dropId: string,
   onChange: () => void
 ): () => void {
-  if (!dropId) return () => {};
+  if (!dropId) return () => { };
   const channel = createFreshChannel(`pebble_comments_${dropId}_${Date.now()}`)
     .on(
       'postgres_changes',
@@ -3450,7 +3460,7 @@ export async function fetchCampusFriendships(userId: string, handle?: string): P
         });
         rows = Array.from(merged.values());
       }
-    } catch {}
+    } catch { }
 
     // Overlay live profile fields so Crew list & notifications always reflect latest username/name/avatar
     const byId = await fetchLiveProfilesById(rows.flatMap((r) => [r.requesterId, r.addresseeId]));
@@ -3462,19 +3472,19 @@ export async function fetchCampusFriendships(userId: string, handle?: string): P
           ...r,
           ...(reqP
             ? {
-                requesterName: reqP.name || r.requesterName,
-                requesterHandle: reqP.username || r.requesterHandle,
-                requesterAvatar: reqP.avatar_uri || r.requesterAvatar,
-                requesterDepartment: reqP.department || r.requesterDepartment,
-              }
+              requesterName: reqP.name || r.requesterName,
+              requesterHandle: reqP.username || r.requesterHandle,
+              requesterAvatar: reqP.avatar_uri || r.requesterAvatar,
+              requesterDepartment: reqP.department || r.requesterDepartment,
+            }
             : {}),
           ...(addrP
             ? {
-                addresseeName: addrP.name || r.addresseeName,
-                addresseeHandle: addrP.username || r.addresseeHandle,
-                addresseeAvatar: addrP.avatar_uri || r.addresseeAvatar,
-                addresseeDepartment: addrP.department || r.addresseeDepartment,
-              }
+              addresseeName: addrP.name || r.addresseeName,
+              addresseeHandle: addrP.username || r.addresseeHandle,
+              addresseeAvatar: addrP.avatar_uri || r.addresseeAvatar,
+              addresseeDepartment: addrP.department || r.addresseeDepartment,
+            }
             : {}),
         };
       });
@@ -3515,7 +3525,7 @@ export async function sendFriendRequest(params: {
           });
           const match = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows;
           if (match?.id) addrId = String(match.id).trim();
-        } catch {}
+        } catch { }
       }
     }
 
@@ -3591,7 +3601,7 @@ export async function sendFriendRequest(params: {
       'New Friend Request',
       `${row.requester_name} sent you a friend request`,
       { type: 'friend_request', actorId: reqId }
-    ).catch(() => {});
+    ).catch(() => { });
     return data ? mapFriendRow(data) : mapFriendRow(row);
   } catch {
     return null;
@@ -3616,7 +3626,7 @@ export async function acceptFriendRequest(friendshipId: string): Promise<boolean
         type: 'friend_accept',
         targetId: data.addressee_id,
         message: 'accepted your friend request',
-      }).catch(() => {});
+      }).catch(() => { });
     }
     return !error && Boolean(data);
   } catch {
@@ -3664,7 +3674,7 @@ export function subscribeCampusFriendships(
   onChange: () => void
 ): () => void {
   const cleanId = (userId || '').trim();
-  if (!cleanId) return () => {};
+  if (!cleanId) return () => { };
   const channel = createFreshChannel(`campus-friends-${cleanId}`)
     .on(
       'postgres_changes',
@@ -3833,8 +3843,8 @@ export async function createCampusNotification(params: {
         previewUri: row.target_preview_uri || '',
         message: params.message,
       }
-    ).catch(() => {});
-  } catch {}
+    ).catch(() => { });
+  } catch { }
 }
 
 export async function markCampusNotificationsRead(userId: string): Promise<void> {
@@ -3846,7 +3856,7 @@ export async function markCampusNotificationsRead(userId: string): Promise<void>
       .update({ is_read: true })
       .eq('recipient_id', cleanId)
       .eq('is_read', false);
-  } catch {}
+  } catch { }
 }
 
 export function subscribeCampusNotifications(
@@ -3854,7 +3864,7 @@ export function subscribeCampusNotifications(
   onChange: () => void
 ): () => void {
   const cleanId = (userId || '').trim();
-  if (!cleanId) return () => {};
+  if (!cleanId) return () => { };
   const channel = createFreshChannel(`campus-notifs-${cleanId}`)
     .on(
       'postgres_changes',
@@ -3889,7 +3899,7 @@ export async function saveExpoPushToken(userId: string, token: string): Promise<
     try {
       const { error: rpcErr } = await supabase.rpc('claim_expo_push_token', { p_token: token });
       if (!rpcErr) return;
-    } catch {}
+    } catch { }
     const campusId = getActiveCampusId();
     await supabase
       .from('profiles')
@@ -3902,7 +3912,7 @@ export async function saveExpoPushToken(userId: string, token: string): Promise<
       .update({ expo_push_token: token, updated_at: new Date().toISOString() })
       .eq('campus_id', campusId)
       .eq('id', cleanId);
-  } catch {}
+  } catch { }
 }
 
 export async function sendPushToUser(
@@ -3939,5 +3949,5 @@ export async function sendPushToUser(
         channelId: 'default',
       }),
     });
-  } catch {}
+  } catch { }
 }

@@ -27,8 +27,8 @@ import { Video, ResizeMode } from '../quad/SafeVideo';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { useVaultStore } from '../../store/vaultStore';
 import { lookupProfileExactByHandle } from '../../services/backendService';
-import type { PebbleTaggedFriend } from '../../types/pebble';
-import { BookmarkCharmClip } from './BookmarkCharmClip';
+import type { PebbleClipStyle, PebbleTaggedFriend } from '../../types/pebble';
+import { BookmarkCharmClip, BOOKMARK_CLIP_PRESETS } from './BookmarkCharmClip';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -178,6 +178,7 @@ export interface CapturedMomentPayload {
   caption?: string;
   location?: string;
   taggedFriends?: PebbleTaggedFriend[];
+  clipStyle?: PebbleClipStyle;
 }
 
 interface CampusMomentUploadModalProps {
@@ -222,6 +223,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
   const [caption, setCaption] = useState('');
   const [audience, setAudience] = useState<'campus' | 'friends'>('campus');
   const [taggedFriends, setTaggedFriends] = useState<PebbleTaggedFriend[]>([]);
+  const [clipStyle, setClipStyle] = useState<PebbleClipStyle>('flower');
   const [locationsList, setLocationsList] = useState<string[]>(DEFAULT_CAMPUS_LOCATIONS);
 
   const friendships = useVaultStore((s) => s.friendships);
@@ -367,6 +369,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
       setCaption('');
       setAudience('campus');
       setTaggedFriends([]);
+      setClipStyle('flower');
       setSelectedLocation(null);
       setIsRecording(false);
       setRecordingSeconds(0);
@@ -581,6 +584,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
         caption: caption.trim() || undefined,
         location: selectedLocation ? selectedLocation.trim() : undefined,
         taggedFriends: taggedFriends.length > 0 ? taggedFriends : undefined,
+        clipStyle: taggedFriends.length > 0 ? clipStyle : undefined,
       });
 
       onClose();
@@ -871,8 +875,9 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                     <View style={styles.previewWashiTag} pointerEvents="none">
                       <BookmarkCharmClip
                         taggedFriends={taggedFriends}
+                        clipStyle={clipStyle}
                         idPrefix="upload_preview"
-                        scale={0.78}
+                        scale={0.8}
                       />
                     </View>
                   )}
@@ -947,6 +952,47 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                       );
                     })}
                   </ScrollView>
+
+                  {/* Cute Clip Charm Style Picker (shows only when someone is tagged!) */}
+                  {taggedFriends.length > 0 && (
+                    <View style={styles.clipStyleRow}>
+                      {BOOKMARK_CLIP_PRESETS.map((preset) => {
+                        const active = clipStyle === preset.id;
+                        return (
+                          <TouchableOpacity
+                            key={preset.id}
+                            activeOpacity={0.8}
+                            onPress={() => {
+                              try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+                              setClipStyle(preset.id);
+                            }}
+                            style={[
+                              styles.clipStylePill,
+                              active && {
+                                backgroundColor: '#18181B',
+                                borderColor: '#18181B',
+                              },
+                            ]}
+                          >
+                            <View
+                              style={[
+                                styles.clipStyleDot,
+                                { backgroundColor: preset.swatch },
+                              ]}
+                            />
+                            <Text
+                              style={[
+                                styles.clipStyleLabel,
+                                active && { color: '#FFFFFF' },
+                              ]}
+                            >
+                              {preset.label}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  )}
                 </View>
 
                 {/* Campus Spot / Location Pills */}
@@ -1856,6 +1902,36 @@ const styles = StyleSheet.create({
   withSection: {
     width: '100%',
     marginBottom: 12,
+  },
+  clipStyleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+  },
+  clipStylePill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    height: 30,
+    borderRadius: 999,
+    backgroundColor: '#F6F4EF',
+    borderWidth: 1,
+    borderColor: '#E5E0D5',
+  },
+  clipStyleDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+    borderWidth: 0.8,
+    borderColor: 'rgba(24, 24, 27, 0.14)',
+  },
+  clipStyleLabel: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#3F3F46',
   },
   withLabelRow: {
     flexDirection: 'row',

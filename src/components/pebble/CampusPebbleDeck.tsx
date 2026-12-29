@@ -432,6 +432,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
   const pendingJumpRef = useRef<{
     targetId: string;
     preferredTab: 'friends' | 'campus';
+    openComments?: boolean;
     expiresAt: number;
   } | null>(null);
 
@@ -469,7 +470,11 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
       return;
     }
     if (tryJumpToTarget(pending.targetId, pending.preferredTab)) {
+      const shouldOpenComments = Boolean(pending.openComments);
       pendingJumpRef.current = null;
+      if (shouldOpenComments) {
+        setTimeout(() => setIsCommentsSheetOpen(true), 220);
+      }
     }
   }, [friendsMoments, campusMoments, tryJumpToTarget]);
 
@@ -492,11 +497,17 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
     if (type === 'friend_drop' || type === 'pebble_reaction' || type === 'pebble_comment') {
       const targetTab: 'friends' | 'campus' = type === 'friend_drop' ? 'friends' : 'campus';
       if (targetId) {
-        if (tryJumpToTarget(targetId, targetTab)) return;
+        if (tryJumpToTarget(targetId, targetTab)) {
+          if (type === 'pebble_comment') {
+            setTimeout(() => setIsCommentsSheetOpen(true), 220);
+          }
+          return;
+        }
         // Post not in memory yet (background / shaky Wi-Fi): wait for fresh sync & jump instantly when it lands
         pendingJumpRef.current = {
           targetId,
           preferredTab: targetTab,
+          openComments: type === 'pebble_comment',
           expiresAt: Date.now() + 12000,
         };
         setPebbleFeedTab(targetTab);
@@ -2826,21 +2837,33 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
         onClose={() => setIsNotifsModalOpen(false)}
         onOpenProfile={(author) => onOpenProfile?.(author as any)}
         onOpenScrapbook={() => onNavigateTab?.('feed')}
-        onOpenPebble={(dropId, preferFriends) => {
-          const targetTab = preferFriends ? 'friends' : 'campus';
-          const targetList = targetTab === 'friends' ? friendsMoments : campusMoments;
-          const idx = dropId ? targetList.findIndex((m) => m.id === dropId) : -1;
-          setPebbleFeedTab(targetTab);
+        onOpenPebble={(dropId, preferFriends, notifType) => {
+          const targetTab: 'friends' | 'campus' = preferFriends ? 'friends' : 'campus';
           cardTranslateX.setValue(0);
           cardScale.setValue(1);
           cardOpacity.setValue(1);
           setIsPaused(false);
-          if (idx >= 0) {
-            setCurrentIndex(idx);
-          } else {
-            const firstUnseen = targetList.findIndex((m) => !seenMomentIds.includes(m.id));
-            setCurrentIndex(firstUnseen >= 0 ? firstUnseen : 0);
+          if (dropId) {
+            const jumped = tryJumpToTarget(dropId, targetTab);
+            if (!jumped) {
+              pendingJumpRef.current = {
+                targetId: dropId,
+                preferredTab: targetTab,
+                openComments: notifType === 'pebble_comment',
+                expiresAt: Date.now() + 12000,
+              };
+              setPebbleFeedTab(targetTab);
+              useVaultStore.getState().showStreakToast('Opening drop...');
+              useVaultStore.getState().initRemoteSync().catch(() => {});
+            } else if (notifType === 'pebble_comment') {
+              setTimeout(() => setIsCommentsSheetOpen(true), 220);
+            }
+            return;
           }
+          const targetList = targetTab === 'friends' ? friendsMoments : campusMoments;
+          setPebbleFeedTab(targetTab);
+          const firstUnseen = targetList.findIndex((m) => !seenMomentIds.includes(m.id));
+          setCurrentIndex(firstUnseen >= 0 ? firstUnseen : 0);
         }}
       />
 

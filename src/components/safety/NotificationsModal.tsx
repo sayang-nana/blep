@@ -31,7 +31,7 @@ interface NotificationsModalProps {
     authorClass?: string;
   }) => void;
   onOpenScrapbook?: () => void;
-  onOpenPebble?: (dropId?: string, preferFriends?: boolean) => void;
+  onOpenPebble?: (dropId?: string, preferFriends?: boolean, notifType?: string) => void;
 }
 
 function formatShortRelativeTime(iso: string): string {
@@ -190,7 +190,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           return;
         }
         if ((n.type === 'friend_drop' || n.type === 'pebble_reaction' || n.type === 'pebble_comment') && onOpenPebble) {
-          onOpenPebble(n.targetId, n.type === 'friend_drop');
+          onOpenPebble(n.targetId, n.type === 'friend_drop', n.type);
           return;
         }
         onOpenProfile?.({

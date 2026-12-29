@@ -25,7 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { PebbleMoment, PebbleComment } from '../../types/pebble';
+import { PebbleMoment, PebbleComment, PebbleTaggedFriend } from '../../types/pebble';
 import { getStudentProfile, isCurrentUser } from '../../data/mockStudentProfiles';
 import { CampusMomentUploadModal } from './CampusMomentUploadModal';
 import { NotificationsModal } from '../safety/NotificationsModal';
@@ -336,6 +336,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
   });
   const [isGridModalOpen, setIsGridModalOpen] = useState(false);
   const [isSnapModalOpen, setIsSnapModalOpen] = useState(false);
+  const [taggedMomentForSheet, setTaggedMomentForSheet] = useState<PebbleMoment | null>(null);
   const [isSharingPolaroid, setIsSharingPolaroid] = useState(false);
   const [shareTargetMoment, setShareTargetMoment] = useState<{
     id?: string;
@@ -1353,6 +1354,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
     isMirrored?: boolean;
     audience?: 'campus' | 'friends';
     location?: string;
+    taggedFriends?: PebbleTaggedFriend[];
   }) => {
     setIsSnapModalOpen(false);
 
@@ -1373,6 +1375,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
       duration: isVideo ? 15 : undefined,
       caption: data.caption || 'campus lately ✨',
       location: data.location || undefined,
+      taggedFriends: data.taggedFriends,
       createdAt: Date.now(),
       timeAgo: 'now',
       sparksCount: 1,
@@ -1395,6 +1398,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
       caption: data.caption || 'Campus lately',
       teaserHook: data.caption || 'Campus lately',
       location: data.location || undefined,
+      taggedFriends: data.taggedFriends,
       isReplacement: false,
     });
 
@@ -1900,6 +1904,48 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                   </TouchableOpacity>
                 </View>
               )}
+
+              {/* Signature Washi-Tape "w/ friend" Polaroid Tag */}
+              {currentMoment?.taggedFriends && currentMoment.taggedFriends.length > 0 && (
+                <TouchableOpacity
+                  activeOpacity={0.86}
+                  onPress={() => {
+                    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+                    setTaggedMomentForSheet(currentMoment);
+                  }}
+                  style={styles.polaroidWashiTag}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <View style={styles.polaroidWashiAvatars}>
+                    {currentMoment.taggedFriends.slice(0, 2).map((t, idx) =>
+                      t.avatar ? (
+                        <Image
+                          key={t.id || t.handle}
+                          source={{ uri: t.avatar }}
+                          style={[styles.polaroidWashiAvatar, idx > 0 && { marginLeft: -6 }]}
+                        />
+                      ) : (
+                        <View
+                          key={t.id || t.handle}
+                          style={[
+                            styles.polaroidWashiAvatar,
+                            styles.polaroidWashiAvatarFallback,
+                            idx > 0 && { marginLeft: -6 },
+                          ]}
+                        >
+                          <Text style={styles.polaroidWashiAvatarInitial}>
+                            {(t.name || t.handle || '?').charAt(0).toUpperCase()}
+                          </Text>
+                        </View>
+                      )
+                    )}
+                  </View>
+                  <Text numberOfLines={1} style={styles.polaroidWashiText}>
+                    w/ {(currentMoment.taggedFriends[0].handle || currentMoment.taggedFriends[0].name).toLowerCase()}
+                    {currentMoment.taggedFriends.length > 1 ? ` +${currentMoment.taggedFriends.length - 1}` : ''}
+                  </Text>
+                </TouchableOpacity>
+              )}
               </View>
 
               {IS_POLAROID && currentMoment && (() => {
@@ -1975,14 +2021,37 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                   hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
                   accessibilityLabel={`View ${currentMoment.authorName}'s profile`}
                 >
-                  <Image
-                    source={{ uri: getLiveMomentAvatar(currentMoment) }}
-                    style={styles.authorPillAvatar}
-                  />
+                  <View style={styles.authorPillAvatarStack}>
+                    <Image
+                      source={{ uri: getLiveMomentAvatar(currentMoment) }}
+                      style={styles.authorPillAvatar}
+                    />
+                    {currentMoment.taggedFriends && currentMoment.taggedFriends.length > 0 && (
+                      currentMoment.taggedFriends[0].avatar ? (
+                        <Image
+                          source={{ uri: currentMoment.taggedFriends[0].avatar }}
+                          style={[styles.authorPillAvatar, styles.authorPillCoAvatar]}
+                        />
+                      ) : (
+                        <View style={[styles.authorPillAvatar, styles.authorPillCoAvatar, styles.polaroidWashiAvatarFallback]}>
+                          <Text style={styles.polaroidWashiAvatarInitial}>
+                            {(currentMoment.taggedFriends[0].name || currentMoment.taggedFriends[0].handle || '?').charAt(0).toUpperCase()}
+                          </Text>
+                        </View>
+                      )
+                    )}
+                  </View>
                   <View style={styles.authorInfoCol}>
                     <View style={styles.authorNameRow}>
                       <Text numberOfLines={1} style={styles.authorPillText}>
                         @{String(getLiveMomentHandle(currentMoment)).replace(/^@/, '')}
+                        {currentMoment.taggedFriends && currentMoment.taggedFriends.length > 0
+                          ? ` w/ @${String(currentMoment.taggedFriends[0].handle || '').replace(/^@+/, '')}${
+                              currentMoment.taggedFriends.length > 1
+                                ? ` +${currentMoment.taggedFriends.length - 1}`
+                                : ''
+                            }`
+                          : ''}
                       </Text>
                       <Text style={styles.authorTimeText}>· {formatTimeAgo(currentMoment.createdAt || currentMoment.timeAgo)}</Text>
                     </View>
@@ -2941,6 +3010,71 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
         onClose={() => setSafetyTarget(null)}
       />
 
+      {/* Warm-Cream "In this moment" Washi-Tape Tagged Friends Popover */}
+      <Modal
+        visible={Boolean(taggedMomentForSheet)}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setTaggedMomentForSheet(null)}
+      >
+        <View style={styles.withSheetBackdrop}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={() => setTaggedMomentForSheet(null)}
+          />
+          <View style={styles.withSheetCard}>
+            <View style={styles.withSheetHeader}>
+              <Text style={styles.withSheetTitle}>in this moment</Text>
+              <TouchableOpacity
+                onPress={() => setTaggedMomentForSheet(null)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="close" size={19} color="#18181B" />
+              </TouchableOpacity>
+            </View>
+            {(taggedMomentForSheet?.taggedFriends || []).map((friend) => (
+              <TouchableOpacity
+                key={friend.id || friend.handle}
+                activeOpacity={0.8}
+                onPress={() => {
+                  const target = {
+                    authorId: friend.id,
+                    authorHandle: friend.handle,
+                    authorName: friend.name,
+                    authorAvatar: friend.avatar,
+                    authorClass: friend.department,
+                  } as any;
+                  setTaggedMomentForSheet(null);
+                  onOpenProfile?.(target);
+                }}
+                style={styles.withSheetRow}
+              >
+                {friend.avatar ? (
+                  <Image source={{ uri: friend.avatar }} style={styles.withSheetAvatar} />
+                ) : (
+                  <View style={[styles.withSheetAvatar, styles.polaroidWashiAvatarFallback]}>
+                    <Text style={[styles.polaroidWashiAvatarInitial, { fontSize: 13 }]}>
+                      {(friend.name || friend.handle || '?').charAt(0).toUpperCase()}
+                    </Text>
+                  </View>
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={styles.withSheetName}>
+                    {friend.name}
+                  </Text>
+                  <Text numberOfLines={1} style={styles.withSheetHandle}>
+                    @{String(friend.handle || '').replace(/^@+/, '')}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color="#A1A1AA" />
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      </Modal>
+
       {/* ================= USER DECK DROPS & STORY MANAGEMENT MODAL ================= */}
       <Modal
         visible={isStoryManagerOpen && Boolean(currentDrop)}
@@ -3396,6 +3530,40 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                     resizeMode="cover"
                   />
                 ) : null}
+                {exportM?.taggedFriends && exportM.taggedFriends.length > 0 && (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      bottom: 10,
+                      right: 10,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 4,
+                      backgroundColor: 'rgba(255, 252, 244, 0.94)',
+                      paddingLeft: 5,
+                      paddingRight: 9,
+                      paddingVertical: 3,
+                      borderRadius: 5,
+                      borderWidth: 1,
+                      borderColor: 'rgba(24, 24, 27, 0.08)',
+                      transform: [{ rotate: '-3.5deg' }],
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: 'Caveat_700Bold',
+                        fontSize: 13.5,
+                        color: '#18181B',
+                        lineHeight: 15,
+                      }}
+                    >
+                      w/ {(exportM.taggedFriends[0].handle || exportM.taggedFriends[0].name).toLowerCase()}
+                      {exportM.taggedFriends.length > 1
+                        ? ` +${exportM.taggedFriends.length - 1}`
+                        : ''}
+                    </Text>
+                  </View>
+                )}
               </View>
               <View
                 style={{
@@ -3799,6 +3967,119 @@ const styles = StyleSheet.create({
   authorHandleTouchArea: {
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  authorPillAvatarStack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  authorPillCoAvatar: {
+    marginLeft: -9,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  polaroidWashiTag: {
+    position: 'absolute',
+    bottom: 12,
+    right: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255, 252, 244, 0.94)',
+    paddingLeft: 5,
+    paddingRight: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(24, 24, 27, 0.08)',
+    transform: [{ rotate: '-3.5deg' }],
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.14,
+    shadowRadius: 6,
+    elevation: 6,
+    zIndex: 40,
+  },
+  polaroidWashiAvatars: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  polaroidWashiAvatar: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: '#FFFDF9',
+  },
+  polaroidWashiAvatarFallback: {
+    backgroundColor: '#18181B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  polaroidWashiAvatarInitial: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  polaroidWashiText: {
+    fontFamily: 'Caveat_700Bold',
+    fontSize: 15.5,
+    color: '#18181B',
+    lineHeight: 17,
+  },
+  withSheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 15, 18, 0.42)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+  },
+  withSheetCard: {
+    width: '100%',
+    maxWidth: 320,
+    backgroundColor: '#FFFDF9',
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: '#EAE4D7',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.18,
+    shadowRadius: 24,
+    elevation: 16,
+  },
+  withSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  withSheetTitle: {
+    fontFamily: 'Caveat_700Bold',
+    fontSize: 22,
+    color: '#18181B',
+  },
+  withSheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#F3EFE6',
+  },
+  withSheetAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+  },
+  withSheetName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#18181B',
+  },
+  withSheetHandle: {
+    fontSize: 12,
+    color: '#78716C',
+    fontWeight: '500',
   },
   authorPillAvatar: {
     width: 32,

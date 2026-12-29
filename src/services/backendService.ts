@@ -1090,7 +1090,17 @@ export async function fetchRemotePebbleDrops(): Promise<PebbleMoment[]> {
       ).map((d: any) => {
       const stats = d.pebble_stats_and_viewers || {};
       const viewsCount = typeof d.views_count === 'number' ? d.views_count : (stats.views_count || 0);
-      const reactions = d.reactions || stats.reactions || { flame: 0, sparkle: 0, laugh: 0, bolt: 0 };
+      const rawStatsReactions = d.reactions || stats.reactions || { flame: 0, sparkle: 0, laugh: 0, bolt: 0 };
+      const taggedFriends = Array.isArray(rawStatsReactions?._with)
+        ? rawStatsReactions._with.filter((t: any) => t && (t.id || t.handle))
+        : undefined;
+      const reactions = (
+        rawStatsReactions && typeof rawStatsReactions === 'object'
+          ? Object.fromEntries(
+              Object.entries(rawStatsReactions).filter(([k]) => k !== '_with')
+            )
+          : { flame: 0, sparkle: 0, laugh: 0, bolt: 0 }
+      ) as Record<string, number | undefined>;
       const viewers = d.viewers || stats.viewers || [];
       const isOwn = isCurrentUser(d);
       const createdAtMs = d.created_at ? new Date(d.created_at).getTime() : Date.now();
@@ -1122,6 +1132,7 @@ export async function fetchRemotePebbleDrops(): Promise<PebbleMoment[]> {
         viewsCount,
         reactions,
         viewers,
+        taggedFriends: taggedFriends && taggedFriends.length > 0 ? taggedFriends : undefined,
         isUserPinned: isOwn,
       };
     });
@@ -1594,25 +1605,64 @@ export async function saveRemotePebbleDrop(drop: PebbleMoment): Promise<void> {
       await supabase.from('pebble_vault_drops').upsert(baseDropPayload, { onConflict: 'id' });
     }
 
-    // Initialize or update stats entry
+    // Initialize or update stats entry (stores optional _with tagged friends with zero DB migration)
+    const cleanTags = Array.isArray(drop.taggedFriends)
+      ? drop.taggedFriends
+          .filter((t) => t && (t.id || t.handle))
+          .slice(0, 3)
+          .map((t) => ({
+            id: String(t.id || ''),
+            name: String(t.name || t.handle || 'Friend'),
+            handle: String(t.handle || '').replace(/^@+/, ''),
+            avatar: String(t.avatar || ''),
+            department: t.department ? String(t.department) : undefined,
+          }))
+      : [];
+    const statsReactionsPayload: Record<string, any> = {
+      ...(drop.reactions || { flame: 0, sparkle: 0, laugh: 0, bolt: 0 }),
+    };
+    if (cleanTags.length > 0) {
+      statsReactionsPayload._with = cleanTags;
+    }
+
     await supabase.from('pebble_stats_and_viewers').upsert(
       {
         drop_id: drop.id,
         views_count: drop.viewsCount || 0,
-        reactions: drop.reactions || { flame: 0, sparkle: 0, laugh: 0, bolt: 0 },
+        reactions: statsReactionsPayload,
         viewers: drop.viewers || [],
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'drop_id' }
     );
 
-    // Notify accepted friends in background (deduplicated per drop + friend)
+    // Notify tagged friends first ("tagged you in a Pebble ✨") + accepted friends (deduplicated)
     (async () => {
       try {
+        const notifiedIds = new Set<string>();
+        const previewUri = drop.thumbnailUri || (!isVid ? drop.imageUri : undefined);
+
+        for (const tag of cleanTags) {
+          const tagId = String(tag.id || '').trim();
+          if (!tagId || tagId === resolvedAuthorId || notifiedIds.has(tagId)) continue;
+          notifiedIds.add(tagId);
+          await createCampusNotification({
+            deterministicId: `notif_friend_drop_${drop.id}_${tagId}`,
+            recipientId: tagId,
+            actorId: resolvedAuthorId,
+            actorName: drop.authorName,
+            actorHandle: drop.authorHandle,
+            actorAvatar: drop.authorAvatar,
+            type: 'friend_drop',
+            targetId: drop.id,
+            targetPreviewUri: previewUri,
+            message: 'tagged you in a Pebble ✨',
+          });
+        }
+
         const friends = await fetchCampusFriendships(resolvedAuthorId, drop.authorHandle);
         const meLower = resolvedAuthorId.toLowerCase().trim();
         const myHandleLower = (drop.authorHandle || '').replace(/^@/, '').toLowerCase().trim();
-        const notifiedIds = new Set<string>();
         for (const f of friends) {
           if (f.status !== 'accepted') continue;
           const reqId = (f.requesterId || '').toLowerCase().trim();
@@ -1630,7 +1680,7 @@ export async function saveRemotePebbleDrop(drop: PebbleMoment): Promise<void> {
             actorAvatar: drop.authorAvatar,
             type: 'friend_drop',
             targetId: drop.id,
-            targetPreviewUri: drop.thumbnailUri || (!isVid ? drop.imageUri : undefined),
+            targetPreviewUri: previewUri,
             message: drop.audience === 'friends' ? 'dropped a Friends-only Pebble ✨' : 'dropped a new Pebble ✨',
           });
           if (notifiedIds.size >= 25) break;

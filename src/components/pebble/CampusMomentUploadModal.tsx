@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -24,6 +24,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Video, ResizeMode } from '../quad/SafeVideo';
 import Svg, { Path, Rect } from 'react-native-svg';
+import { useVaultStore } from '../../store/vaultStore';
+import type { PebbleTaggedFriend } from '../../types/pebble';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -172,6 +174,7 @@ export interface CapturedMomentPayload {
   audience?: 'campus' | 'friends';
   caption?: string;
   location?: string;
+  taggedFriends?: PebbleTaggedFriend[];
 }
 
 interface CampusMomentUploadModalProps {
@@ -207,7 +210,44 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
   // Review State
   const [caption, setCaption] = useState('');
   const [audience, setAudience] = useState<'campus' | 'friends'>('campus');
+  const [taggedFriends, setTaggedFriends] = useState<PebbleTaggedFriend[]>([]);
   const [locationsList, setLocationsList] = useState<string[]>(DEFAULT_CAMPUS_LOCATIONS);
+
+  const friendships = useVaultStore((s) => s.friendships);
+  const currentUserId = useVaultStore((s) => s.currentUserId);
+  const userProfile = useVaultStore((s) => s.userProfile);
+
+  const availableFriends = useMemo<PebbleTaggedFriend[]>(() => {
+    const meId = (currentUserId || '').toLowerCase().trim();
+    const meHandle = (userProfile?.username || '').replace(/^@+/, '').toLowerCase().trim();
+    const seen = new Set<string>();
+    const list: PebbleTaggedFriend[] = [];
+    for (const f of friendships || []) {
+      if (f.status !== 'accepted') continue;
+      const reqId = (f.requesterId || '').toLowerCase().trim();
+      const reqH = (f.requesterHandle || '').replace(/^@+/, '').toLowerCase().trim();
+      const isMeReq = (meId && reqId === meId) || (meHandle && reqH === meHandle);
+      const id = isMeReq ? f.addresseeId : f.requesterId;
+      const handle = String(isMeReq ? f.addresseeHandle : f.requesterHandle || '').replace(/^@+/, '').trim();
+      const name = String(isMeReq ? f.addresseeName : f.requesterName || handle || 'Friend').trim();
+      const avatar = String(isMeReq ? f.addresseeAvatar : f.requesterAvatar || '');
+      const key = (id || handle).toLowerCase();
+      if (!key || seen.has(key) || id === currentUserId) continue;
+      seen.add(key);
+      list.push({ id: id || handle, name, handle, avatar });
+    }
+    return list;
+  }, [friendships, currentUserId, userProfile?.username]);
+
+  const toggleTaggedFriend = (friend: PebbleTaggedFriend) => {
+    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+    setTaggedFriends((prev) => {
+      const exists = prev.some((t) => t.id === friend.id || t.handle === friend.handle);
+      if (exists) return prev.filter((t) => t.id !== friend.id && t.handle !== friend.handle);
+      if (prev.length >= 3) return [...prev.slice(1), friend];
+      return [...prev, friend];
+    });
+  };
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
   const [isCustomSpotModalOpen, setIsCustomSpotModalOpen] = useState(false);
   const [customSpotInput, setCustomSpotInput] = useState('');
@@ -249,6 +289,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
       setCapturedMedia(null);
       setCaption('');
       setAudience('campus');
+      setTaggedFriends([]);
       setSelectedLocation(null);
       setIsRecording(false);
       setRecordingSeconds(0);
@@ -462,6 +503,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
         audience,
         caption: caption.trim() || undefined,
         location: selectedLocation ? selectedLocation.trim() : undefined,
+        taggedFriends: taggedFriends.length > 0 ? taggedFriends : undefined,
       });
 
       onClose();
@@ -741,7 +783,98 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                       <Text style={styles.previewVideoTagText}>15s video</Text>
                     </View>
                   )}
+
+                  {/* Live Washi-Tape "w/ friend" Preview Stamp */}
+                  {taggedFriends.length > 0 && (
+                    <View style={styles.previewWashiTag}>
+                      <View style={styles.previewWashiAvatars}>
+                        {taggedFriends.slice(0, 2).map((t, idx) =>
+                          t.avatar ? (
+                            <Image
+                              key={t.id || t.handle}
+                              source={{ uri: t.avatar }}
+                              style={[styles.previewWashiAvatar, idx > 0 && { marginLeft: -6 }]}
+                            />
+                          ) : (
+                            <View
+                              key={t.id || t.handle}
+                              style={[
+                                styles.previewWashiAvatar,
+                                styles.previewWashiAvatarFallback,
+                                idx > 0 && { marginLeft: -6 },
+                              ]}
+                            >
+                              <Text style={styles.previewWashiAvatarInitial}>
+                                {(t.name || t.handle || '?').charAt(0).toUpperCase()}
+                              </Text>
+                            </View>
+                          )
+                        )}
+                      </View>
+                      <Text style={styles.previewWashiText}>
+                        w/ {(taggedFriends[0].handle || taggedFriends[0].name).toLowerCase()}
+                        {taggedFriends.length > 1 ? ` +${taggedFriends.length - 1}` : ''}
+                      </Text>
+                    </View>
+                  )}
                 </View>
+
+                {/* Washi-Tape "With" Friend Tagger (zero @mention caption clutter!) */}
+                {availableFriends.length > 0 && (
+                  <View style={styles.withSection}>
+                    <View style={styles.withLabelRow}>
+                      <Text style={styles.sectionLabel}>With</Text>
+                      <Text style={styles.withCountHint}>
+                        {taggedFriends.length > 0 ? `${taggedFriends.length}/3 on Polaroid` : 'Optional · up to 3'}
+                      </Text>
+                    </View>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.withScrollRow}
+                    >
+                      {availableFriends.map((friend) => {
+                        const selected = taggedFriends.some(
+                          (t) => t.id === friend.id || t.handle === friend.handle
+                        );
+                        return (
+                          <TouchableOpacity
+                            key={friend.id || friend.handle}
+                            activeOpacity={0.78}
+                            onPress={() => toggleTaggedFriend(friend)}
+                            style={[styles.withFriendChip, selected && styles.withFriendChipActive]}
+                          >
+                            <View style={styles.withChipAvatarWrap}>
+                              {friend.avatar ? (
+                                <Image source={{ uri: friend.avatar }} style={styles.withChipAvatar} />
+                              ) : (
+                                <View style={[styles.withChipAvatar, styles.withChipAvatarFallback]}>
+                                  <Text style={styles.withChipAvatarInitial}>
+                                    {(friend.name || friend.handle || '?').charAt(0).toUpperCase()}
+                                  </Text>
+                                </View>
+                              )}
+                              {selected && (
+                                <View style={styles.withChipCheck}>
+                                  <Ionicons name="checkmark" size={8} color="#FFFFFF" />
+                                </View>
+                              )}
+                            </View>
+                            <Text
+                              numberOfLines={1}
+                              style={[
+                                styles.withChipName,
+                                selected && styles.withChipNameActive,
+                              ]}
+                            >
+                              {friend.handle || friend.name}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                )}
 
                 {/* Campus Spot / Location Pills */}
                 <View style={styles.locationSection}>
@@ -1517,6 +1650,129 @@ const styles = StyleSheet.create({
   customSpotSaveText: {
     fontSize: 13.5,
     fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  previewWashiTag: {
+    position: 'absolute',
+    bottom: 12,
+    right: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255, 252, 244, 0.94)',
+    paddingLeft: 5,
+    paddingRight: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(24, 24, 27, 0.08)',
+    transform: [{ rotate: '-3.5deg' }],
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.14,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  previewWashiAvatars: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  previewWashiAvatar: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: '#FFFDF9',
+  },
+  previewWashiAvatarFallback: {
+    backgroundColor: '#18181B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewWashiAvatarInitial: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  previewWashiText: {
+    fontFamily: 'Caveat_700Bold',
+    fontSize: 15,
+    color: '#18181B',
+    lineHeight: 17,
+  },
+  withSection: {
+    marginBottom: 14,
+  },
+  withLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  withCountHint: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#A1A1AA',
+  },
+  withScrollRow: {
+    gap: 8,
+    paddingRight: 8,
+  },
+  withFriendChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingLeft: 4,
+    paddingRight: 11,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: '#F4F4F5',
+    borderWidth: 1.2,
+    borderColor: '#E4E4E7',
+    maxWidth: 140,
+  },
+  withFriendChipActive: {
+    backgroundColor: '#18181B',
+    borderColor: '#18181B',
+  },
+  withChipAvatarWrap: {
+    position: 'relative',
+  },
+  withChipAvatar: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+  },
+  withChipAvatarFallback: {
+    backgroundColor: '#D4D4D8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  withChipAvatarInitial: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#18181B',
+  },
+  withChipCheck: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#16A34A',
+    borderWidth: 1.5,
+    borderColor: '#18181B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  withChipName: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#3F3F46',
+    flexShrink: 1,
+  },
+  withChipNameActive: {
     color: '#FFFFFF',
   },
 });

@@ -31,6 +31,14 @@ export interface PebbleReactionsBreakdown {
   [key: string]: number | undefined;
 }
 
+export interface PebbleTaggedFriend {
+  id: string;
+  name: string;
+  handle: string;
+  avatar: string;
+  department?: string;
+}
+
 export interface PebbleMoment {
   id: string;
   authorId?: string;
@@ -54,6 +62,7 @@ export interface PebbleMoment {
   viewsCount?: number;
   reactions?: PebbleReactionsBreakdown;
   viewers?: PebbleViewer[];
+  taggedFriends?: PebbleTaggedFriend[];
   hasSeen?: boolean;
   isUserPinned?: boolean;
 }

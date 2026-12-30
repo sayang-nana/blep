@@ -1717,9 +1717,53 @@ export async function saveRemotePebbleDrop(drop: PebbleMoment): Promise<void> {
           });
         }
 
+        const myHandleLower = (drop.authorHandle || '').replace(/^@/, '').toLowerCase().trim();
+
+        // Notify any exact @username mentioned in the Pebble caption (does NOT add a bookmark clip)
+        const captionMentions = (drop.caption || '').match(/@([a-zA-Z0-9._-]{2,32})/g) || [];
+        const seenCaptionMentions = new Set<string>();
+        for (const rawMention of captionMentions) {
+          const mh = rawMention.replace(/^@+/, '').toLowerCase();
+          if (!mh || mh === myHandleLower || seenCaptionMentions.has(mh)) continue;
+          seenCaptionMentions.add(mh);
+          let mentionedId = '';
+          try {
+            const { data: localProf } = await supabase
+              .from('profiles')
+              .select('id')
+              .eq('campus_id', campusId)
+              .ilike('username', mh)
+              .maybeSingle();
+            if (localProf?.id) mentionedId = String(localProf.id);
+          } catch { }
+          if (!mentionedId) {
+            try {
+              const { data: rpcRows } = await supabase.rpc('lookup_profile_by_qr', {
+                p_identifier: mh,
+                p_campus_id: null,
+              });
+              const match = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows;
+              if (match?.id) mentionedId = String(match.id);
+            } catch { }
+          }
+          if (!mentionedId || mentionedId === resolvedAuthorId || notifiedIds.has(mentionedId)) continue;
+          notifiedIds.add(mentionedId);
+          await createCampusNotification({
+            deterministicId: `notif_friend_drop_${drop.id}_${mentionedId}`,
+            recipientId: mentionedId,
+            actorId: resolvedAuthorId,
+            actorName: drop.authorName,
+            actorHandle: drop.authorHandle,
+            actorAvatar: drop.authorAvatar,
+            type: 'friend_drop',
+            targetId: drop.id,
+            targetPreviewUri: previewUri,
+            message: 'mentioned you in a Pebble ✨',
+          });
+        }
+
         const friends = await fetchCampusFriendships(resolvedAuthorId, drop.authorHandle);
         const meLower = resolvedAuthorId.toLowerCase().trim();
-        const myHandleLower = (drop.authorHandle || '').replace(/^@/, '').toLowerCase().trim();
         for (const f of friends) {
           if (f.status !== 'accepted') continue;
           const reqId = (f.requesterId || '').toLowerCase().trim();

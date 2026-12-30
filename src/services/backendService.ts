@@ -1063,21 +1063,51 @@ export async function fetchRemotePebbleDrops(): Promise<PebbleMoment[]> {
     );
     if (activeDrops.length === 0) return [];
 
-    const liveById = await fetchLiveProfilesById(activeDrops.map((d: any) => d.author_id));
-    const syncedDrops =
-      liveById.size === 0
-        ? activeDrops
-        : activeDrops.map((d: any) => {
-          const p = d.author_id ? liveById.get(String(d.author_id)) : null;
-          if (!p) return d;
-          return {
-            ...d,
-            author_name: p.name || d.author_name,
-            author_handle: p.username || d.author_handle,
-            author_avatar: p.avatar_uri || d.author_avatar,
-            author_class: p.department || d.author_class,
-          };
-        });
+    const dropIds = activeDrops.map((d: any) => d.id).filter(Boolean);
+    const [liveById, tagsRes] = await Promise.all([
+      fetchLiveProfilesById(activeDrops.map((d: any) => d.author_id)),
+      dropIds.length > 0
+        ? supabase
+            .from('pebble_vault_drops')
+            .select('id, tagged_friends, clip_style')
+            .in('id', dropIds)
+        : Promise.resolve({ data: null, error: null } as any),
+    ]);
+    const tagsByDropId = new Map<string, { tagged_friends: any; clip_style: any }>();
+    if (!tagsRes?.error && Array.isArray(tagsRes?.data)) {
+      for (const row of tagsRes.data) {
+        if (row?.id) {
+          tagsByDropId.set(String(row.id), {
+            tagged_friends: row.tagged_friends,
+            clip_style: row.clip_style,
+          });
+        }
+      }
+    }
+    const syncedDrops = activeDrops.map((d: any) => {
+      const p = d.author_id ? liveById.get(String(d.author_id)) : null;
+      const t = d.id ? tagsByDropId.get(String(d.id)) : null;
+      return {
+        ...d,
+        ...(p
+          ? {
+              author_name: p.name || d.author_name,
+              author_handle: p.username || d.author_handle,
+              author_avatar: p.avatar_uri || d.author_avatar,
+              author_class: p.department || d.author_class,
+            }
+          : {}),
+        ...(t
+          ? {
+              tagged_friends:
+                Array.isArray(t.tagged_friends) && t.tagged_friends.length > 0
+                  ? t.tagged_friends
+                  : d.tagged_friends,
+              clip_style: t.clip_style || d.clip_style,
+            }
+          : {}),
+      };
+    });
 
     // Background prefetch peer profiles so author pills open instantly with 0ms delay & 0 flash
     syncedDrops.forEach((d: any) => {

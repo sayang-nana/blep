@@ -103,14 +103,23 @@ interface QrMatrixData {
 
 function buildQrMatrix(payload: string): QrMatrixData | null {
   try {
-    // ECC 'L' + compact blep://u/ handle gives the sparse, low-dot Visual QR Studio matrix
-    const qr = QRCode.create(payload, { errorCorrectionLevel: 'L' });
+    // Version 5 (37×37) shrinks the finder eyes, timing strip, and alignment pattern
+    // by ~31% — exposing way more of the photo and matching the Visual QR Codes aesthetic.
+    const qr = QRCode.create(payload, { errorCorrectionLevel: 'M', version: 5 });
     return {
       size: qr.modules.size,
       data: qr.modules.data,
     };
   } catch {
-    return null;
+    try {
+      const qr = QRCode.create(payload, { errorCorrectionLevel: 'L' });
+      return {
+        size: qr.modules.size,
+        data: qr.modules.data,
+      };
+    } catch {
+      return null;
+    }
   }
 }
 
@@ -398,8 +407,8 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
     // Visual QR Codes signature style:
     // - Full-contrast untouched photo clipped strictly inside the matrix bounds
     // - Full-size sharp-cornered Finder Eyes, Timing Patterns (row/col 6), & Alignment Pattern(s)
-    // - Tiny razor-sharp centered 0.34×cell square pixels for data modules
-    const dotSize = cell * 0.34;
+    // - Tiny razor-sharp centered 0.32×cell square pixels for data modules
+    const dotSize = cell * 0.32;
     const dotOffset = (cell - dotSize) / 2;
 
     const timingRects: React.ReactNode[] = [];

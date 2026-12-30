@@ -912,7 +912,12 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
               <View
                 style={[
                   styles.reviewBodyFlex,
-                  { paddingBottom: keyboardHeight > 0 && Platform.OS === 'android' ? keyboardHeight + 8 : 10 },
+                  {
+                    paddingBottom:
+                      keyboardHeight > 0 && Platform.OS === 'android'
+                        ? keyboardHeight + Math.max(insets.bottom, 24) + 34
+                        : 10,
+                  },
                 ]}
               >
                 {/* Exact flex slot: auto-fills ALL remaining space with zero gap & zero scroll */}

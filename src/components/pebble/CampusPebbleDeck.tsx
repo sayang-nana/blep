@@ -40,6 +40,7 @@ import {
   subscribePebbleStats,
   subscribePebbleDrops,
   fetchRemoteProfile,
+  fetchRemoteProfilesList,
   PEER_PROFILE_CACHE,
   fetchPebbleComments,
   addPebbleComment,
@@ -339,6 +340,69 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
   const [isGridModalOpen, setIsGridModalOpen] = useState(false);
   const [isSnapModalOpen, setIsSnapModalOpen] = useState(false);
   const [taggedMomentForSheet, setTaggedMomentForSheet] = useState<PebbleMoment | null>(null);
+  const [campusProfiles, setCampusProfiles] = useState<
+    Array<{ id: string; name: string; username: string; avatarUri: string; department: string }>
+  >([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchRemoteProfilesList()
+      .then((list) => {
+        if (active && Array.isArray(list)) setCampusProfiles(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [currentUserId]);
+
+  const knownProfilesByHandle = useMemo(() => {
+    const map = new Map<
+      string,
+      { id: string; name: string; handle: string; avatar: string; department?: string }
+    >();
+    const meId = (currentUserId || '').toLowerCase().trim();
+    const meHandle = (userProfile?.username || '').replace(/^@+/, '').toLowerCase().trim();
+    if (meHandle) {
+      map.set(meHandle, {
+        id: currentUserId || 'user-me',
+        name: userProfile?.name || meHandle,
+        handle: meHandle,
+        avatar: userProfile?.avatarUri || '',
+        department: userProfile?.department,
+      });
+    }
+    for (const c of campusProfiles) {
+      const h = (c.username || '').replace(/^@+/, '').toLowerCase().trim();
+      if (!h) continue;
+      map.set(h, {
+        id: c.id,
+        name: c.name,
+        handle: h,
+        avatar: c.avatarUri || '',
+        department: c.department,
+      });
+    }
+    for (const f of friendships || []) {
+      if (f.status !== 'accepted') continue;
+      const reqId = (f.requesterId || '').toLowerCase().trim();
+      const reqH = (f.requesterHandle || '').replace(/^@+/, '').toLowerCase().trim();
+      const isMeReq = (meId && reqId === meId) || (meHandle && reqH === meHandle);
+      const id = isMeReq ? f.addresseeId : f.requesterId;
+      const h = String(isMeReq ? f.addresseeHandle : f.requesterHandle || '')
+        .replace(/^@+/, '')
+        .toLowerCase()
+        .trim();
+      if (!h) continue;
+      map.set(h, {
+        id: id || h,
+        name: String(isMeReq ? f.addresseeName : f.requesterName || h),
+        handle: h,
+        avatar: String(isMeReq ? f.addresseeAvatar : f.requesterAvatar || ''),
+      });
+    }
+    return map;
+  }, [campusProfiles, friendships, currentUserId, userProfile]);
   const clipPullY = useRef(new RNAnimated.Value(0)).current;
   const clipWiggle = useRef(new RNAnimated.Value(0)).current;
 
@@ -1969,13 +2033,77 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
                 const locHasEmoji = showLoc && /^\p{Extended_Pictographic}/u.test(locStr);
                 const capText = currentMoment.caption ? currentMoment.caption.trim() : '';
                 return (
-                  <View style={styles.polaroidChinCol} pointerEvents="none">
-                    <View style={styles.polaroidChinLine}>
-                      <Text numberOfLines={1} style={styles.polaroidChinCaption}>
-                        {capText || 'lately'}
-                      </Text>
+                  <View style={styles.polaroidChinCol} pointerEvents="box-none">
+                    <View style={styles.polaroidChinLine} pointerEvents="box-none">
+                      <View style={styles.polaroidCaptionRichRow}>
+                        {capText
+                          ? capText.split(/(@[a-zA-Z0-9._-]{2,32})/g).map((part, pIdx) => {
+                              if (!part) return null;
+                              if (part.startsWith('@')) {
+                                const hKey = part.slice(1).toLowerCase();
+                                const matched = knownProfilesByHandle.get(hKey);
+                                if (matched) {
+                                  return (
+                                    <TouchableOpacity
+                                      key={`cap-m-${pIdx}-${hKey}`}
+                                      activeOpacity={0.75}
+                                      onPress={() => {
+                                        try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+                                        onOpenProfile?.({
+                                          authorId: matched.id,
+                                          authorHandle: matched.handle,
+                                          authorName: matched.name,
+                                          authorAvatar: matched.avatar,
+                                          authorClass: matched.department,
+                                        } as any);
+                                      }}
+                                      style={styles.captionMentionPill}
+                                      hitSlop={{ top: 6, bottom: 6, left: 3, right: 3 }}
+                                    >
+                                      {matched.avatar ? (
+                                        <Image
+                                          source={{ uri: matched.avatar }}
+                                          style={styles.captionMentionAvatar}
+                                        />
+                                      ) : (
+                                        <View
+                                          style={[
+                                            styles.captionMentionAvatar,
+                                            styles.polaroidWashiAvatarFallback,
+                                          ]}
+                                        >
+                                          <Text style={styles.captionMentionInitial}>
+                                            {(matched.name || matched.handle || '?')
+                                              .charAt(0)
+                                              .toUpperCase()}
+                                          </Text>
+                                        </View>
+                                      )}
+                                      <Text numberOfLines={1} style={styles.captionMentionText}>
+                                        @{matched.handle}
+                                      </Text>
+                                    </TouchableOpacity>
+                                  );
+                                }
+                              }
+                              return (
+                                <Text
+                                  key={`cap-t-${pIdx}`}
+                                  numberOfLines={1}
+                                  style={styles.polaroidChinCaption}
+                                >
+                                  {part}
+                                </Text>
+                              );
+                            })
+                          : (
+                            <Text numberOfLines={1} style={styles.polaroidChinCaption}>
+                              lately
+                            </Text>
+                          )}
+                      </View>
                       {isFriendsOnly && (
-                        <View style={styles.polaroidChinRightMeta}>
+                        <View style={styles.polaroidChinRightMeta} pointerEvents="none">
                           <Ionicons name="lock-closed" size={9.5} color="#A1A1AA" />
                           <Text style={styles.polaroidChinMetaText}>Friends</Text>
                         </View>
@@ -3897,12 +4025,48 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   polaroidChinCaption: {
-    flex: 1,
+    flexShrink: 1,
     fontSize: 14.5,
     lineHeight: 19,
     fontWeight: '600',
     color: '#18181B',
     letterSpacing: -0.2,
+  },
+  polaroidCaptionRichRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'nowrap',
+    overflow: 'hidden',
+    gap: 3,
+  },
+  captionMentionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F4F1EA',
+    borderRadius: 999,
+    paddingLeft: 2,
+    paddingRight: 7,
+    paddingVertical: 1.5,
+    borderWidth: 1,
+    borderColor: 'rgba(24, 24, 27, 0.08)',
+  },
+  captionMentionAvatar: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+  },
+  captionMentionInitial: {
+    color: '#FFFFFF',
+    fontSize: 7.5,
+    fontWeight: '800',
+  },
+  captionMentionText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#18181B',
+    letterSpacing: -0.1,
   },
   polaroidChinRightMeta: {
     flexDirection: 'row',

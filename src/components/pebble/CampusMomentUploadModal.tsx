@@ -26,7 +26,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Video, ResizeMode } from '../quad/SafeVideo';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { useVaultStore } from '../../store/vaultStore';
-import { lookupProfileExactByHandle } from '../../services/backendService';
+import { lookupProfileExactByHandle, fetchRemoteProfilesList } from '../../services/backendService';
 import type { PebbleClipStyle, PebbleTaggedFriend } from '../../types/pebble';
 import { BookmarkCharmClip, BOOKMARK_CLIP_PRESETS } from './BookmarkCharmClip';
 
@@ -224,7 +224,23 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
   const [audience, setAudience] = useState<'campus' | 'friends'>('campus');
   const [taggedFriends, setTaggedFriends] = useState<PebbleTaggedFriend[]>([]);
   const [clipStyle, setClipStyle] = useState<PebbleClipStyle>('flower');
+  const [campusClassmates, setCampusClassmates] = useState<
+    Array<{ id: string; name: string; username: string; avatarUri: string; department: string }>
+  >([]);
   const [locationsList, setLocationsList] = useState<string[]>(DEFAULT_CAMPUS_LOCATIONS);
+
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    fetchRemoteProfilesList()
+      .then((list) => {
+        if (active && Array.isArray(list)) setCampusClassmates(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [visible]);
 
   const friendships = useVaultStore((s) => s.friendships);
   const currentUserId = useVaultStore((s) => s.currentUserId);
@@ -280,6 +296,68 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
     }
     return out;
   }, [taggedFriends, availableFriends]);
+
+  const mentionCandidates = useMemo(() => {
+    const meId = (currentUserId || '').toLowerCase().trim();
+    const meHandle = (userProfile?.username || '').replace(/^@+/, '').toLowerCase().trim();
+    const map = new Map<
+      string,
+      { id: string; name: string; handle: string; avatar: string; department?: string; isFriend: boolean }
+    >();
+    // Accepted friends first (supports cross-campus friends!)
+    for (const f of availableFriends) {
+      const h = (f.handle || '').replace(/^@+/, '').toLowerCase().trim();
+      if (!h || h === meHandle || (f.id && f.id.toLowerCase() === meId)) continue;
+      map.set(h, {
+        id: f.id,
+        name: f.name,
+        handle: f.handle,
+        avatar: f.avatar,
+        department: f.department,
+        isFriend: true,
+      });
+    }
+    // Same-campus classmates
+    for (const c of campusClassmates) {
+      const h = (c.username || '').replace(/^@+/, '').toLowerCase().trim();
+      if (!h || h === meHandle || (c.id && c.id.toLowerCase() === meId) || map.has(h)) continue;
+      map.set(h, {
+        id: c.id,
+        name: c.name,
+        handle: c.username.replace(/^@+/, ''),
+        avatar: c.avatarUri,
+        department: c.department,
+        isFriend: false,
+      });
+    }
+    return Array.from(map.values());
+  }, [availableFriends, campusClassmates, currentUserId, userProfile?.username]);
+
+  const activeMentionToken = useMemo(() => {
+    const match = caption.match(/(?:^|\s)@([a-zA-Z0-9._-]*)$/);
+    return match ? match[1] : null;
+  }, [caption]);
+
+  const mentionMatches = useMemo(() => {
+    if (activeMentionToken === null) return [];
+    const q = activeMentionToken.toLowerCase();
+    return mentionCandidates
+      .filter((c) => {
+        if (!q) return true;
+        return c.handle.toLowerCase().includes(q) || c.name.toLowerCase().includes(q);
+      })
+      .sort((a, b) => Number(b.isFriend) - Number(a.isFriend))
+      .slice(0, 5);
+  }, [activeMentionToken, mentionCandidates]);
+
+  const handleInsertMention = (handle: string) => {
+    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+    const cleanH = handle.replace(/^@+/, '');
+    setCaption((prev) => {
+      const replaced = prev.replace(/(^|\s)@([a-zA-Z0-9._-]*)$/, `$1@${cleanH} `);
+      return replaced.slice(0, 80);
+    });
+  };
 
   const handleLookupAndTag = async () => {
     const cleaned = tagInput.trim().replace(/^@+/, '');
@@ -1036,9 +1114,56 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                   </ScrollView>
                 </View>
 
-                {/* What are you up to (Captions) */}
+                {/* What are you up to (Captions + live @mention hint drawer) */}
                 <View style={styles.captionSection}>
                   <Text style={styles.sectionLabel}>What are you up to?</Text>
+                  {activeMentionToken !== null && (
+                    <View style={styles.mentionDrawer}>
+                      {mentionMatches.length > 0 ? (
+                        mentionMatches.map((m, idx) => (
+                          <TouchableOpacity
+                            key={`${m.id || m.handle}-${idx}`}
+                            activeOpacity={0.78}
+                            onPress={() => handleInsertMention(m.handle)}
+                            style={[
+                              styles.mentionRow,
+                              idx > 0 && styles.mentionRowBorder,
+                            ]}
+                          >
+                            {m.avatar ? (
+                              <Image source={{ uri: m.avatar }} style={styles.mentionAvatar} />
+                            ) : (
+                              <View style={[styles.mentionAvatar, styles.withChipAvatarFallback]}>
+                                <Text style={styles.withChipAvatarInitial}>
+                                  {(m.name || m.handle || '?').charAt(0).toUpperCase()}
+                                </Text>
+                              </View>
+                            )}
+                            <View style={{ flex: 1 }}>
+                              <Text numberOfLines={1} style={styles.mentionHandle}>
+                                @{m.handle}
+                              </Text>
+                              <Text numberOfLines={1} style={styles.mentionName}>
+                                {m.name}
+                              </Text>
+                            </View>
+                            {m.isFriend && (
+                              <View style={styles.mentionFriendBadge}>
+                                <Text style={styles.mentionFriendBadgeText}>Friend</Text>
+                              </View>
+                            )}
+                          </TouchableOpacity>
+                        ))
+                      ) : (
+                        <View style={styles.mentionEmptyRow}>
+                          <Ionicons name="person-outline" size={14} color="#A1A1AA" />
+                          <Text numberOfLines={1} style={styles.mentionEmptyText}>
+                            No friend or classmate found for @{activeMentionToken}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  )}
                   <View style={styles.captionInputWrapper}>
                     <TextInput
                       value={caption}
@@ -2014,5 +2139,67 @@ const styles = StyleSheet.create({
   },
   withChipNameActive: {
     color: '#FFFFFF',
+  },
+  mentionDrawer: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1.2,
+    borderColor: '#E4E4E7',
+    marginBottom: 8,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  mentionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+  mentionRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: '#F4F4F5',
+  },
+  mentionAvatar: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+  },
+  mentionHandle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#18181B',
+  },
+  mentionName: {
+    fontSize: 11,
+    color: '#71717A',
+  },
+  mentionFriendBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: '#F4F1EA',
+  },
+  mentionFriendBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#57534E',
+  },
+  mentionEmptyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  mentionEmptyText: {
+    fontSize: 12,
+    color: '#71717A',
+    fontWeight: '500',
+    flex: 1,
   },
 });

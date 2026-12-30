@@ -121,6 +121,41 @@ function isFinderModule(r: number, c: number, size: number): boolean {
   return inTopLeft || inTopRight || inBottomLeft;
 }
 
+function getAlignmentCenters(size: number): Array<{ r: number; c: number }> {
+  const version = Math.round((size - 17) / 4);
+  if (version < 2) return [];
+  const table: Record<number, number[]> = {
+    2: [6, 18],
+    3: [6, 22],
+    4: [6, 26],
+    5: [6, 30],
+    6: [6, 34],
+    7: [6, 22, 38],
+  };
+  const coords = table[version] || [6, size - 7];
+  const centers: Array<{ r: number; c: number }> = [];
+  for (const r of coords) {
+    for (const c of coords) {
+      // Skip alignment centers that overlap the 3 finder patterns
+      if (isFinderModule(r, c, size)) continue;
+      centers.push({ r, c });
+    }
+  }
+  return centers;
+}
+
+function isTimingModule(r: number, c: number, size: number): boolean {
+  if (isFinderModule(r, c, size)) return false;
+  return r === 6 || c === 6;
+}
+
+function isAlignmentModule(r: number, c: number, centers: Array<{ r: number; c: number }>): boolean {
+  for (const ctr of centers) {
+    if (Math.abs(r - ctr.r) <= 2 && Math.abs(c - ctr.c) <= 2) return true;
+  }
+  return false;
+}
+
 function parseScannedProfilePayload(raw: string): { identifier: string; campusId?: string } | null {
   const trimmed = (raw || '').trim();
   if (!trimmed) return null;
@@ -205,26 +240,20 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
   const palette = useMemo(() => {
     if (stylePreset === 'light') {
       return {
-        darkColor: 'rgba(255, 255, 255, 0.94)',
-        eyeBg: 'rgba(15, 23, 42, 0.56)',
-        eyeFg: '#FFFFFF',
-        veil: 'rgba(15, 23, 42, 0.42)',
+        fg: '#FFFFFF',
+        bg: '#0B0B0F',
       };
     }
     if (stylePreset === 'accent') {
       return {
-        darkColor: theme.accent || '#D97706',
-        eyeBg: 'rgba(255, 255, 255, 0.86)',
-        eyeFg: theme.accent || '#D97706',
-        veil: 'rgba(255, 255, 255, 0.40)',
+        fg: theme.accent || '#D97706',
+        bg: '#FFFFFF',
       };
     }
-    // 'dark' default: smooth connected charcoal ribbons over a softly washed photo
+    // 'dark' default: exact Visual QR Codes crisp black & white over full-contrast photo
     return {
-      darkColor: 'rgba(17, 24, 39, 0.90)',
-      eyeBg: 'rgba(255, 255, 255, 0.86)',
-      eyeFg: '#111827',
-      veil: 'rgba(255, 255, 255, 0.36)',
+      fg: '#000000',
+      bg: '#FFFFFF',
     };
   }, [stylePreset, theme.accent]);
 
@@ -352,146 +381,119 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
   const renderHalftoneQr = () => {
     if (!matrix) return null;
     const { size, data } = matrix;
-    const quietZone = 2;
+    const quietZone = 1;
     const totalModules = size + quietZone * 2;
     const cell = QR_SIZE / totalModules;
+    const photoLeft = quietZone * cell;
+    const photoTop = quietZone * cell;
+    const photoSize = size * cell;
 
     const finderPositions = [
-      { r: quietZone, c: quietZone },
-      { r: quietZone, c: quietZone + size - 7 },
-      { r: quietZone + size - 7, c: quietZone },
+      { r: 0, c: 0, quietR: 0, quietC: 0 },
+      { r: 0, c: size - 7, quietR: 0, quietC: size - 8 },
+      { r: size - 7, c: 0, quietR: size - 8, quietC: 0 },
     ];
+    const alignmentCenters = getAlignmentCenters(size);
 
-    const isDarkAt = (r: number, c: number) =>
-      r >= 0 && r < size && c >= 0 && c < size && !isFinderModule(r, c, size) && data[r * size + c] === 1;
+    // Visual QR Codes signature style:
+    // - Full-contrast untouched photo clipped strictly inside the matrix bounds
+    // - Full-size sharp-cornered Finder Eyes, Timing Patterns (row/col 6), & Alignment Pattern(s)
+    // - Tiny razor-sharp centered 0.34×cell square pixels for data modules
+    const dotSize = cell * 0.34;
+    const dotOffset = (cell - dotSize) / 2;
 
-    // Connected fluid ribbons: adjacent dark modules merge into smooth rounded pills/bars
-    // instead of isolated ringed circles (no polka-dot / trypophobia look).
-    const barThickness = cell * 0.76;
-    const barInset = (cell - barThickness) / 2;
-    const barRadius = barThickness * 0.42;
+    const timingRects: React.ReactNode[] = [];
+    const dataRects: React.ReactNode[] = [];
 
-    const shapes: React.ReactNode[] = [];
     for (let r = 0; r < size; r++) {
       for (let c = 0; c < size; c++) {
-        if (!isDarkAt(r, c)) continue;
-        const x = (c + quietZone) * cell + barInset;
-        const y = (r + quietZone) * cell + barInset;
+        if (isFinderModule(r, c, size)) continue;
+        if (isAlignmentModule(r, c, alignmentCenters)) continue;
 
-        const hasRight = isDarkAt(r, c + 1);
-        const hasDown = isDarkAt(r + 1, c);
+        const isDark = data[r * size + c] === 1;
+        const x = (c + quietZone) * cell;
+        const y = (r + quietZone) * cell;
 
-        // Base rounded squircle module
-        shapes.push(
+        if (isTimingModule(r, c, size)) {
+          timingRects.push(
+            <Rect
+              key={`t-${r}-${c}`}
+              x={x}
+              y={y}
+              width={cell + 0.3}
+              height={cell + 0.3}
+              fill={isDark ? palette.fg : palette.bg}
+            />
+          );
+          continue;
+        }
+
+        dataRects.push(
           <Rect
             key={`m-${r}-${c}`}
-            x={x}
-            y={y}
-            width={barThickness}
-            height={barThickness}
-            rx={barRadius}
-            ry={barRadius}
-            fill={palette.darkColor}
+            x={x + dotOffset}
+            y={y + dotOffset}
+            width={dotSize}
+            height={dotSize}
+            fill={isDark ? palette.fg : palette.bg}
           />
         );
-
-        // Seamless horizontal bridge to right neighbor
-        if (hasRight) {
-          shapes.push(
-            <Rect
-              key={`h-${r}-${c}`}
-              x={x + barRadius * 0.5}
-              y={y}
-              width={cell + barThickness - barRadius}
-              height={barThickness}
-              rx={barRadius}
-              ry={barRadius}
-              fill={palette.darkColor}
-            />
-          );
-        }
-
-        // Seamless vertical bridge to bottom neighbor
-        if (hasDown) {
-          shapes.push(
-            <Rect
-              key={`v-${r}-${c}`}
-              x={x}
-              y={y + barRadius * 0.5}
-              width={barThickness}
-              height={cell + barThickness - barRadius}
-              rx={barRadius}
-              ry={barRadius}
-              fill={palette.darkColor}
-            />
-          );
-        }
       }
     }
 
     return (
-      <View style={styles.qrFrame}>
-        {/* Layer 1: User Photo (defaults to Profile Pic, customizable with Cat/any photo) */}
-        {activePhotoUri ? (
-          <Image
-            source={{ uri: activePhotoUri }}
-            style={StyleSheet.absoluteFill}
-            resizeMode="cover"
-          />
-        ) : (
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: '#27272A' }]} />
-        )}
+      <View style={[styles.qrFrame, { backgroundColor: palette.bg }]}>
+        {/* Layer 1: Full-contrast untouched photo strictly inside QR matrix bounds */}
+        <View
+          style={{
+            position: 'absolute',
+            left: photoLeft,
+            top: photoTop,
+            width: photoSize,
+            height: photoSize,
+            overflow: 'hidden',
+            backgroundColor: '#27272A',
+          }}
+        >
+          {activePhotoUri ? (
+            <Image
+              source={{ uri: activePhotoUri }}
+              style={StyleSheet.absoluteFill}
+              resizeMode="cover"
+            />
+          ) : null}
+        </View>
 
-        {/* Layer 2: Soft Glass Contrast Wash */}
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.veil }]} />
-
-        {/* Layer 3: Connected Fluid SVG QR Matrix + Sleek Finder Eyes */}
+        {/* Layer 2: Visual QR Codes SVG Matrix (sharp pixels + full-size structural patterns) */}
         <Svg width={QR_SIZE} height={QR_SIZE}>
-          {shapes}
+          {dataRects}
+          {timingRects}
+
+          {/* Full-size sharp Alignment Pattern(s) */}
+          {alignmentCenters.map((ctr, idx) => {
+            const x = (ctr.c - 2 + quietZone) * cell;
+            const y = (ctr.r - 2 + quietZone) * cell;
+            return (
+              <React.Fragment key={`align-${idx}`}>
+                <Rect x={x} y={y} width={5 * cell} height={5 * cell} fill={palette.fg} />
+                <Rect x={x + cell} y={y + cell} width={3 * cell} height={3 * cell} fill={palette.bg} />
+                <Rect x={x + 2 * cell} y={y + 2 * cell} width={cell} height={cell} fill={palette.fg} />
+              </React.Fragment>
+            );
+          })}
+
+          {/* Full-size sharp Finder Eyes with clean 8×8 quiet cutout */}
           {finderPositions.map((pos, idx) => {
-            const x = pos.c * cell;
-            const y = pos.r * cell;
-            const outerSize = 7 * cell;
-            const innerCut = 5 * cell;
-            const coreSize = 3 * cell;
+            const qx = (pos.quietC + quietZone) * cell;
+            const qy = (pos.quietR + quietZone) * cell;
+            const x = (pos.c + quietZone) * cell;
+            const y = (pos.r + quietZone) * cell;
             return (
               <React.Fragment key={`eye-${idx}`}>
-                {/* Subtle quiet-zone halo behind finder eye */}
-                <Rect
-                  x={x - cell * 0.25}
-                  y={y - cell * 0.25}
-                  width={outerSize + cell * 0.5}
-                  height={outerSize + cell * 0.5}
-                  rx={cell * 1.9}
-                  fill={palette.eyeBg}
-                />
-                {/* Outer Ring */}
-                <Rect
-                  x={x}
-                  y={y}
-                  width={outerSize}
-                  height={outerSize}
-                  rx={cell * 1.7}
-                  fill={palette.eyeFg}
-                />
-                {/* Inner Contrast Ring */}
-                <Rect
-                  x={x + cell}
-                  y={y + cell}
-                  width={innerCut}
-                  height={innerCut}
-                  rx={cell * 1.1}
-                  fill={palette.eyeBg}
-                />
-                {/* Center Eye Squircle */}
-                <Rect
-                  x={x + cell * 2}
-                  y={y + cell * 2}
-                  width={coreSize}
-                  height={coreSize}
-                  rx={cell * 0.8}
-                  fill={palette.eyeFg}
-                />
+                <Rect x={qx} y={qy} width={8 * cell} height={8 * cell} fill={palette.bg} />
+                <Rect x={x} y={y} width={7 * cell} height={7 * cell} fill={palette.fg} />
+                <Rect x={x + cell} y={y + cell} width={5 * cell} height={5 * cell} fill={palette.bg} />
+                <Rect x={x + 2 * cell} y={y + 2 * cell} width={3 * cell} height={3 * cell} fill={palette.fg} />
               </React.Fragment>
             );
           })}
@@ -666,8 +668,8 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
               <View style={styles.controlsRow}>
                 {(
                   [
-                    { key: 'dark', label: 'Dark' },
-                    { key: 'light', label: 'Light' },
+                    { key: 'dark', label: 'Classic' },
+                    { key: 'light', label: 'Invert' },
                     { key: 'accent', label: 'Accent' },
                   ] as const
                 ).map((opt) => {

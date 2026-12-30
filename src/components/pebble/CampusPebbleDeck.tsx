@@ -995,14 +995,28 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
   useEffect(() => {
     const unsubStats = subscribePebbleStats((stats) => {
       if (!stats?.drop_id) return;
+      const rawRx = stats.reactions && typeof stats.reactions === 'object' ? stats.reactions : {};
+      const cleanRx = Object.fromEntries(
+        Object.entries(rawRx).filter(([k]) => k !== '_with' && k !== '_clip')
+      ) as Record<string, number | undefined>;
+      const nextTags = Array.isArray((rawRx as any)._with)
+        ? (rawRx as any)._with.filter((t: any) => t && (t.id || t.handle))
+        : undefined;
+      const rawClip = (rawRx as any)._clip;
+      const nextClip =
+        rawClip === 'flower' || rawClip === 'neko' || rawClip === 'heart' || rawClip === 'star'
+          ? rawClip
+          : undefined;
       setMoments((prev) =>
         prev.map((m) => {
           if (m.id === stats.drop_id) {
             return {
               ...m,
               viewsCount: stats.views_count,
-              reactions: stats.reactions || {},
+              reactions: cleanRx,
               viewers: stats.viewers || [],
+              taggedFriends: m.taggedFriends || (nextTags && nextTags.length > 0 ? nextTags : undefined),
+              clipStyle: m.clipStyle || nextClip,
             };
           }
           return m;

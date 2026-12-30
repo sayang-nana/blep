@@ -1091,10 +1091,12 @@ export async function fetchRemotePebbleDrops(): Promise<PebbleMoment[]> {
       const stats = d.pebble_stats_and_viewers || {};
       const viewsCount = typeof d.views_count === 'number' ? d.views_count : (stats.views_count || 0);
       const rawStatsReactions = d.reactions || stats.reactions || { flame: 0, sparkle: 0, laugh: 0, bolt: 0 };
-      const taggedFriends = Array.isArray(rawStatsReactions?._with)
-        ? rawStatsReactions._with.filter((t: any) => t && (t.id || t.handle))
+      const colTags = Array.isArray(d.tagged_friends) && d.tagged_friends.length > 0 ? d.tagged_friends : null;
+      const taggedFriendsRaw = colTags || (Array.isArray(rawStatsReactions?._with) ? rawStatsReactions._with : null);
+      const taggedFriends = taggedFriendsRaw
+        ? taggedFriendsRaw.filter((t: any) => t && (t.id || t.handle))
         : undefined;
-      const rawClipStyle = rawStatsReactions?._clip;
+      const rawClipStyle = d.clip_style || rawStatsReactions?._clip;
       const clipStyle =
         rawClipStyle === 'flower' ||
         rawClipStyle === 'neko' ||
@@ -1603,30 +1605,45 @@ export async function saveRemotePebbleDrop(drop: PebbleMoment): Promise<void> {
       duration: drop.duration || 15,
     };
 
+    const cleanTags = Array.isArray(drop.taggedFriends)
+      ? drop.taggedFriends
+        .filter((t) => t && (t.id || t.handle))
+        .slice(0, 3)
+        .map((t) => ({
+          id: String(t.id || ''),
+          name: String(t.name || t.handle || 'Friend'),
+          handle: String(t.handle || '').replace(/^@+/, ''),
+          avatar: String(t.avatar || ''),
+          department: t.department ? String(t.department) : undefined,
+        }))
+      : [];
+
     const { error: dropErr } = await supabase.from('pebble_vault_drops').upsert(
       {
         ...baseDropPayload,
         audience: drop.audience || 'campus',
+        ...(cleanTags.length > 0
+          ? { tagged_friends: cleanTags, clip_style: drop.clipStyle || 'flower' }
+          : {}),
       },
       { onConflict: 'id' }
     );
-    if (dropErr && String(dropErr.message || '').toLowerCase().includes('audience')) {
-      await supabase.from('pebble_vault_drops').upsert(baseDropPayload, { onConflict: 'id' });
+    if (dropErr) {
+      const msg = String(dropErr.message || '').toLowerCase();
+      if (msg.includes('tagged_friends') || msg.includes('clip_style')) {
+        const { error: retryErr } = await supabase.from('pebble_vault_drops').upsert(
+          { ...baseDropPayload, audience: drop.audience || 'campus' },
+          { onConflict: 'id' }
+        );
+        if (retryErr && String(retryErr.message || '').toLowerCase().includes('audience')) {
+          await supabase.from('pebble_vault_drops').upsert(baseDropPayload, { onConflict: 'id' });
+        }
+      } else if (msg.includes('audience')) {
+        await supabase.from('pebble_vault_drops').upsert(baseDropPayload, { onConflict: 'id' });
+      }
     }
 
-    // Initialize or update stats entry (stores optional _with tagged friends with zero DB migration)
-    const cleanTags = Array.isArray(drop.taggedFriends)
-      ? drop.taggedFriends
-          .filter((t) => t && (t.id || t.handle))
-          .slice(0, 3)
-          .map((t) => ({
-            id: String(t.id || ''),
-            name: String(t.name || t.handle || 'Friend'),
-            handle: String(t.handle || '').replace(/^@+/, ''),
-            avatar: String(t.avatar || ''),
-            department: t.department ? String(t.department) : undefined,
-          }))
-      : [];
+    // Also store _with / _clip inside stats.reactions as zero-migration fallback
     const statsReactionsPayload: Record<string, any> = {
       ...(drop.reactions || { flame: 0, sparkle: 0, laugh: 0, bolt: 0 }),
     };
@@ -1982,11 +1999,18 @@ export async function recordDropReaction(
         }
       }
 
-      const updatedReactions: Record<string, number> = {};
+      const updatedReactions: Record<string, any> = {};
       for (const v of existingViewers) {
         if (v.reaction) {
           updatedReactions[v.reaction] = (updatedReactions[v.reaction] || 0) + 1;
         }
+      }
+      // Preserve bookmark charm metadata (_with & _clip) so reactions never wipe tagged friends!
+      if (currentStats?.reactions?._with) {
+        updatedReactions._with = currentStats.reactions._with;
+      }
+      if (currentStats?.reactions?._clip) {
+        updatedReactions._clip = currentStats.reactions._clip;
       }
 
       await supabase.from('pebble_stats_and_viewers').upsert({

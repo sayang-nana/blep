@@ -617,74 +617,84 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
 
           {activeTab === 'card' ? (
             <View style={styles.cardTabBody}>
-              {/* Capturable Punched Postage Stamp Share Card */}
-              <ViewShot
-                ref={cardRef}
-                options={{ format: 'png', quality: 1 }}
-                style={{ backgroundColor: theme.bg, padding: 10, borderRadius: 20 }}
-              >
-                <View collapsable={false} style={styles.stampOuterShadow}>
-                  <Svg
-                    width={STAMP_W}
-                    height={STAMP_H}
-                    style={StyleSheet.absoluteFill}
-                    pointerEvents="none"
-                  >
-                    <Path
-                      d={stampBorderPath}
-                      fill="#FFFDF8"
-                      stroke="rgba(0,0,0,0.12)"
-                      strokeWidth={1}
-                    />
-                    <Rect
-                      x={10}
-                      y={10}
-                      width={STAMP_W - 20}
-                      height={STAMP_H - 20}
-                      rx={8}
-                      fill="none"
-                      stroke="rgba(0,0,0,0.07)"
-                      strokeWidth={1}
-                      strokeDasharray="3 3"
-                    />
-                  </Svg>
+              {/* Outer wrapper keeps the camera edit button outside ViewShot so saved/shared PNGs are 100% clean */}
+              <View style={{ position: 'relative' }}>
+                {/* Capturable Punched Postage Stamp Share Card */}
+                <ViewShot
+                  ref={cardRef}
+                  options={{ format: 'png', quality: 1 }}
+                  style={{ backgroundColor: theme.bg, padding: 10, borderRadius: 20 }}
+                >
+                  <View collapsable={false} style={styles.stampOuterShadow}>
+                    <Svg
+                      width={STAMP_W}
+                      height={STAMP_H}
+                      style={StyleSheet.absoluteFill}
+                      pointerEvents="none"
+                    >
+                      <Path
+                        d={stampBorderPath}
+                        fill="#FFFDF8"
+                        stroke="rgba(0,0,0,0.12)"
+                        strokeWidth={1}
+                      />
+                      <Rect
+                        x={10}
+                        y={10}
+                        width={STAMP_W - 20}
+                        height={STAMP_H - 20}
+                        rx={8}
+                        fill="none"
+                        stroke="rgba(0,0,0,0.07)"
+                        strokeWidth={1}
+                        strokeDasharray="3 3"
+                      />
+                    </Svg>
 
-                  <View style={styles.shareCard}>
-                    <View style={styles.qrWrapper}>
-                      {renderHalftoneQr()}
+                    <View style={styles.shareCard}>
+                      <View style={styles.qrWrapper}>
+                        {renderHalftoneQr()}
+                      </View>
 
-                      {/* Owner Edit Photo Icon Button */}
-                      {isOwner && (
-                        <TouchableOpacity
-                          activeOpacity={0.85}
-                          onPress={handlePickQrPhoto}
-                          style={[styles.editQrPhotoBtn, { backgroundColor: theme.accent }]}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          accessibilityLabel="Change QR background photo"
-                        >
-                          <Ionicons name="camera" size={14} color="#FFFFFF" />
-                        </TouchableOpacity>
-                      )}
-                    </View>
-
-                    <View style={styles.cardFooter}>
-                      <View style={styles.cardIdentityRow}>
-                        {avatarUri ? (
-                          <Image source={{ uri: avatarUri }} style={styles.cardMiniAvatar} />
-                        ) : null}
-                        <View style={{ flex: 1 }}>
-                          <Text numberOfLines={1} style={styles.cardNameText}>
-                            {name}
-                          </Text>
-                          <Text numberOfLines={1} style={styles.cardHandleText}>
-                            {department ? `@${cleanUsername} · ${department}` : `@${cleanUsername}`}
-                          </Text>
+                      <View style={styles.cardFooter}>
+                        <View style={styles.cardIdentityRow}>
+                          {avatarUri ? (
+                            <Image source={{ uri: avatarUri }} style={styles.cardMiniAvatar} />
+                          ) : null}
+                          <View style={{ flex: 1 }}>
+                            <Text numberOfLines={1} style={styles.cardNameText}>
+                              {name}
+                            </Text>
+                            <Text numberOfLines={1} style={styles.cardHandleText}>
+                              {department ? `@${cleanUsername} · ${department}` : `@${cleanUsername}`}
+                            </Text>
+                          </View>
                         </View>
                       </View>
                     </View>
                   </View>
-                </View>
-              </ViewShot>
+                </ViewShot>
+
+                {/* Owner Edit Photo Icon Button (outside ViewShot so it never appears on exported cards) */}
+                {isOwner && (
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={handlePickQrPhoto}
+                    style={[
+                      styles.editQrPhotoBtn,
+                      {
+                        backgroundColor: theme.accent,
+                        right: 10 + STAMP_PAD - 8,
+                        bottom: 10 + STAMP_FOOTER_H + STAMP_PAD - 8,
+                      },
+                    ]}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityLabel="Change QR background photo"
+                  >
+                    <Ionicons name="camera" size={14} color="#FFFFFF" />
+                  </TouchableOpacity>
+                )}
+              </View>
 
               {/* Halftone Style Presets + Reset */}
               <View style={styles.controlsRow}>

@@ -205,29 +205,26 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
   const palette = useMemo(() => {
     if (stylePreset === 'light') {
       return {
-        darkColor: '#FFFFFF',
-        dotHalo: 'rgba(15, 23, 42, 0.50)',
-        eyeBg: 'rgba(15, 23, 42, 0.72)',
+        darkColor: 'rgba(255, 255, 255, 0.94)',
+        eyeBg: 'rgba(15, 23, 42, 0.56)',
         eyeFg: '#FFFFFF',
-        veil: 'rgba(0, 0, 0, 0.22)',
+        veil: 'rgba(15, 23, 42, 0.42)',
       };
     }
     if (stylePreset === 'accent') {
       return {
         darkColor: theme.accent || '#D97706',
-        dotHalo: 'rgba(255, 255, 255, 0.74)',
-        eyeBg: 'rgba(255, 255, 255, 0.90)',
+        eyeBg: 'rgba(255, 255, 255, 0.86)',
         eyeFg: theme.accent || '#D97706',
-        veil: 'rgba(255, 255, 255, 0.14)',
+        veil: 'rgba(255, 255, 255, 0.40)',
       };
     }
-    // 'dark' default: sparse high-contrast dots on a clean, unobstructed photo
+    // 'dark' default: smooth connected charcoal ribbons over a softly washed photo
     return {
-      darkColor: '#111827',
-      dotHalo: 'rgba(255, 255, 255, 0.70)',
-      eyeBg: 'rgba(255, 255, 255, 0.90)',
+      darkColor: 'rgba(17, 24, 39, 0.90)',
+      eyeBg: 'rgba(255, 255, 255, 0.86)',
       eyeFg: '#111827',
-      veil: 'rgba(255, 255, 255, 0.12)',
+      veil: 'rgba(255, 255, 255, 0.36)',
     };
   }, [stylePreset, theme.accent]);
 
@@ -365,25 +362,70 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
       { r: quietZone + size - 7, c: quietZone },
     ];
 
-    const dots: React.ReactNode[] = [];
+    const isDarkAt = (r: number, c: number) =>
+      r >= 0 && r < size && c >= 0 && c < size && !isFinderModule(r, c, size) && data[r * size + c] === 1;
+
+    // Connected fluid ribbons: adjacent dark modules merge into smooth rounded pills/bars
+    // instead of isolated ringed circles (no polka-dot / trypophobia look).
+    const barThickness = cell * 0.76;
+    const barInset = (cell - barThickness) / 2;
+    const barRadius = barThickness * 0.42;
+
+    const shapes: React.ReactNode[] = [];
     for (let r = 0; r < size; r++) {
       for (let c = 0; c < size; c++) {
-        if (isFinderModule(r, c, size)) continue;
-        // Draw ONLY dark modules so the photo breathes cleanly (fewer dots, cleaner aesthetic)
-        if (data[r * size + c] !== 1) continue;
-        const cx = (c + quietZone + 0.5) * cell;
-        const cy = (r + quietZone + 0.5) * cell;
-        dots.push(
-          <Circle
+        if (!isDarkAt(r, c)) continue;
+        const x = (c + quietZone) * cell + barInset;
+        const y = (r + quietZone) * cell + barInset;
+
+        const hasRight = isDarkAt(r, c + 1);
+        const hasDown = isDarkAt(r + 1, c);
+
+        // Base rounded squircle module
+        shapes.push(
+          <Rect
             key={`m-${r}-${c}`}
-            cx={cx}
-            cy={cy}
-            r={cell * 0.34}
+            x={x}
+            y={y}
+            width={barThickness}
+            height={barThickness}
+            rx={barRadius}
+            ry={barRadius}
             fill={palette.darkColor}
-            stroke={palette.dotHalo}
-            strokeWidth={Math.max(0.8, cell * 0.14)}
           />
         );
+
+        // Seamless horizontal bridge to right neighbor
+        if (hasRight) {
+          shapes.push(
+            <Rect
+              key={`h-${r}-${c}`}
+              x={x + barRadius * 0.5}
+              y={y}
+              width={cell + barThickness - barRadius}
+              height={barThickness}
+              rx={barRadius}
+              ry={barRadius}
+              fill={palette.darkColor}
+            />
+          );
+        }
+
+        // Seamless vertical bridge to bottom neighbor
+        if (hasDown) {
+          shapes.push(
+            <Rect
+              key={`v-${r}-${c}`}
+              x={x}
+              y={y + barRadius * 0.5}
+              width={barThickness}
+              height={cell + barThickness - barRadius}
+              rx={barRadius}
+              ry={barRadius}
+              fill={palette.darkColor}
+            />
+          );
+        }
       }
     }
 
@@ -400,12 +442,12 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
           <View style={[StyleSheet.absoluteFill, { backgroundColor: '#27272A' }]} />
         )}
 
-        {/* Layer 2: Soft Contrast Veil */}
+        {/* Layer 2: Soft Glass Contrast Wash */}
         <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.veil }]} />
 
-        {/* Layer 3: Halftone SVG QR Matrix + Crisp Finder Eyes */}
+        {/* Layer 3: Connected Fluid SVG QR Matrix + Sleek Finder Eyes */}
         <Svg width={QR_SIZE} height={QR_SIZE}>
-          {dots}
+          {shapes}
           {finderPositions.map((pos, idx) => {
             const x = pos.c * cell;
             const y = pos.r * cell;
@@ -416,11 +458,11 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
               <React.Fragment key={`eye-${idx}`}>
                 {/* Subtle quiet-zone halo behind finder eye */}
                 <Rect
-                  x={x - cell * 0.35}
-                  y={y - cell * 0.35}
-                  width={outerSize + cell * 0.7}
-                  height={outerSize + cell * 0.7}
-                  rx={cell * 2.0}
+                  x={x - cell * 0.25}
+                  y={y - cell * 0.25}
+                  width={outerSize + cell * 0.5}
+                  height={outerSize + cell * 0.5}
+                  rx={cell * 1.9}
                   fill={palette.eyeBg}
                 />
                 {/* Outer Ring */}
@@ -429,7 +471,7 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
                   y={y}
                   width={outerSize}
                   height={outerSize}
-                  rx={cell * 1.8}
+                  rx={cell * 1.7}
                   fill={palette.eyeFg}
                 />
                 {/* Inner Contrast Ring */}
@@ -438,16 +480,16 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
                   y={y + cell}
                   width={innerCut}
                   height={innerCut}
-                  rx={cell * 1.2}
+                  rx={cell * 1.1}
                   fill={palette.eyeBg}
                 />
-                {/* Center Eye Dot */}
+                {/* Center Eye Squircle */}
                 <Rect
                   x={x + cell * 2}
                   y={y + cell * 2}
                   width={coreSize}
                   height={coreSize}
-                  rx={cell * 0.95}
+                  rx={cell * 0.8}
                   fill={palette.eyeFg}
                 />
               </React.Fragment>
@@ -624,8 +666,8 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
               <View style={styles.controlsRow}>
                 {(
                   [
-                    { key: 'dark', label: 'Dark Dots' },
-                    { key: 'light', label: 'Light Dots' },
+                    { key: 'dark', label: 'Dark' },
+                    { key: 'light', label: 'Light' },
                     { key: 'accent', label: 'Accent' },
                   ] as const
                 ).map((opt) => {

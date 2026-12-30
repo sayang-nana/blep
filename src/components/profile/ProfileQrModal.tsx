@@ -17,7 +17,7 @@ import ViewShot, { captureRef } from 'react-native-view-shot';
 import * as ImagePicker from 'expo-image-picker';
 import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
-import { CameraView, useCameraPermissions, scanFromURLAsync } from 'expo-camera';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
 import { safeHaptics } from '../../utils/haptics';
 
@@ -400,41 +400,6 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
     safeHaptics.success();
     onClose();
     onScanProfile?.(parsed.identifier, parsed.campusId);
-  };
-
-  const handleUploadQrImage = async () => {
-    try {
-      safeHaptics.impactLight();
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        showToast('Photo library permission needed');
-        return;
-      }
-      const res = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: false,
-        quality: 1,
-      });
-      if (res.canceled || !res.assets?.[0]?.uri) return;
-
-      const results = await scanFromURLAsync(res.assets[0].uri, ['qr']);
-      const matched = results
-        .map((r) => parseScannedProfilePayload(r.data))
-        .find((p): p is { identifier: string; campusId?: string } => Boolean(p));
-
-      if (!matched) {
-        safeHaptics.warning?.();
-        showToast('No ble;p QR code found in that image');
-        return;
-      }
-
-      setHasScanned(true);
-      safeHaptics.success();
-      onClose();
-      onScanProfile?.(matched.identifier, matched.campusId);
-    } catch {
-      showToast('Could not read QR from image');
-    }
   };
 
   const renderHalftoneQr = () => {
@@ -841,26 +806,8 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
                   </TouchableOpacity>
                 </View>
               )}
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={handleUploadQrImage}
-                style={[
-                  styles.actionBtn,
-                  {
-                    width: '100%',
-                    backgroundColor: theme.cardBg,
-                    borderColor: theme.borderColor,
-                    marginTop: 12,
-                  },
-                ]}
-              >
-                <Ionicons name="image-outline" size={16} color={theme.textPrimary} />
-                <Text style={[styles.actionBtnText, { color: theme.textPrimary }]}>
-                  Upload QR from Photos
-                </Text>
-              </TouchableOpacity>
               <Text style={[styles.scanHintText, { color: theme.textSecondary }]}>
-                Point at or upload any ble;p QR to open their Profile Desk
+                Point at any ble;p QR to open their Profile Desk
               </Text>
             </View>
           )}

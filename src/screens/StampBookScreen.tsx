@@ -428,9 +428,90 @@ export const StampBookScreen: React.FC<StampBookScreenProps> = React.memo(({
       ? monthStats.videoCount
       : monthStats.totalMoments;
 
-  // Month-inspired Seasonal Doodle Theme Info & Themed Artwork
+  // Month-inspired Seasonal Doodle Theme Info & Themed Artwork (all 12 months for 2026 & 2027+)
   const monthDoodle = useMemo(() => {
     switch (selectedMonth) {
+      case 0: // January
+        return {
+          accentColor: '#334155',
+          doodleEmoji: '✨❄️☕',
+          scriptNote: 'Fresh Start ✨',
+          heroImages: [
+            require('../../assets/december_cat_blanket.jpg'),
+            require('../../assets/december_hot_cocoa.jpg'),
+            require('../../assets/december_blep_cat.jpg'),
+          ],
+        };
+      case 1: // February
+        return {
+          accentColor: '#E11D48',
+          doodleEmoji: '💌🧣☕',
+          scriptNote: 'Cozy Days 💌',
+          heroImages: [
+            require('../../assets/december_hot_cocoa.jpg'),
+            require('../../assets/december_blep_cat.jpg'),
+          ],
+        };
+      case 2: // March
+        return {
+          accentColor: '#059669',
+          doodleEmoji: '🌿🌤️🎧',
+          scriptNote: 'Early Spring 🌿',
+          heroImages: [
+            require('../../assets/november_latte.jpg'),
+            { uri: 'https://images.unsplash.com/photo-1490750967868-88aa4486c946?w=600&auto=format&fit=crop&q=80' },
+          ],
+        };
+      case 3: // April
+        return {
+          accentColor: '#DB2777',
+          doodleEmoji: '🌸🍃🍓',
+          scriptNote: 'Cherry Blossom 🌸',
+          heroImages: [
+            { uri: 'https://images.unsplash.com/photo-1522383225653-ed111181a951?w=600&auto=format&fit=crop&q=80' },
+            { uri: 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=600&auto=format&fit=crop&q=80' },
+          ],
+        };
+      case 4: // May
+        return {
+          accentColor: '#D97706',
+          doodleEmoji: '☀️🌻📚',
+          scriptNote: 'Golden Finals ☀️',
+          heroImages: [
+            { uri: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&auto=format&fit=crop&q=80' },
+            require('../../assets/november_latte.jpg'),
+          ],
+        };
+      case 5: // June
+        return {
+          accentColor: '#0284C7',
+          doodleEmoji: '🌧️☕🎧',
+          scriptNote: 'Rainy Window 🌧️',
+          heroImages: [
+            require('../../assets/december_hot_cocoa.jpg'),
+            { uri: 'https://images.unsplash.com/photo-1515694346937-94d85e41e6f0?w=600&auto=format&fit=crop&q=80' },
+          ],
+        };
+      case 6: // July
+        return {
+          accentColor: '#0D9488',
+          doodleEmoji: '🌊☁️📷',
+          scriptNote: 'Monsoon Skies ☁️',
+          heroImages: [
+            { uri: 'https://images.unsplash.com/photo-1501785888041-af3ef285b470?w=600&auto=format&fit=crop&q=80' },
+            require('../../assets/december_cat_blanket.jpg'),
+          ],
+        };
+      case 7: // August
+        return {
+          accentColor: '#4F46E5',
+          doodleEmoji: '🎒🎧✨',
+          scriptNote: 'New Semester 🎒',
+          heroImages: [
+            { uri: 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=600&auto=format&fit=crop&q=80' },
+            require('../../assets/november_latte.jpg'),
+          ],
+        };
       case 8: // September
         return {
           accentColor: '#1E40AF',
@@ -451,18 +532,18 @@ export const StampBookScreen: React.FC<StampBookScreenProps> = React.memo(({
             require('../../assets/november_cat_leaves.jpg'),
           ],
         };
-      case 10: // November (Current)
-      default:
+      case 10: // November
         return {
-          accentColor: '#1E40AF', // Classic editorial royal blue from Image 1
+          accentColor: '#1E40AF',
           doodleEmoji: '🍁☕🧣',
           scriptNote: 'Late Autumn 🍁',
           heroImages: [
-            require('../../assets/november_cat_leaves.jpg'), // Sleeping cat in autumn leaves
-            require('../../assets/november_latte.jpg'), // Pumpkin latte with cozy knit sweater
+            require('../../assets/november_cat_leaves.jpg'),
+            require('../../assets/november_latte.jpg'),
           ],
         };
       case 11: // December
+      default:
         return {
           accentColor: '#0284C7',
           doodleEmoji: '❄️☕🌲',
@@ -471,15 +552,6 @@ export const StampBookScreen: React.FC<StampBookScreenProps> = React.memo(({
             require('../../assets/december_blep_cat.jpg'),
             require('../../assets/december_cat_blanket.jpg'),
             require('../../assets/december_hot_cocoa.jpg'),
-          ],
-        };
-      case 3: // April
-        return {
-          accentColor: '#DB2777',
-          doodleEmoji: '🌸🍃🍓',
-          scriptNote: 'Cherry Blossom 🌸',
-          heroImages: [
-            { uri: 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=600&auto=format&fit=crop&q=80' },
           ],
         };
     }
@@ -491,7 +563,11 @@ export const StampBookScreen: React.FC<StampBookScreenProps> = React.memo(({
   }, [monthDoodle, heroPhotoVariant]);
 
   const heroDateDisplay = isCurrentMonth ? todayDayNumber : 1;
-  const heroDayOfWeek = isCurrentMonth ? 'FRI' : 'SUN';
+  const heroDayOfWeek = useMemo(() => {
+    const WEEKDAYS_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+    const d = new Date(selectedYear, selectedMonth, heroDateDisplay);
+    return WEEKDAYS_SHORT[d.getDay()];
+  }, [selectedYear, selectedMonth, heroDateDisplay]);
 
   const onNavigateTabRef = useRef(onNavigateTab);
   onNavigateTabRef.current = onNavigateTab;

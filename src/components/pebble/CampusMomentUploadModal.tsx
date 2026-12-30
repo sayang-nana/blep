@@ -915,7 +915,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                   {
                     paddingBottom:
                       keyboardHeight > 0 && Platform.OS === 'android'
-                        ? keyboardHeight + Math.max(insets.bottom, 24) + 34
+                        ? keyboardHeight + Math.max(insets.bottom, 12) + 8
                         : 10,
                   },
                 ]}

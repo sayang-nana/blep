@@ -344,12 +344,16 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
     return mentionCandidates
       .filter((c) => c.handle.toLowerCase().includes(q) || c.name.toLowerCase().includes(q))
       .sort((a, b) => {
-        const aPrefix = a.handle.toLowerCase().startsWith(q) || a.name.toLowerCase().startsWith(q);
-        const bPrefix = b.handle.toLowerCase().startsWith(q) || b.name.toLowerCase().startsWith(q);
-        if (aPrefix !== bPrefix) return aPrefix ? -1 : 1;
-        return Number(b.isFriend) - Number(a.isFriend);
+        const aHandlePrefix = a.handle.toLowerCase().startsWith(q) ? 0 : 1;
+        const bHandlePrefix = b.handle.toLowerCase().startsWith(q) ? 0 : 1;
+        if (aHandlePrefix !== bHandlePrefix) return aHandlePrefix - bHandlePrefix;
+        const aNamePrefix = a.name.toLowerCase().startsWith(q) ? 0 : 1;
+        const bNamePrefix = b.name.toLowerCase().startsWith(q) ? 0 : 1;
+        if (aNamePrefix !== bNamePrefix) return aNamePrefix - bNamePrefix;
+        if (a.isFriend !== b.isFriend) return Number(b.isFriend) - Number(a.isFriend);
+        return a.handle.localeCompare(b.handle);
       })
-      .slice(0, 3);
+      .slice(0, 5);
   }, [activeMentionToken, mentionCandidates]);
 
   const handleInsertMention = (handle: string) => {
@@ -908,14 +912,12 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
               <View
                 style={[
                   styles.reviewBodyFlex,
-                  keyboardHeight > 0 && Platform.OS === 'android'
-                    ? { paddingBottom: keyboardHeight + 6 }
-                    : null,
+                  { paddingBottom: keyboardHeight > 0 && Platform.OS === 'android' ? keyboardHeight + 8 : 10 },
                 ]}
               >
                 {/* Exact flex slot: auto-fills ALL remaining space with zero gap & zero scroll */}
                 <View
-                  style={styles.previewFlexSlot}
+                  style={[styles.previewFlexSlot, keyboardHeight > 0 && { minHeight: 0 }]}
                   onLayout={(e) => {
                     const { width, height } = e.nativeEvent.layout;
                     if (height > 0 && Math.abs(height - previewSlotSize.h) > 2) {
@@ -1120,10 +1122,17 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
 
                 {/* What are you up to (Captions + live @mention hint drawer) */}
                 <View style={styles.captionSection}>
+                  <Text style={styles.sectionLabel}>What are you up to?</Text>
                   {activeMentionToken !== null && (
                     <View style={styles.mentionDrawer}>
                       {mentionMatches.length > 0 ? (
-                        mentionMatches.map((m, idx) => (
+                        <ScrollView
+                          nestedScrollEnabled
+                          keyboardShouldPersistTaps="handled"
+                          showsVerticalScrollIndicator={false}
+                          style={{ maxHeight: 156 }}
+                        >
+                        {mentionMatches.map((m, idx) => (
                           <TouchableOpacity
                             key={`${m.id || m.handle}-${idx}`}
                             activeOpacity={0.78}
@@ -1156,7 +1165,8 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                               </View>
                             )}
                           </TouchableOpacity>
-                        ))
+                        ))}
+                        </ScrollView>
                       ) : (
                         <View style={styles.mentionEmptyRow}>
                           <Ionicons name="person-outline" size={14} color="#A1A1AA" />
@@ -1167,7 +1177,6 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                       )}
                     </View>
                   )}
-                  <Text style={styles.sectionLabel}>What are you up to?</Text>
                   <View style={styles.captionInputWrapper}>
                     <TextInput
                       value={caption}
@@ -1189,7 +1198,8 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                   </View>
                 </View>
 
-                {/* Audience Toggle: Campus vs Friends Only */}
+                {/* Audience Toggle: Campus vs Friends Only (hidden while keyboard is open so caption input stays fully visible) */}
+                {keyboardHeight === 0 && (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 0, marginBottom: 6 }}>
                   <TouchableOpacity
                     activeOpacity={0.8}
@@ -1230,9 +1240,10 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                     </Text>
                   </TouchableOpacity>
                 </View>
+                )}
               </View>
 
-              {/* Pinned Safe-Area Footer (hidden while typing so caption + @mentions sit right above keyboard) */}
+              {/* Pinned Safe-Area Footer (hidden while keyboard is open so caption input sits right above keyboard) */}
               {keyboardHeight === 0 && (
               <View style={[styles.reviewFooter, { paddingBottom: Math.max(insets.bottom, 16) + 10 }]}>
                 <TouchableOpacity
@@ -2164,7 +2175,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 9,
     paddingHorizontal: 11,
-    paddingVertical: 6.5,
+    paddingVertical: 8,
   },
   mentionRowBorder: {
     borderTopWidth: 1,

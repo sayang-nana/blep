@@ -16,6 +16,7 @@ import QRCode from 'qrcode';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 import * as ImagePicker from 'expo-image-picker';
 import * as MediaLibrary from 'expo-media-library';
+import * as Sharing from 'expo-sharing';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
 import { safeHaptics } from '../../utils/haptics';
@@ -359,13 +360,27 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
       safeHaptics.impactLight();
       let capturedUri: string | undefined;
       try {
-        capturedUri = await cardRef.current?.capture?.();
+        capturedUri =
+          (await captureRef(cardRef, { format: 'png', quality: 1, result: 'tmpfile' })) ||
+          (await cardRef.current?.capture?.());
       } catch {}
+
+      if (capturedUri && (await Sharing.isAvailableAsync())) {
+        await Sharing.shareAsync(capturedUri, {
+          mimeType: 'image/png',
+          dialogTitle: `Share @${cleanUsername} on ble;p`,
+          UTI: 'public.png',
+        });
+        return;
+      }
+
+      // Clean fallback if image sharing isn't available (no raw blep:// URI)
       await Share.share({
-        message: `Add ${name} (@${cleanUsername}) on ble;p!\n${qrPayload}`,
-        ...(Platform.OS === 'ios' && capturedUri ? { url: capturedUri } : {}),
+        message: `Find me on ble;p — @${cleanUsername}`,
       });
-    } catch {}
+    } catch {
+      showToast('Could not share QR card');
+    }
   };
 
   const handleSwitchToScan = async () => {

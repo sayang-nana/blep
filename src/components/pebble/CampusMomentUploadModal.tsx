@@ -334,20 +334,22 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
   }, [availableFriends, campusClassmates, currentUserId, userProfile?.username]);
 
   const activeMentionToken = useMemo(() => {
-    const match = caption.match(/(?:^|\s)@([a-zA-Z0-9._-]*)$/);
-    return match ? match[1] : null;
+    const match = caption.match(/(?:^|\s)@([a-zA-Z0-9._-]+)$/);
+    return match && match[1].length >= 1 ? match[1] : null;
   }, [caption]);
 
   const mentionMatches = useMemo(() => {
-    if (activeMentionToken === null) return [];
+    if (!activeMentionToken) return [];
     const q = activeMentionToken.toLowerCase();
     return mentionCandidates
-      .filter((c) => {
-        if (!q) return true;
-        return c.handle.toLowerCase().includes(q) || c.name.toLowerCase().includes(q);
+      .filter((c) => c.handle.toLowerCase().includes(q) || c.name.toLowerCase().includes(q))
+      .sort((a, b) => {
+        const aPrefix = a.handle.toLowerCase().startsWith(q) || a.name.toLowerCase().startsWith(q);
+        const bPrefix = b.handle.toLowerCase().startsWith(q) || b.name.toLowerCase().startsWith(q);
+        if (aPrefix !== bPrefix) return aPrefix ? -1 : 1;
+        return Number(b.isFriend) - Number(a.isFriend);
       })
-      .sort((a, b) => Number(b.isFriend) - Number(a.isFriend))
-      .slice(0, 5);
+      .slice(0, 3);
   }, [activeMentionToken, mentionCandidates]);
 
   const handleInsertMention = (handle: string) => {
@@ -906,7 +908,9 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
               <View
                 style={[
                   styles.reviewBodyFlex,
-                  { paddingBottom: keyboardHeight > 0 && Platform.OS === 'android' ? keyboardHeight : 0 },
+                  keyboardHeight > 0 && Platform.OS === 'android'
+                    ? { paddingBottom: keyboardHeight + 6 }
+                    : null,
                 ]}
               >
                 {/* Exact flex slot: auto-fills ALL remaining space with zero gap & zero scroll */}
@@ -1116,7 +1120,6 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
 
                 {/* What are you up to (Captions + live @mention hint drawer) */}
                 <View style={styles.captionSection}>
-                  <Text style={styles.sectionLabel}>What are you up to?</Text>
                   {activeMentionToken !== null && (
                     <View style={styles.mentionDrawer}>
                       {mentionMatches.length > 0 ? (
@@ -1164,6 +1167,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                       )}
                     </View>
                   )}
+                  <Text style={styles.sectionLabel}>What are you up to?</Text>
                   <View style={styles.captionInputWrapper}>
                     <TextInput
                       value={caption}
@@ -1228,7 +1232,8 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                 </View>
               </View>
 
-              {/* Pinned Safe-Area Footer so Drop button NEVER hides behind Android nav bar */}
+              {/* Pinned Safe-Area Footer (hidden while typing so caption + @mentions sit right above keyboard) */}
+              {keyboardHeight === 0 && (
               <View style={[styles.reviewFooter, { paddingBottom: Math.max(insets.bottom, 16) + 10 }]}>
                 <TouchableOpacity
                   activeOpacity={0.88}
@@ -1256,6 +1261,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                   </LinearGradient>
                 </TouchableOpacity>
               </View>
+              )}
             </View>
           </KeyboardAvoidingView>
         )}
@@ -2158,7 +2164,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 9,
     paddingHorizontal: 11,
-    paddingVertical: 8,
+    paddingVertical: 6.5,
   },
   mentionRowBorder: {
     borderTopWidth: 1,

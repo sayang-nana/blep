@@ -1270,8 +1270,8 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                       </View>
                     ) : (
                       <View style={styles.dropButtonContentRow}>
-                        <Ionicons name="arrow-up" size={16} color="#FFFFFF" />
-                        <Text style={styles.dropButtonText}>Post to ble;p</Text>
+                        <Ionicons name="sparkles" size={16} color="#FFFFFF" />
+                        <Text style={styles.dropButtonText}>Drop to Lately</Text>
                       </View>
                     )}
                   </LinearGradient>

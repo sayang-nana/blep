@@ -103,7 +103,8 @@ interface QrMatrixData {
 
 function buildQrMatrix(payload: string): QrMatrixData | null {
   try {
-    const qr = QRCode.create(payload, { errorCorrectionLevel: 'M' });
+    // ECC 'L' + compact blep://u/ handle gives the sparse, low-dot Visual QR Studio matrix
+    const qr = QRCode.create(payload, { errorCorrectionLevel: 'L' });
     return {
       size: qr.modules.size,
       data: qr.modules.data,
@@ -193,10 +194,8 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
   };
 
   const cleanUsername = (username || 'student').replace(/^@/, '').trim();
-  const cleanCampus = (campusId || '').trim().toLowerCase();
-  const qrPayload = cleanCampus
-    ? `sparks://u/${cleanUsername}?c=${encodeURIComponent(cleanCampus)}`
-    : `sparks://u/${cleanUsername}`;
+  // Compact payload keeps the QR matrix sparser (fewer, cleaner dots); lookup_profile_by_qr handles cross-campus automatically
+  const qrPayload = `blep://u/${cleanUsername}`;
   const activePhotoUri = customPhoto || avatarUri;
   const isDarkTheme = theme.id === 'midnight';
 
@@ -207,28 +206,28 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
     if (stylePreset === 'light') {
       return {
         darkColor: '#FFFFFF',
-        lightColor: 'rgba(15, 23, 42, 0.52)',
-        eyeBg: 'rgba(15, 23, 42, 0.78)',
+        dotHalo: 'rgba(15, 23, 42, 0.50)',
+        eyeBg: 'rgba(15, 23, 42, 0.72)',
         eyeFg: '#FFFFFF',
-        veil: 'rgba(0, 0, 0, 0.16)',
+        veil: 'rgba(0, 0, 0, 0.22)',
       };
     }
     if (stylePreset === 'accent') {
       return {
         darkColor: theme.accent || '#D97706',
-        lightColor: 'rgba(255, 255, 255, 0.58)',
-        eyeBg: 'rgba(255, 255, 255, 0.88)',
+        dotHalo: 'rgba(255, 255, 255, 0.74)',
+        eyeBg: 'rgba(255, 255, 255, 0.90)',
         eyeFg: theme.accent || '#D97706',
-        veil: 'rgba(255, 255, 255, 0.08)',
+        veil: 'rgba(255, 255, 255, 0.14)',
       };
     }
-    // 'dark' default: clean sparse dark halftone dots + subtle contrast dots
+    // 'dark' default: sparse high-contrast dots on a clean, unobstructed photo
     return {
       darkColor: '#111827',
-      lightColor: 'rgba(255, 255, 255, 0.56)',
-      eyeBg: 'rgba(255, 255, 255, 0.88)',
+      dotHalo: 'rgba(255, 255, 255, 0.70)',
+      eyeBg: 'rgba(255, 255, 255, 0.90)',
       eyeFg: '#111827',
-      veil: 'rgba(255, 255, 255, 0.08)',
+      veil: 'rgba(255, 255, 255, 0.12)',
     };
   }, [stylePreset, theme.accent]);
 
@@ -370,7 +369,8 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
     for (let r = 0; r < size; r++) {
       for (let c = 0; c < size; c++) {
         if (isFinderModule(r, c, size)) continue;
-        const isDark = data[r * size + c] === 1;
+        // Draw ONLY dark modules so the photo breathes cleanly (fewer dots, cleaner aesthetic)
+        if (data[r * size + c] !== 1) continue;
         const cx = (c + quietZone + 0.5) * cell;
         const cy = (r + quietZone + 0.5) * cell;
         dots.push(
@@ -378,8 +378,10 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
             key={`m-${r}-${c}`}
             cx={cx}
             cy={cy}
-            r={isDark ? cell * 0.28 : cell * 0.16}
-            fill={isDark ? palette.darkColor : palette.lightColor}
+            r={cell * 0.34}
+            fill={palette.darkColor}
+            stroke={palette.dotHalo}
+            strokeWidth={Math.max(0.8, cell * 0.14)}
           />
         );
       }
@@ -412,13 +414,13 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
             const coreSize = 3 * cell;
             return (
               <React.Fragment key={`eye-${idx}`}>
-                {/* Subtle quiet-zone backing behind finder eye */}
+                {/* Subtle quiet-zone halo behind finder eye */}
                 <Rect
-                  x={x - cell * 0.4}
-                  y={y - cell * 0.4}
-                  width={outerSize + cell * 0.8}
-                  height={outerSize + cell * 0.8}
-                  rx={cell * 1.4}
+                  x={x - cell * 0.35}
+                  y={y - cell * 0.35}
+                  width={outerSize + cell * 0.7}
+                  height={outerSize + cell * 0.7}
+                  rx={cell * 2.0}
                   fill={palette.eyeBg}
                 />
                 {/* Outer Ring */}
@@ -427,7 +429,7 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
                   y={y}
                   width={outerSize}
                   height={outerSize}
-                  rx={cell * 1.3}
+                  rx={cell * 1.8}
                   fill={palette.eyeFg}
                 />
                 {/* Inner Contrast Ring */}
@@ -436,7 +438,7 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
                   y={y + cell}
                   width={innerCut}
                   height={innerCut}
-                  rx={cell * 0.8}
+                  rx={cell * 1.2}
                   fill={palette.eyeBg}
                 />
                 {/* Center Eye Dot */}
@@ -445,7 +447,7 @@ export const ProfileQrModal: React.FC<ProfileQrModalProps> = ({
                   y={y + cell * 2}
                   width={coreSize}
                   height={coreSize}
-                  rx={cell * 0.65}
+                  rx={cell * 0.95}
                   fill={palette.eyeFg}
                 />
               </React.Fragment>

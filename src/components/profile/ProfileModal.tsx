@@ -29,6 +29,7 @@ import { StudentProfileData } from '../../data/mockStudentProfiles';
 import { ProfileQrModal, QrHalftoneStyle } from './ProfileQrModal';
 import { SafetyActionSheet, type SafetyTarget } from '../safety/SafetyActionSheet';
 import { LegalModal, type LegalDocType } from '../safety/LegalModal';
+import { FeedbackUpdatesModal, type FeedbackTabKey } from './FeedbackUpdatesModal';
 import { supabase } from '../../lib/supabase';
 import { APPROVED_ADMIN_EMAILS } from '../../utils/campusAuth';
 import {
@@ -1644,6 +1645,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [isBlockedListOpen, setIsBlockedListOpen] = useState(false);
   const [isStandingOpen, setIsStandingOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+  const [feedbackInitialTab, setFeedbackInitialTab] = useState<FeedbackTabKey>('updates');
   const [legalDoc, setLegalDoc] = useState<LegalDocType | null>(null);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
@@ -5319,6 +5322,34 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 activeOpacity={0.8}
                 onPress={() => {
                   setIsGearMenuOpen(false);
+                  setFeedbackInitialTab('updates');
+                  setIsFeedbackOpen(true);
+                }}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 12,
+                  paddingVertical: 14,
+                  borderBottomWidth: 1,
+                  borderColor: theme.borderColor,
+                }}
+              >
+                <Ionicons name="sparkles-outline" size={20} color={theme.accent} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 15, fontWeight: '700', color: theme.textPrimary }}>
+                    Updates, Bugs &amp; Devs
+                  </Text>
+                  <Text style={{ fontSize: 12, color: theme.textSecondary }}>
+                    What&apos;s new, report bugs &amp; reach us
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => {
+                  setIsGearMenuOpen(false);
                   setIsAboutOpen(true);
                 }}
                 style={{
@@ -5801,7 +5832,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
                 </TouchableOpacity>
 
-                <View
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    setIsAboutOpen(false);
+                    setFeedbackInitialTab('updates');
+                    setIsFeedbackOpen(true);
+                  }}
                   style={{
                     flexDirection: 'row',
                     alignItems: 'center',
@@ -5815,7 +5852,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       App Updates
                     </Text>
                     <Text style={{ fontSize: 12, color: theme.textSecondary }}>
-                      ble;p v1.0.0
+                      ble;p v1.0.4 · Tap to view changelog
                     </Text>
                   </View>
                   <View
@@ -5832,7 +5869,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       Up to date
                     </Text>
                   </View>
-                </View>
+                </TouchableOpacity>
               </View>
             </View>
           </View>
@@ -5842,6 +5879,20 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           visible={Boolean(legalDoc)}
           initialDoc={legalDoc || 'privacy'}
           onClose={() => setLegalDoc(null)}
+        />
+
+        <FeedbackUpdatesModal
+          visible={isFeedbackOpen}
+          initialTab={feedbackInitialTab}
+          onClose={() => setIsFeedbackOpen(false)}
+          userId={currentUserId || undefined}
+          username={savedProfile?.username || undefined}
+          campusId={savedProfile?.campusId || undefined}
+          onOpenDevProfile={(handle) => {
+            setIsFeedbackOpen(false);
+            onOpenScannedProfile?.(handle);
+          }}
+          theme={theme}
         />
 
         {/* Themed Campus Crew Polaroid Grid Modal */}

@@ -223,18 +223,20 @@
         error: "",
         toast: "",
         magicSent: false,
-        activeTab: "appeals", // 'appeals' | 'reports' | 'accounts' | 'campuses' | 'invites' | 'bans'
+        activeTab: "appeals", // 'appeals' | 'reports' | 'feedback' | 'accounts' | 'campuses' | 'invites' | 'bans'
         showCampusForm: false,
         showInviteForm: false,
         showBanForm: false,
         campusFilter: "all",
         appealFilter: "pending",
         reportFilter: "open",
+        feedbackFilter: "all",
         accountFilter: "all",
         accountSearch: "",
         lightboxUrl: null,
         appeals: [],
         reports: [],
+        feedback: [],
         profiles: [],
         campuses: [],
         inviteCodes: [],
@@ -281,9 +283,10 @@
         state.error = "";
         render();
         try {
-          const [appealsRes, reportsRes, profilesRes, pebblesRes, quadsRes, campusesRes, invitesRes, bansRes] = await Promise.all([
+          const [appealsRes, reportsRes, feedbackRes, profilesRes, pebblesRes, quadsRes, campusesRes, invitesRes, bansRes] = await Promise.all([
             supabase.from("identity_appeals").select("*").order("created_at", { ascending: false }).limit(200),
             supabase.from("content_reports").select("*").order("created_at", { ascending: false }).limit(200),
+            supabase.from("app_feedback").select("*").order("created_at", { ascending: false }).limit(200),
             supabase.from("profiles").select("*").order("updated_at", { ascending: false }).limit(500),
             supabase.from("pebble_vault_drops").select("id,campus_id,author_id,author_name,author_handle,media_uri,video_uri,thumbnail_uri,caption,is_under_review,created_at").limit(300),
             supabase.from("quad_scrapbook_items").select("id,campus_id,author_id,author_name,type,media_uri,video_uri,thumbnail_uri,caption,is_under_review,created_at").limit(300),
@@ -301,6 +304,7 @@
 
           state.appeals = appealsRes.data || [];
           state.reports = reportsRes.data || [];
+          state.feedback = feedbackRes.data || [];
           state.profiles = profilesRes.data || [];
           state.campuses = campusesRes.data || [];
           state.inviteCodes = invitesRes.data || [];
@@ -1197,11 +1201,98 @@
         `;
       }
 
+      async function handleDeleteFeedback(id) {
+        if (!confirm("Delete this feedback note?")) return;
+        state.busyId = id;
+        render();
+        try {
+          const { error } = await supabase.from("app_feedback").delete().eq("id", id);
+          if (error) throw error;
+          state.feedback = state.feedback.filter((f) => f.id !== id);
+          showToast("Feedback deleted.");
+        } catch (err) {
+          showToast("Delete failed: " + (err?.message || err));
+        } finally {
+          state.busyId = null;
+          render();
+        }
+      }
+
+      function renderFeedbackTab() {
+        const filters = ["all", "bug", "idea", "other"];
+        const filterLabels = { all: "All", bug: "Bugs", idea: "Ideas", other: "Other" };
+        const filterPills = filters
+          .map(
+            (f) => `<button data-feedback-filter="${f}" class="px-3.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${
+              state.feedbackFilter === f ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"
+            }">${filterLabels[f]} (${
+              f === "all"
+                ? state.feedback.filter((item) => state.campusFilter === "all" || item.campus_id === state.campusFilter).length
+                : state.feedback.filter((item) => item.category === f && (state.campusFilter === "all" || item.campus_id === state.campusFilter)).length
+            })</button>`
+          )
+          .join("");
+
+        const items = state.feedback.filter((item) => {
+          if (state.campusFilter !== "all" && item.campus_id !== state.campusFilter) return false;
+          if (state.feedbackFilter !== "all" && item.category !== state.feedbackFilter) return false;
+          return true;
+        });
+
+        const badgeClass = (cat) => {
+          if (cat === "bug") return "bg-red-50 text-red-700 border border-red-200";
+          if (cat === "idea") return "bg-amber-50 text-amber-800 border border-amber-200";
+          return "bg-stone-100 text-stone-700 border border-stone-200";
+        };
+
+        const cards = items
+          .map((item) => {
+            const imgs = Array.isArray(item.attachments) ? item.attachments.filter(Boolean) : [];
+            const thumbsHtml = imgs.length
+              ? `<div class="flex flex-wrap gap-2 mt-3">${imgs
+                  .map(
+                    (url) =>
+                      `<img src="${esc(url)}" data-zoom="${esc(url)}" alt="Attachment" class="w-20 h-20 object-cover rounded-xl border border-stone-200 cursor-zoom-in" />`
+                  )
+                  .join("")}</div>`
+              : "";
+            return `
+              <div class="card-cream rounded-2xl p-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase ${badgeClass(item.category)}">${esc(item.category || "other")}</span>
+                    <span class="text-xs font-extrabold text-zinc-900">${item.username ? "@" + esc(item.username) : "Anonymous"}</span>
+                    ${item.campus_id ? `<span class="text-xs font-semibold text-stone-500">· ${esc(item.campus_id)}</span>` : ""}
+                    ${item.platform ? `<span class="text-[11px] font-semibold text-stone-500">· ${esc(item.platform)} ${esc(item.app_version || "")}</span>` : ""}
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="text-[11px] font-semibold text-stone-500">${esc(fmtDate(item.created_at))}</span>
+                    <button data-delete-feedback="${esc(item.id)}" ${state.busyId === item.id ? "disabled" : ""}
+                      class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold cursor-pointer disabled:opacity-50">Delete</button>
+                  </div>
+                </div>
+                <div class="text-sm text-zinc-800 whitespace-pre-wrap leading-relaxed">${esc(item.message || "")}</div>
+                ${thumbsHtml}
+              </div>
+            `;
+          })
+          .join("");
+
+        return `
+          <div class="flex flex-wrap items-center gap-2 mb-4">${filterPills}</div>
+          <div class="space-y-3">${
+            cards ||
+            '<div class="card-cream rounded-2xl p-8 text-center text-sm text-stone-500">No feedback notes yet. Make sure admin SELECT policy is enabled on <b>app_feedback</b>.</div>'
+          }</div>
+        `;
+      }
+
       function renderDashboard() {
         const campuses = getCampuses();
         const profilesById = new Map(state.profiles.map((p) => [p.id, p]));
         const pendingAppealsCount = state.appeals.filter((a) => a.status === "pending" && (state.campusFilter === "all" || a.campus_id === state.campusFilter)).length;
         const openReportsCount = state.reports.filter((r) => r.status === "open" && (state.campusFilter === "all" || r.campus_id === state.campusFilter)).length;
+        const feedbackCount = state.feedback.filter((f) => state.campusFilter === "all" || f.campus_id === state.campusFilter).length;
         const suspendedCount = state.profiles.filter((p) => p.account_status === "suspended" && (state.campusFilter === "all" || p.campus_id === state.campusFilter)).length;
 
         const campusOptions = [
@@ -1212,6 +1303,7 @@
         let bodyHtml = "";
         if (state.activeTab === "appeals") bodyHtml = renderAppealsTab(profilesById);
         else if (state.activeTab === "reports") bodyHtml = renderReportsTab(profilesById);
+        else if (state.activeTab === "feedback") bodyHtml = renderFeedbackTab();
         else if (state.activeTab === "campuses") bodyHtml = renderCampusesTab();
         else if (state.activeTab === "invites") bodyHtml = renderInvitesTab();
         else if (state.activeTab === "bans") bodyHtml = renderBansTab();
@@ -1260,6 +1352,9 @@
               </button>
               <button data-tab="reports" class="px-4 py-2 rounded-full text-xs font-extrabold cursor-pointer ${state.activeTab === "reports" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
                 Reports (${openReportsCount})
+              </button>
+              <button data-tab="feedback" class="px-4 py-2 rounded-full text-xs font-extrabold cursor-pointer ${state.activeTab === "feedback" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
+                Feedback (${feedbackCount})
               </button>
               <button data-tab="accounts" class="px-4 py-2 rounded-full text-xs font-extrabold cursor-pointer ${state.activeTab === "accounts" ? "btn-cobalt" : "bg-white border border-stone-200 text-stone-600"}">
                 Users (${state.profiles.length})
@@ -1447,6 +1542,20 @@
           el.addEventListener("click", () => {
             const id = el.getAttribute("data-delete-campus");
             if (id) handleDeleteCampus(id);
+          });
+        });
+
+        document.querySelectorAll("[data-feedback-filter]").forEach((el) => {
+          el.addEventListener("click", () => {
+            state.feedbackFilter = el.getAttribute("data-feedback-filter");
+            render();
+          });
+        });
+
+        document.querySelectorAll("[data-delete-feedback]").forEach((el) => {
+          el.addEventListener("click", () => {
+            const id = el.getAttribute("data-delete-feedback");
+            if (id) handleDeleteFeedback(id);
           });
         });
 

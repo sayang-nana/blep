@@ -11,11 +11,16 @@ import {
   Platform,
   Linking,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import { supabase } from '../../lib/supabase';
+import { uploadMediaToSupabase } from '../../services/backendService';
 import { safeHaptics } from '../../utils/haptics';
+
+const MAX_ATTACHMENTS = 3;
 
 export type FeedbackTabKey = 'updates' | 'bug' | 'devs';
 type FeedbackCategory = 'bug' | 'idea' | 'other';
@@ -113,6 +118,7 @@ export const FeedbackUpdatesModal: React.FC<FeedbackUpdatesModalProps> = ({
   const [activeTab, setActiveTab] = useState<FeedbackTabKey>(initialTab);
   const [category, setCategory] = useState<FeedbackCategory>('bug');
   const [message, setMessage] = useState('');
+  const [attachments, setAttachments] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedMode, setSubmittedMode] = useState<'saved' | 'email' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -126,9 +132,8 @@ export const FeedbackUpdatesModal: React.FC<FeedbackUpdatesModalProps> = ({
   }, [visible, initialTab]);
 
   const handleOpenEmail = async (subject: string, body = '') => {
-    const url = `mailto:${DEV_EMAIL}?subject=${encodeURIComponent(subject)}${
-      body ? `&body=${encodeURIComponent(body)}` : ''
-    }`;
+    const url = `mailto:${DEV_EMAIL}?subject=${encodeURIComponent(subject)}${body ? `&body=${encodeURIComponent(body)}` : ''
+      }`;
     try {
       await Linking.openURL(url);
     } catch {
@@ -136,10 +141,42 @@ export const FeedbackUpdatesModal: React.FC<FeedbackUpdatesModalProps> = ({
     }
   };
 
+  const handlePickAttachment = async () => {
+    if (attachments.length >= MAX_ATTACHMENTS) {
+      setErrorMsg(`You can attach up to ${MAX_ATTACHMENTS} photos.`);
+      return;
+    }
+    try {
+      safeHaptics.impactLight();
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        setErrorMsg('Photo library permission needed to attach media.');
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsMultipleSelection: true,
+        selectionLimit: MAX_ATTACHMENTS - attachments.length,
+        quality: 0.8,
+      });
+      if (res.canceled || !res.assets?.length) return;
+      const uris = res.assets.map((a) => a.uri).filter(Boolean);
+      setAttachments((prev) => Array.from(new Set([...prev, ...uris])).slice(0, MAX_ATTACHMENTS));
+      setErrorMsg(null);
+    } catch {
+      setErrorMsg('Could not open photo library.');
+    }
+  };
+
+  const handleRemoveAttachment = (uri: string) => {
+    safeHaptics.impactLight();
+    setAttachments((prev) => prev.filter((item) => item !== uri));
+  };
+
   const handleSubmitFeedback = async () => {
     const trimmed = message.trim();
-    if (trimmed.length < 4) {
-      setErrorMsg('Please write a quick note before sending.');
+    if (trimmed.length < 4 && attachments.length === 0) {
+      setErrorMsg('Please write a quick note or attach a screenshot.');
       return;
     }
 
@@ -148,21 +185,51 @@ export const FeedbackUpdatesModal: React.FC<FeedbackUpdatesModalProps> = ({
     safeHaptics.impactMedium();
 
     const meta = `From: @${username || 'student'} | Campus: ${campusId || 'unknown'} | ${Platform.OS} | ${APP_VERSION}`;
+    let uploadedUrls: string[] = [];
 
     try {
-      const { error } = await supabase.from('app_feedback').insert({
+      if (attachments.length > 0) {
+        const results = await Promise.all(
+          attachments.map((uri) => uploadMediaToSupabase(uri, 'snaps'))
+        );
+        uploadedUrls = results.filter((u): u is string => Boolean(u));
+      }
+
+      const finalMessage = trimmed || '(Screenshot attached)';
+      const messageWithLinks =
+        uploadedUrls.length > 0
+          ? `${finalMessage}\n\nAttachments:\n${uploadedUrls.join('\n')}`
+          : finalMessage;
+
+      let { error } = await supabase.from('app_feedback').insert({
         user_id: userId || null,
         username: username || null,
         campus_id: campusId || null,
         category,
-        message: trimmed,
+        message: finalMessage,
         app_version: APP_VERSION,
         platform: Platform.OS,
+        attachments: uploadedUrls,
       });
+
+      // Fallback if table exists without the `attachments` column yet
+      if (error && /attachments/i.test(error.message || '')) {
+        const retry = await supabase.from('app_feedback').insert({
+          user_id: userId || null,
+          username: username || null,
+          campus_id: campusId || null,
+          category,
+          message: messageWithLinks,
+          app_version: APP_VERSION,
+          platform: Platform.OS,
+        });
+        error = retry.error;
+      }
 
       if (!error) {
         safeHaptics.success();
         setMessage('');
+        setAttachments([]);
         setSubmittedMode('saved');
         return;
       }
@@ -170,16 +237,20 @@ export const FeedbackUpdatesModal: React.FC<FeedbackUpdatesModalProps> = ({
       // If app_feedback table isn't created yet, smoothly fall back to pre-filled email
       await handleOpenEmail(
         `ble;p ${category.toUpperCase()} Report (${APP_VERSION})`,
-        `${trimmed}\n\n---\n${meta}`
+        `${messageWithLinks}\n\n---\n${meta}`
       );
       setMessage('');
+      setAttachments([]);
       setSubmittedMode('email');
     } catch {
+      const linksSuffix =
+        uploadedUrls.length > 0 ? `\n\nAttachments:\n${uploadedUrls.join('\n')}` : '';
       await handleOpenEmail(
         `ble;p ${category.toUpperCase()} Report (${APP_VERSION})`,
-        `${trimmed}\n\n---\n${meta}`
+        `${trimmed || '(Screenshot attached)'}${linksSuffix}\n\n---\n${meta}`
       );
       setMessage('');
+      setAttachments([]);
       setSubmittedMode('email');
     } finally {
       setIsSubmitting(false);
@@ -419,8 +490,8 @@ export const FeedbackUpdatesModal: React.FC<FeedbackUpdatesModalProps> = ({
                       category === 'bug'
                         ? 'What broke? Which screen were you on?'
                         : category === 'idea'
-                        ? 'What would make ble;p even cooler?'
-                        : 'Tell us anything...'
+                          ? 'What would make ble;p even cooler?'
+                          : 'Tell us anything...'
                     }
                     placeholderTextColor={theme.textSecondary}
                     multiline
@@ -443,6 +514,48 @@ export const FeedbackUpdatesModal: React.FC<FeedbackUpdatesModalProps> = ({
                     <Text style={[styles.dateText, { color: theme.textSecondary }]}>
                       {message.length}/600
                     </Text>
+                  </View>
+
+                  {/* Optional Screenshot Attachments (up to 3) */}
+                  <View style={styles.attachmentSection}>
+                    <View style={styles.attachmentHeaderRow}>
+                      <Text style={[styles.attachmentLabel, { color: theme.textSecondary }]}>
+                        Screenshots (optional)
+                      </Text>
+                      <Text style={[styles.dateText, { color: theme.textSecondary }]}>
+                        {attachments.length}/{MAX_ATTACHMENTS}
+                      </Text>
+                    </View>
+                    <View style={styles.attachmentRow}>
+                      {attachments.map((uri) => (
+                        <View key={uri} style={styles.thumbWrap}>
+                          <Image source={{ uri }} style={styles.thumbImg} />
+                          <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => handleRemoveAttachment(uri)}
+                            style={styles.thumbRemoveBtn}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          >
+                            <Ionicons name="close" size={12} color="#FFFFFF" />
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                      {attachments.length < MAX_ATTACHMENTS && (
+                        <TouchableOpacity
+                          activeOpacity={0.8}
+                          onPress={handlePickAttachment}
+                          style={[
+                            styles.addThumbBtn,
+                            { backgroundColor: theme.bg, borderColor: theme.borderColor },
+                          ]}
+                        >
+                          <Ionicons name="image-outline" size={20} color={theme.textSecondary} />
+                          <Text style={[styles.addThumbText, { color: theme.textSecondary }]}>
+                            Add
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
                   </View>
 
                   <TouchableOpacity
@@ -745,5 +858,61 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '600',
     marginTop: 6,
+  },
+  attachmentSection: {
+    gap: 8,
+  },
+  attachmentHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  attachmentLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  attachmentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  thumbWrap: {
+    width: 68,
+    height: 68,
+    borderRadius: 12,
+    overflow: 'visible',
+    position: 'relative',
+  },
+  thumbImg: {
+    width: 68,
+    height: 68,
+    borderRadius: 12,
+  },
+  thumbRemoveBtn: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#18181B',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  addThumbBtn: {
+    width: 68,
+    height: 68,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  addThumbText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
 });

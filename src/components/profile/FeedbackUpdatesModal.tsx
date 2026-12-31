@@ -20,7 +20,7 @@ import { safeHaptics } from '../../utils/haptics';
 export type FeedbackTabKey = 'updates' | 'bug' | 'devs';
 type FeedbackCategory = 'bug' | 'idea' | 'other';
 
-const DEV_EMAIL = 'esnanbiswas@gmail.com';
+const DEV_EMAIL = 'blepcampus@gmail.com';
 const DEV_HANDLE = 'eshanbiswas';
 const APP_VERSION = 'v1.0.0';
 

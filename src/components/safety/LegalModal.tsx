@@ -37,7 +37,7 @@ const PRIVACY_SECTIONS = [
   },
   {
     title: '5. Slide into our inbox',
-    body: 'Questions or data requests? Email esnanbiswas@gmail.com from your campus email and we’ve got you.',
+    body: 'Questions or data requests? Email blepcampus@gmail.com from your campus email and we’ve got you.',
   },
 ];
 

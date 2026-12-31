@@ -33,10 +33,6 @@ export const APPROVED_ADMIN_EMAILS: Record<
     campusId: 'parul.edu',
     campusName: 'Parul University',
   },
-  'rhblaze.10@gmail.com': {
-    campusId: 'parul.edu',
-    campusName: 'Parul University',
-  },
   'esnanbiswas2004@gmail.com': {
     campusId: 'damodar.edu',
     campusName: 'Damodar College',

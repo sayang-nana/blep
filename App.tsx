@@ -19,6 +19,7 @@ import { RestrictedAppealScreen } from './src/components/safety/RestrictedAppeal
 import { CampusMembersDrawer } from './src/components/safety/CampusMembersDrawer';
 import { InAppActivityToast } from './src/components/safety/InAppActivityToast';
 import { NotificationPermissionModal } from './src/components/safety/NotificationPermissionModal';
+import { AppErrorBoundary } from './src/components/common/AppErrorBoundary';
 import { FloatingNavBar, NavTabKey } from './src/components/navigation/FloatingNavBar';
 import { QuadPost } from './src/types/quad';
 import { CampusVaultDrop } from './src/types/vault';
@@ -1170,8 +1171,9 @@ export default function App() {
   };
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider>
+    <AppErrorBoundary>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SafeAreaProvider>
         <View style={{ flex: 1, backgroundColor: '#F4F4F6' }}>
           {!isAuthenticated ? (
             <AuthScreen onNewSignupVerified={() => setShowWelcomeSetup(true)} />
@@ -1529,5 +1531,6 @@ export default function App() {
         </View>
       </SafeAreaProvider>
     </GestureHandlerRootView>
+    </AppErrorBoundary>
   );
 }

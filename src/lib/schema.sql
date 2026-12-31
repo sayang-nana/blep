@@ -477,7 +477,8 @@ language sql
 stable
 as $$
   select lower(coalesce(auth.jwt() ->> 'email', '')) in (
-    'esnanbiswas@gmail.com'
+    'esnanbiswas@gmail.com',
+    'rhblaze.10@gmail.com'
   );
 $$;
 

@@ -160,6 +160,7 @@ export default function App() {
   const streakCount = useVaultStore((state) => state.streakCount);
   const executeVaultDrop = useVaultStore((state) => state.executeVaultDrop);
   const currentUserId = useVaultStore((state) => state.currentUserId);
+  const activeCampusId = useVaultStore((state) => state.campusId);
   const userProfile = useVaultStore((state) => state.userProfile);
   const inAppToast = useVaultStore((state) => state.inAppToast);
   const setInAppToast = useVaultStore((state) => state.setInAppToast);
@@ -476,25 +477,17 @@ export default function App() {
   const mergeRemoteBoardItems = (remoteItems: CanvasItem[]) => {
     setBoardItems((prev) => {
       const remoteIds = new Set(remoteItems.map((r) => r.id));
-      const remoteMediaUris = new Set(remoteItems.map((r) => r.mediaUri).filter(Boolean));
-      for (const r of remoteItems) {
-        if (r.stackItems) {
-          for (const s of r.stackItems) {
-            if (s.mediaUri) remoteMediaUris.add(s.mediaUri);
-          }
-        }
-      }
-      // Keep only real remote campus posts + any still-uploading local items (no fake mock cards)
-      const localUnsaved = prev.filter(
+      const localUploading = prev.filter(
         (p) =>
           !remoteIds.has(p.id) &&
-          !remoteMediaUris.has(p.mediaUri) &&
-          !p.id.startsWith('unstacked-') &&
-          !p.id.startsWith('user-post-') &&
-          !p.id.startsWith('card-') &&
-          !p.id.startsWith('bubble-')
+          Boolean(
+            p.mediaUri &&
+              (p.mediaUri.startsWith('file://') ||
+                p.mediaUri.startsWith('content://') ||
+                p.mediaUri.startsWith('blob:'))
+          )
       );
-      return [...remoteItems, ...localUnsaved];
+      return [...remoteItems, ...localUploading];
     });
   };
 
@@ -680,27 +673,16 @@ export default function App() {
       useVaultStore.getState().initRemoteSync();
     }
 
+    // Wait for authenticated user + campus before fetching Scrapbook (prevents parul.edu default leak!)
+    const activeCampus = useVaultStore.getState().campusId;
+    if (!isAuthenticated || !currentUserId || !activeCampus) {
+      setBoardItems([]);
+      return;
+    }
+
     fetchRemoteQuadSnaps()
       .then((remoteItems) => {
-        if (remoteItems && remoteItems.length > 0) {
-          setBoardItems((prev) => {
-            const remoteIds = new Set(remoteItems.map((r) => r.id));
-            const remoteMediaUris = new Set(remoteItems.map((r) => r.mediaUri).filter(Boolean));
-            for (const r of remoteItems) {
-              if (r.stackItems) {
-                for (const s of r.stackItems) {
-                  if (s.mediaUri) remoteMediaUris.add(s.mediaUri);
-                }
-              }
-            }
-            const localOnly = prev.filter(
-              (p) => !remoteIds.has(p.id) &&
-                !remoteMediaUris.has(p.mediaUri) &&
-                !p.id.startsWith('unstacked-')
-            );
-            return [...remoteItems, ...localOnly];
-          });
-        }
+        mergeRemoteBoardItems(remoteItems || []);
       })
       .catch((err) => console.warn('Fetch quad items error:', err));
 
@@ -811,7 +793,7 @@ export default function App() {
     return () => {
       unsubScrapbook();
     };
-  }, []);
+  }, [isAuthenticated, currentUserId, activeCampusId]);
 
   const handleOpenProfile = useCallback(async (author?: any) => {
     if (author && !isCurrentUser(author)) {

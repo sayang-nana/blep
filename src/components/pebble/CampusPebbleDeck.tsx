@@ -75,7 +75,7 @@ const CUSTOM_REACTION_EMOJIS = ['🔥', '✨', '😂', '⚡', '🎉', '😭', '�
 interface CampusPebbleDeckProps {
   onOpenProfile?: (author?: PebbleMoment) => void;
   onOpenMembers?: () => void;
-  onNavigateTab?: (tab: NavTabKey) => void;
+  onNavigateTab?: (tab: NavTabKey, quadTargetId?: string) => void;
   isProfileOpen?: boolean;
 }
 
@@ -3062,7 +3062,7 @@ export const CampusPebbleDeck: React.FC<CampusPebbleDeckProps> = React.memo(({
         initialView={notifsInitialView}
         onClose={() => setIsNotifsModalOpen(false)}
         onOpenProfile={(author) => onOpenProfile?.(author as any)}
-        onOpenScrapbook={() => onNavigateTab?.('feed')}
+        onOpenScrapbook={(targetId) => onNavigateTab?.('feed', targetId)}
         onOpenPebble={(dropId, preferFriends, notifType) => {
           const targetTab: 'friends' | 'campus' = preferFriends ? 'friends' : 'campus';
           cardTranslateX.setValue(0);

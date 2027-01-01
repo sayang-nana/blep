@@ -716,6 +716,101 @@ export async function saveRemoteQuadSnap(item: CanvasItem): Promise<void> {
   }
 }
 
+export async function notifyFriendsOfQuadDrop(item: CanvasItem): Promise<void> {
+  try {
+    const actorId = (item.authorId || '').trim();
+    if (!actorId || actorId.startsWith('user-')) return;
+    const campusId = getActiveCampusId();
+    const { data: rows } = await supabase
+      .from('campus_friends')
+      .select('requester_id, addressee_id, status')
+      .eq('campus_id', campusId)
+      .eq('status', 'accepted')
+      .or(`requester_id.eq.${actorId},addressee_id.eq.${actorId}`);
+
+    if (!Array.isArray(rows) || rows.length === 0) return;
+
+    const friendIds = Array.from(
+      new Set(
+        rows
+          .map((r: any) =>
+            String(r.requester_id) === actorId ? String(r.addressee_id) : String(r.requester_id)
+          )
+          .filter((id) => id && id !== actorId && !id.startsWith('user-'))
+      )
+    );
+    if (friendIds.length === 0) return;
+
+    const message =
+      item.type === 'text_bubble'
+        ? 'left a note on Scrapbook ✍️'
+        : item.type === 'reel' || Boolean(item.videoUri)
+        ? 'dropped a video on Scrapbook 🎬'
+        : 'pinned a new moment on Scrapbook 📌';
+
+    const preview =
+      item.type === 'text_bubble'
+        ? undefined
+        : item.thumbnailUri || item.mediaUri || undefined;
+
+    await Promise.all(
+      friendIds.map((friendId) =>
+        createCampusNotification({
+          deterministicId: `notif_quad_drop_${item.id}_${friendId}`,
+          recipientId: friendId,
+          actorId,
+          actorName: item.authorName,
+          actorHandle: (item as any).authorHandle,
+          actorAvatar: item.authorAvatar,
+          type: 'quad_drop',
+          targetId: item.id,
+          targetPreviewUri: preview,
+          message,
+        }).catch(() => {})
+      )
+    );
+  } catch (err) {
+    console.warn('notifyFriendsOfQuadDrop error:', err);
+  }
+}
+
+export async function notifyQuadStackAction(params: {
+  action: 'stack' | 'unstack';
+  targetAuthorId?: string;
+  actorId?: string;
+  actorName?: string;
+  actorHandle?: string;
+  actorAvatar?: string;
+  targetCardId: string;
+  targetPreviewUri?: string;
+}): Promise<void> {
+  try {
+    const recipientId = (params.targetAuthorId || '').trim();
+    const actorId = (params.actorId || '').trim();
+    if (!recipientId || !actorId || recipientId === actorId) return;
+    if (recipientId.startsWith('user-') || actorId.startsWith('user-')) return;
+
+    const message =
+      params.action === 'stack'
+        ? 'stacked a memory with your post 📚'
+        : 'unstacked a post on Scrapbook';
+
+    await createCampusNotification({
+      recipientId,
+      actorId,
+      actorName: params.actorName,
+      actorHandle: params.actorHandle,
+      actorAvatar: params.actorAvatar,
+      type: 'quad_stack',
+      targetId: params.targetCardId,
+      targetPreviewUri: params.targetPreviewUri,
+      message,
+    });
+  } catch (err) {
+    console.warn('notifyQuadStackAction error:', err);
+  }
+}
+
 export async function updateRemoteQuadItem(
   id: string,
   updates: {
@@ -3846,7 +3941,7 @@ export function subscribeCampusFriendships(
 // ========================================================
 // ZERO-SPAM CAMPUS NOTIFICATIONS
 // ========================================================
-export type CampusNotificationType = 'friend_accept' | 'pebble_reaction' | 'pebble_comment' | 'quad_reaction' | 'friend_drop';
+export type CampusNotificationType = 'friend_accept' | 'pebble_reaction' | 'pebble_comment' | 'quad_reaction' | 'quad_drop' | 'quad_stack' | 'friend_drop';
 
 export interface CampusNotificationRecord {
   id: string;

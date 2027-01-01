@@ -30,7 +30,7 @@ interface NotificationsModalProps {
     authorAvatar?: string;
     authorClass?: string;
   }) => void;
-  onOpenScrapbook?: () => void;
+  onOpenScrapbook?: (targetId?: string) => void;
   onOpenPebble?: (dropId?: string, preferFriends?: boolean, notifType?: string) => void;
 }
 
@@ -185,8 +185,11 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
       onPress={() => {
         safeHaptics.impactLight();
         onClose();
-        if (n.type === 'quad_reaction' && onOpenScrapbook) {
-          onOpenScrapbook();
+        if (
+          (n.type === 'quad_reaction' || n.type === 'quad_drop' || n.type === 'quad_stack') &&
+          onOpenScrapbook
+        ) {
+          onOpenScrapbook(n.targetId);
           return;
         }
         if ((n.type === 'friend_drop' || n.type === 'pebble_reaction' || n.type === 'pebble_comment') && onOpenPebble) {

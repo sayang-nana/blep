@@ -16,7 +16,7 @@ import { safeHaptics } from '../../utils/haptics';
 
 export interface InAppToastPayload {
   id: string;
-  type: 'friend_request' | 'friend_accept' | 'friend_drop' | 'pebble_reaction' | 'pebble_comment' | 'quad_reaction';
+  type: 'friend_request' | 'friend_accept' | 'friend_drop' | 'pebble_reaction' | 'pebble_comment' | 'quad_reaction' | 'quad_drop' | 'quad_stack';
   actorName: string;
   actorAvatar?: string;
   message: string;

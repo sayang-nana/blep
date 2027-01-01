@@ -29,7 +29,7 @@ import { INITIAL_QUAD_POSTS } from './src/data/mockQuadData';
 import { useVaultStore } from './src/store/vaultStore';
 import { StudentProfileData, getStudentProfile, isCurrentUser } from './src/data/mockStudentProfiles';
 import { safeHaptics } from './src/utils/haptics';
-import { saveRemoteQuadSnap, fetchRemoteQuadSnaps, subscribeQuadScrapbook, subscribeToMyAccountStatus, subscribeToCampusSuspensionChanges, subscribeCampusFriendships, subscribeCampusNotifications, saveExpoPushToken, uploadMediaToSupabase, fetchRemoteProfile, PEER_PROFILE_CACHE } from './src/services/backendService';
+import { saveRemoteQuadSnap, notifyFriendsOfQuadDrop, fetchRemoteQuadSnaps, subscribeQuadScrapbook, subscribeToMyAccountStatus, subscribeToCampusSuspensionChanges, subscribeCampusFriendships, subscribeCampusNotifications, saveExpoPushToken, uploadMediaToSupabase, fetchRemoteProfile, PEER_PROFILE_CACHE } from './src/services/backendService';
 import * as VideoThumbnails from 'expo-video-thumbnails';
 import * as Updates from 'expo-updates';
 import * as Notifications from 'expo-notifications';
@@ -973,8 +973,12 @@ export default function App() {
       // Start fresh sync immediately so newly dropped posts are ready on tap
       useVaultStore.getState().initRemoteSync().catch(() => {});
 
-      if (pushType === 'quad_reaction') {
+      if (pushType === 'quad_reaction' || pushType === 'quad_drop' || pushType === 'quad_stack') {
+        setMountedTabs((prev) => (prev.feed ? prev : { ...prev, feed: true }));
         setActiveTab('feed');
+        if (targetId) {
+          setQuadFocusTarget({ id: targetId, nonce: Date.now() });
+        }
         return;
       }
 
@@ -1038,7 +1042,14 @@ export default function App() {
     setActiveTab('deck');
   }, [executeVaultDrop]);
 
-  const handleNavigateTab = useCallback((tab: NavTabKey) => {
+  const [quadFocusTarget, setQuadFocusTarget] = useState<{ id: string; nonce: number } | null>(null);
+  const handleClearQuadFocusTarget = useCallback(() => setQuadFocusTarget(null), []);
+
+  const handleNavigateTab = useCallback((tab: NavTabKey, quadTargetId?: string) => {
+    if (tab === 'feed' && quadTargetId) {
+      setMountedTabs((prev) => (prev.feed ? prev : { ...prev, feed: true }));
+      setQuadFocusTarget({ id: quadTargetId, nonce: Date.now() });
+    }
     if (tab === 'snap') {
       setIsSnapModalOpen(true);
       return;
@@ -1122,6 +1133,7 @@ export default function App() {
     );
     if (!needsCloudUpload) {
       saveRemoteQuadSnap(newCard).catch(() => { });
+      notifyFriendsOfQuadDrop(newCard).catch(() => { });
     }
 
     // Background upload to Supabase Storage bucket 'sparks-media'
@@ -1158,6 +1170,7 @@ export default function App() {
             )
           );
           saveRemoteQuadSnap(cloudCard).catch(() => { });
+          notifyFriendsOfQuadDrop(cloudCard).catch(() => { });
         }
       } catch (err) {
         console.warn('Background snap upload failed in App:', err);
@@ -1290,6 +1303,8 @@ export default function App() {
                     hasDroppedToday={hasDroppedVaultToday}
                     freshDropId={freshDropId}
                     onClearFreshDrop={handleClearFreshDrop}
+                    focusTarget={quadFocusTarget}
+                    onClearFocusTarget={handleClearQuadFocusTarget}
                     currentUser={currentUser}
                   />
                 </View>
@@ -1422,8 +1437,16 @@ export default function App() {
               setInAppToast(null);
               setIsProfileModalOpen(false);
               setIsMembersDrawerOpen(false);
-              if (toastItem.type === 'quad_reaction') {
+              if (
+                toastItem.type === 'quad_reaction' ||
+                toastItem.type === 'quad_drop' ||
+                toastItem.type === 'quad_stack'
+              ) {
+                setMountedTabs((prev) => (prev.feed ? prev : { ...prev, feed: true }));
                 setActiveTab('feed');
+                if (toastItem.targetId) {
+                  setQuadFocusTarget({ id: toastItem.targetId, nonce: Date.now() });
+                }
                 return;
               }
               setActiveTab('deck');

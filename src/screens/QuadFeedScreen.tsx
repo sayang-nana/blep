@@ -51,7 +51,7 @@ import { ScrapbookInspectorModal } from '../components/quad/ScrapbookInspectorMo
 import { CuteHeartBurst } from '../components/quad/CuteHeartBurst';
 import { isCurrentUser } from '../data/mockStudentProfiles';
 import { SnapUploadModal } from '../components/quad/SnapUploadModal';
-import { saveRemoteQuadSnap, updateRemoteQuadItem, deleteRemoteQuadItem, toggleQuadPostReaction, uploadMediaToSupabase, PEER_PROFILE_CACHE, fetchRemoteProfile } from '../services/backendService';
+import { saveRemoteQuadSnap, updateRemoteQuadItem, deleteRemoteQuadItem, toggleQuadPostReaction, uploadMediaToSupabase, notifyFriendsOfQuadDrop, notifyQuadStackAction, PEER_PROFILE_CACHE, fetchRemoteProfile } from '../services/backendService';
 import { TextBubbleModal, TextBubbleData } from '../components/quad/TextBubbleModal';
 import { Video, ResizeMode } from '../components/quad/SafeVideo';
 import * as VideoThumbnails from 'expo-video-thumbnails';
@@ -2629,6 +2629,8 @@ export interface QuadFeedScreenProps {
   hasDroppedToday?: boolean;
   freshDropId?: string | null;
   onClearFreshDrop?: () => void;
+  focusTarget?: { id: string; nonce: number } | null;
+  onClearFocusTarget?: () => void;
 }
 
 export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
@@ -2650,6 +2652,8 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
   hasDroppedToday = false,
   freshDropId: externalFreshDropId,
   onClearFreshDrop,
+  focusTarget,
+  onClearFocusTarget,
 }) => {
   const insets = useSafeAreaInsets();
   const safeTop = Math.max(
@@ -2673,6 +2677,55 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
   const setCanvasItems = setBoardItems;
   const canvasItems = boardItems;
   const blockedUsers = useVaultStore((s) => s.blockedUsers);
+
+  // Exact 100%-accurate camera pan/zoom jump when tapping any Scrapbook notification
+  const handledFocusNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!focusTarget?.id) return;
+    if (handledFocusNonceRef.current === focusTarget.nonce) return;
+
+    // Match top-level card OR any item folded inside a stack
+    const targetCard = boardItems.find(
+      (c) =>
+        c.id === focusTarget.id ||
+        (Array.isArray(c.stackItems) && c.stackItems.some((s) => s.id === focusTarget.id))
+    );
+    if (!targetCard) return;
+
+    handledFocusNonceRef.current = focusTarget.nonce;
+
+    const vw = viewportLayoutRef.current.width > 0 ? viewportLayoutRef.current.width : SCREEN_WIDTH;
+    const vh = viewportLayoutRef.current.height > 0 ? viewportLayoutRef.current.height : SCREEN_HEIGHT;
+    const cardW = targetCard.width ?? 298;
+    const cardH = targetCard.height ?? 388;
+    const centerX = targetCard.x + cardW / 2;
+    const centerY = targetCard.y + cardH / 2;
+    const zoomScale = 0.85;
+    const cam = calculateCameraTranslation(centerX, centerY, zoomScale, vw, vh);
+
+    // Cancel editing/fanned states so the target card is unobstructed
+    setEditingCardId(null);
+    setFannedStackId(null);
+
+    // Mark layout initialized so initial camera effect never overrides our jump
+    hasInitializedLayoutRef.current = true;
+
+    currentScale.value = withSpring(zoomScale, { damping: 18, stiffness: 150 });
+    canvasTranslateX.value = withSpring(cam.tx, { damping: 18, stiffness: 150 });
+    canvasTranslateY.value = withSpring(cam.ty, { damping: 18, stiffness: 150 });
+
+    // Subtle visual highlight pulse using freshDropId glow
+    setFreshDropId(targetCard.id);
+
+    // If the target is inside a stack, briefly fan it open once landed
+    if (targetCard.id !== focusTarget.id && Array.isArray(targetCard.stackItems) && targetCard.stackItems.length > 1) {
+      setTimeout(() => {
+        setFannedStackId(targetCard.id);
+      }, 420);
+    }
+
+    onClearFocusTarget?.();
+  }, [focusTarget, boardItems, onClearFocusTarget]);
   const hiddenPostIds = useVaultStore((s) => s.hiddenPostIds);
 
   const isEntryVisible = useCallback(
@@ -3165,6 +3218,17 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
             sparksCount: updatedTarget.sparksCount,
           }).catch(() => { });
 
+          // Notify target card owner when someone else stacks onto their post
+          notifyQuadStackAction({
+            action: 'stack',
+            targetAuthorId: targetCard.authorId,
+            actorId: currentUserId,
+            actorName: currentUserName,
+            actorAvatar: currentUser.avatar,
+            targetCardId: targetCard.id,
+            targetPreviewUri: targetCard.thumbnailUri || targetCard.mediaUri,
+          }).catch(() => { });
+
           // Remove draggedCard, update targetCard to be a stack
           return prev
             .filter((it) => it.id !== draggedId)
@@ -3340,6 +3404,17 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
 
         // Persist the unstacked standalone card to Supabase
         saveRemoteQuadSnap(newStandaloneCard).catch(() => { });
+
+        // Notify the unstacked card's author (or parent owner) if someone else unstacked it
+        notifyQuadStackAction({
+          action: 'unstack',
+          targetAuthorId: unstackedItem.authorId || parentCard.authorId,
+          actorId: currentUserId,
+          actorName: currentUserName,
+          actorAvatar: currentUser.avatar,
+          targetCardId: newStandaloneCard.id,
+          targetPreviewUri: newStandaloneCard.thumbnailUri || newStandaloneCard.mediaUri,
+        }).catch(() => { });
 
         // If only 1 item remaining in stack, unwrap into a single standalone card
         if (remainingStack.length <= 1) {
@@ -4348,6 +4423,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
     setBoardItems((prev) => [...prev, newBubble]);
     setFreshDropId(newBubble.id);
     saveRemoteQuadSnap(newBubble).catch(() => { });
+    notifyFriendsOfQuadDrop(newBubble).catch(() => { });
     showWarningToast('💬 Text Bubble dropped right here!', 'chatbubble-ellipses');
   };
 

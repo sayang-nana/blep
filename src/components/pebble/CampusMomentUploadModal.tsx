@@ -1099,11 +1099,20 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                       style={styles.customSpotPill}
                     >
                       <Ionicons name="add" size={14} color="#18181B" />
-                      <Text style={styles.customSpotPillText}>Custom</Text>
+                      <Text
+                        numberOfLines={1}
+                        maxFontSizeMultiplier={1.15}
+                        style={styles.customSpotPillText}
+                      >
+                        Custom
+                      </Text>
                     </TouchableOpacity>
 
                     {locationsList.map((loc) => {
                       const isSelected = selectedLocation === loc;
+                      const match = loc.match(/^(\p{Extended_Pictographic}\uFE0F?)\s+(.+)$/u);
+                      const locEmoji = match ? match[1] : null;
+                      const locLabel = match ? match[2] : loc;
                       return (
                         <TouchableOpacity
                           key={loc}
@@ -1111,13 +1120,24 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                           onPress={() => setSelectedLocation(isSelected ? null : loc)}
                           style={[styles.locationPill, isSelected && styles.locationPillSelected]}
                         >
+                          {locEmoji ? (
+                            <Text
+                              numberOfLines={1}
+                              maxFontSizeMultiplier={1.15}
+                              style={styles.locationPillEmoji}
+                            >
+                              {locEmoji}
+                            </Text>
+                          ) : null}
                           <Text
+                            numberOfLines={1}
+                            maxFontSizeMultiplier={1.15}
                             style={[
                               styles.locationPillText,
                               isSelected && styles.locationPillTextSelected,
                             ]}
                           >
-                            {loc}
+                            {locLabel}
                           </Text>
                         </TouchableOpacity>
                       );
@@ -1822,12 +1842,15 @@ const styles = StyleSheet.create({
   },
   locationScrollRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
     paddingVertical: 2,
+    paddingRight: 16,
   },
   customSpotPill: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 0,
     gap: 4,
     backgroundColor: '#F4F4F5',
     paddingHorizontal: 11,
@@ -1841,14 +1864,24 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '700',
     color: '#18181B',
+    flexShrink: 0,
   },
   locationPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 0,
+    gap: 5,
     backgroundColor: '#F4F4F5',
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: '#E4E4E7',
+  },
+  locationPillEmoji: {
+    fontSize: 12.5,
+    lineHeight: 16,
+    flexShrink: 0,
   },
   locationPillSelected: {
     backgroundColor: '#18181B',
@@ -1858,6 +1891,7 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '600',
     color: '#3F3F46',
+    flexShrink: 0,
   },
   locationPillTextSelected: {
     color: '#FFFFFF',

@@ -158,6 +158,26 @@ async function fetchLiveProfilesById(
         if (p?.id) byId.set(String(p.id), p);
       }
     }
+
+    // Cross-campus fallback: hydrate any missing IDs via lookup_profile_by_qr RPC
+    // so Crew lists, notifications & comments always show live name/username/avatar/dept.
+    const missingIds = cleanIds.filter((id) => !byId.has(id));
+    if (missingIds.length > 0) {
+      await Promise.all(
+        missingIds.map(async (id) => {
+          try {
+            const { data: rpcRows } = await supabase.rpc('lookup_profile_by_qr', {
+              p_identifier: id,
+              p_campus_id: null,
+            });
+            const p = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows;
+            if (p?.id) {
+              byId.set(String(p.id), p);
+            }
+          } catch { }
+        })
+      );
+    }
   } catch { }
   return byId;
 }

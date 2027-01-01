@@ -268,38 +268,37 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
             </View>
           </View>
           <View style={styles.headerActions}>
-            <View style={{ position: 'relative' }}>
-              <TouchableOpacity
-                onPress={() => {
-                  dismissAddHint();
-                  safeHaptics.impactLight();
-                  setShowAddFriend(true);
-                }}
-                style={styles.addFriendBtn}
-                activeOpacity={0.82}
-              >
-                <Ionicons name="person-add-outline" size={14} color="#FFFFFF" />
-                <Text style={styles.addFriendBtnText}>Add</Text>
-              </TouchableOpacity>
-              <MicroHintPill
-                visible={showAddHint}
-                text="Add friends from any campus by @"
-                icon="person-add"
-                arrow="top-right"
-                onDismiss={dismissAddHint}
-                style={{
-                  position: 'absolute',
-                  top: 40,
-                  right: -28,
-                  alignItems: 'flex-end',
-                }}
-              />
-            </View>
+            <TouchableOpacity
+              onPress={() => {
+                dismissAddHint();
+                safeHaptics.impactLight();
+                setShowAddFriend(true);
+              }}
+              style={styles.addFriendBtn}
+              activeOpacity={0.82}
+            >
+              <Ionicons name="person-add-outline" size={14} color="#FFFFFF" />
+              <Text style={styles.addFriendBtnText}>Add</Text>
+            </TouchableOpacity>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.8}>
               <Ionicons name="close" size={18} color="#18181B" />
             </TouchableOpacity>
           </View>
         </View>
+
+        <MicroHintPill
+          visible={showAddHint}
+          text="Add friends from any campus"
+          icon="person-add"
+          arrow="top-right"
+          onDismiss={dismissAddHint}
+          style={{
+            position: 'absolute',
+            top: insets.top + 68,
+            right: 46,
+            alignItems: 'flex-end',
+          }}
+        />
 
         <View style={styles.searchWrap}>
           <Ionicons name="search" size={16} color="#78716C" />

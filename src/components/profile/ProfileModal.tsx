@@ -3157,48 +3157,33 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
           {/* Right: Gear Settings (or Done when customizing) for Owner, ••• Safety menu for Visitor */}
           {effectiveIsOwner ? (
-            <View style={{ position: 'relative' }}>
-              <TouchableOpacity
-                activeOpacity={0.75}
-                onPress={() => {
-                  dismissCustomizeHint();
-                  if (isCustomizing) {
-                    handleToggleCustomize();
-                  } else {
-                    safeHaptics.impactLight();
-                    setIsGearMenuOpen(true);
-                  }
-                }}
-                style={[
-                  styles.circleActionBtn,
-                  {
-                    backgroundColor: isCustomizing ? theme.accent : theme.cardBg,
-                    borderColor: isCustomizing ? theme.accent : theme.borderColor,
-                  },
-                ]}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                accessibilityLabel={isCustomizing ? 'Finish customizing' : 'Profile settings'}
-              >
-                <Ionicons
-                  name={isCustomizing ? 'checkmark' : 'settings-outline'}
-                  size={18}
-                  color={isCustomizing ? '#FFFFFF' : theme.textPrimary}
-                />
-              </TouchableOpacity>
-              <MicroHintPill
-                visible={showCustomizeHint}
-                text="Tap to customize your desk"
-                icon="sparkles"
-                arrow="top-right"
-                onDismiss={dismissCustomizeHint}
-                style={{
-                  position: 'absolute',
-                  top: 44,
-                  right: -4,
-                  alignItems: 'flex-end',
-                }}
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => {
+                dismissCustomizeHint();
+                if (isCustomizing) {
+                  handleToggleCustomize();
+                } else {
+                  safeHaptics.impactLight();
+                  setIsGearMenuOpen(true);
+                }
+              }}
+              style={[
+                styles.circleActionBtn,
+                {
+                  backgroundColor: isCustomizing ? theme.accent : theme.cardBg,
+                  borderColor: isCustomizing ? theme.accent : theme.borderColor,
+                },
+              ]}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              accessibilityLabel={isCustomizing ? 'Finish customizing' : 'Profile settings'}
+            >
+              <Ionicons
+                name={isCustomizing ? 'checkmark' : 'settings-outline'}
+                size={18}
+                color={isCustomizing ? '#FFFFFF' : theme.textPrimary}
               />
-            </View>
+            </TouchableOpacity>
           ) : (
             <TouchableOpacity
               activeOpacity={0.75}
@@ -3225,6 +3210,19 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             </TouchableOpacity>
           )}
           </View>
+          <MicroHintPill
+            visible={showCustomizeHint}
+            text="Customize your desk"
+            icon="sparkles"
+            arrow="top-right"
+            onDismiss={dismissCustomizeHint}
+            style={{
+              position: 'absolute',
+              top: 66,
+              right: 16,
+              alignItems: 'flex-end',
+            }}
+          />
         </View>
 
         {!effectiveIsOwner && blockedMatch ? (

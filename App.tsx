@@ -1306,7 +1306,7 @@ export default function App() {
                     position: 'absolute',
                     left: 0,
                     right: 0,
-                    bottom: 102,
+                    bottom: 124,
                     alignItems: 'center',
                   }}
                 />

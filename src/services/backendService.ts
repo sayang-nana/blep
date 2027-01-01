@@ -1364,6 +1364,27 @@ export async function fetchUserRealStats(
       return false;
     };
 
+    // Cross-campus safe aggregate stats via SECURITY DEFINER RPC (works for friends across campuses)
+    if (!isOwner) {
+      try {
+        const { data: rpcStats, error: rpcErr } = await supabase.rpc('get_user_real_stats', {
+          p_author_id: cleanId || null,
+          p_username: cleanUser || null,
+        });
+        const row = Array.isArray(rpcStats) ? rpcStats[0] : rpcStats;
+        if (!rpcErr && row && typeof row.drops_count === 'number') {
+          return {
+            streakCount: Number(row.streak_count || 0),
+            hasDroppedToday: Boolean(row.has_dropped_today),
+            campusReach: Number(row.campus_reach || 0),
+            reactionsCount: Number(row.reactions_count || 0),
+            dropsCount: Number(row.drops_count || 0),
+            snapsCount: Number(row.snaps_count || 0),
+          };
+        }
+      } catch {}
+    }
+
     const campusId = getActiveCampusId();
     const [{ data: pebbleRows }, { data: quadRows }] = await Promise.all([
       supabase

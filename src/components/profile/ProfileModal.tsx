@@ -1550,7 +1550,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     let isMounted = true;
     fetchUserRealStats(
       {
-        id: effectiveIsOwner ? currentUserId : undefined,
+        id: effectiveIsOwner ? currentUserId : (profileData?.id || undefined),
         username: activeUsername,
         name: activeName,
       },
@@ -1563,7 +1563,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [visible, effectiveIsOwner, currentUserId, activeUsername, activeName]);
+  }, [visible, effectiveIsOwner, currentUserId, profileData?.id, activeUsername, activeName]);
 
   const effectiveStreak = realStats
     ? realStats.streakCount

@@ -60,7 +60,7 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
   const [memberFilter, setMemberFilter] = useState<'all' | 'friends'>('all');
   const [showAddFriend, setShowAddFriend] = useState(false);
   const [showAddHint, dismissAddHint] = useOneTimeHint(
-    'drawer_add_friend_v1',
+    'drawer_add_friend_v2',
     visible,
     { delayMs: 400, autoDismissMs: 5500 }
   );

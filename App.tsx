@@ -733,10 +733,12 @@ export default function App() {
                 c.scale === updatedItem.scale &&
                 c.rotation === updatedItem.rotation &&
                 c.caption === updatedItem.caption &&
+                c.isPinned === updatedItem.isPinned &&
                 c.authorAvatar === nextAvatar &&
                 c.authorName === nextName &&
                 c.sparksCount === nextSparks &&
-                JSON.stringify(c.reactions) === JSON.stringify(nextReactions)
+                JSON.stringify(c.reactions) === JSON.stringify(nextReactions) &&
+                JSON.stringify(c.stackItems || []) === JSON.stringify(updatedItem.stackItems || [])
               ) {
                 return c;
               }

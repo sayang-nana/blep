@@ -1819,8 +1819,8 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
             </Text>
           </TouchableOpacity>
 
-          {/* Delete Button (Photos, Videos, Text Bubbles, Stickers) */}
-          {onDeleteItem && (
+          {/* Delete Button (Photos, Videos, Text Bubbles, Stickers — hidden while stacked) */}
+          {onDeleteItem && !isStack && (
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={() => onDeleteItem(item.id)}
@@ -4070,6 +4070,15 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
   };
 
   const handleDeleteCanvasItem = useCallback((itemId: string) => {
+    const targetItem = boardItems.find((it) => it.id === itemId);
+    if (targetItem?.stackItems && targetItem.stackItems.length > 1) {
+      try {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      } catch {}
+      showWarningToast('Unstack items before deleting', 'layers-outline');
+      return;
+    }
+
     try {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch {}
@@ -4104,11 +4113,10 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
     if (fannedStackId === itemId) {
       setFannedStackId(null);
     }
-    const targetItem = boardItems.find((it) => it.id === itemId);
     const mediaUriToDelete = targetItem?.mediaUri || (targetItem as any)?.videoUri;
     deleteRemoteQuadItem(itemId, mediaUriToDelete).catch(() => {});
     showWarningToast('🗑️ Item removed from Scrapbook', 'trash-outline');
-  }, [editingCardId, fannedStackId, stackInspectionPosts, setBoardItems, setPosts, setFilmRolls, showWarningToast]);
+  }, [boardItems, editingCardId, fannedStackId, stackInspectionPosts, setBoardItems, setPosts, setFilmRolls, showWarningToast]);
 
   const handleTogglePostReaction = useCallback((postId: string, emoji: string, forceAdd = false) => {
     const handle = (currentUser as any).handle || currentUserName || 'alexrivera';

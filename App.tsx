@@ -734,6 +734,13 @@ export default function App() {
                 c.rotation === updatedItem.rotation &&
                 c.caption === updatedItem.caption &&
                 c.isPinned === updatedItem.isPinned &&
+                c.bubbleText === updatedItem.bubbleText &&
+                c.bubbleStyle === updatedItem.bubbleStyle &&
+                c.bubbleColor === updatedItem.bubbleColor &&
+                c.bubbleTextColor === updatedItem.bubbleTextColor &&
+                c.bubbleFillMode === updatedItem.bubbleFillMode &&
+                c.bubbleAlign === updatedItem.bubbleAlign &&
+                c.bubbleFontSize === updatedItem.bubbleFontSize &&
                 c.authorAvatar === nextAvatar &&
                 c.authorName === nextName &&
                 c.sparksCount === nextSparks &&

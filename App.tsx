@@ -21,7 +21,7 @@ import { InAppActivityToast } from './src/components/safety/InAppActivityToast';
 import { NotificationPermissionModal } from './src/components/safety/NotificationPermissionModal';
 import { AppErrorBoundary } from './src/components/common/AppErrorBoundary';
 import { MicroHintPill } from './src/components/common/MicroHintPill';
-import { useOneTimeHint } from './src/utils/onboardingHints';
+import { useOneTimeHint, hasSeenHint } from './src/utils/onboardingHints';
 import { FloatingNavBar, NavTabKey } from './src/components/navigation/FloatingNavBar';
 import { QuadPost } from './src/types/quad';
 import { CampusVaultDrop } from './src/types/vault';
@@ -389,17 +389,37 @@ export default function App() {
     accountStatus !== 'pending_review' &&
     accountStatus !== 'suspended';
 
+  const [navSwipeHintDone, setNavSwipeHintDone] = useState(false);
+
+  useEffect(() => {
+    hasSeenHint('nav_swipe_v6').then((seen) => {
+      if (seen) setNavSwipeHintDone(true);
+    });
+  }, []);
+
   const [showNavSwipeHint, dismissNavSwipeHint] = useOneTimeHint(
-    'nav_swipe_v5',
+    'nav_swipe_v6',
     hintsEligible,
-    { delayMs: 1200, autoDismissMs: 5000 }
+    { delayMs: 700, autoDismissMs: 5500 }
   );
-  dismissNavSwipeHintRef.current = dismissNavSwipeHint;
+  dismissNavSwipeHintRef.current = () => {
+    dismissNavSwipeHint();
+    setNavSwipeHintDone(true);
+  };
+
+  // Mark done after auto-dismiss too so edge hint shows cleanly AFTER (never flashing together)
+  const prevNavHintVisibleRef = useRef(false);
+  useEffect(() => {
+    if (prevNavHintVisibleRef.current && !showNavSwipeHint) {
+      setNavSwipeHintDone(true);
+    }
+    prevNavHintVisibleRef.current = showNavSwipeHint;
+  }, [showNavSwipeHint]);
 
   const [showEdgeClassmatesHint, dismissEdgeClassmatesHint] = useOneTimeHint(
-    'edge_classmates_v5',
-    Boolean(hintsEligible && activeTab === 'deck' && !showNavSwipeHint),
-    { delayMs: 900, autoDismissMs: 5000 }
+    'edge_classmates_v6',
+    Boolean(hintsEligible && activeTab === 'deck' && navSwipeHintDone && !showNavSwipeHint),
+    { delayMs: 650, autoDismissMs: 5500 }
   );
   dismissEdgeClassmatesHintRef.current = dismissEdgeClassmatesHint;
 
@@ -1301,7 +1321,10 @@ export default function App() {
                   text="Swipe here to switch tabs"
                   icon="swap-horizontal"
                   arrow="bottom"
-                  onDismiss={dismissNavSwipeHint}
+                  onDismiss={() => {
+                    dismissNavSwipeHint();
+                    setNavSwipeHintDone(true);
+                  }}
                   style={{
                     position: 'absolute',
                     left: 0,

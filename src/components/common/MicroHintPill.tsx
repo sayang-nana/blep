@@ -25,10 +25,12 @@ export const MicroHintPill: React.FC<MicroHintPillProps> = ({
   const auraScale = useRef(new Animated.Value(1)).current;
   const auraOpacity = useRef(new Animated.Value(0.65)).current;
   const floatY = useRef(new Animated.Value(0)).current;
+  const swipeThumbX = useRef(new Animated.Value(-20)).current;
 
   useEffect(() => {
     let auraLoop: Animated.CompositeAnimation | null = null;
     let floatLoop: Animated.CompositeAnimation | null = null;
+    let swipeLoop: Animated.CompositeAnimation | null = null;
 
     if (visible) {
       Animated.parallel([
@@ -82,19 +84,44 @@ export const MicroHintPill: React.FC<MicroHintPillProps> = ({
         ])
       );
       floatLoop.start();
+
+      // Animated gliding thumb for horizontal swipe guide
+      if (arrow === 'bottom') {
+        swipeLoop = Animated.loop(
+          Animated.sequence([
+            Animated.timing(swipeThumbX, {
+              toValue: 20,
+              duration: 950,
+              easing: Easing.inOut(Easing.cubic),
+              useNativeDriver: true,
+            }),
+            Animated.delay(180),
+            Animated.timing(swipeThumbX, {
+              toValue: -20,
+              duration: 950,
+              easing: Easing.inOut(Easing.cubic),
+              useNativeDriver: true,
+            }),
+            Animated.delay(180),
+          ])
+        );
+        swipeLoop.start();
+      }
     } else {
       opacity.setValue(0);
       translateY.setValue(10);
       auraScale.setValue(1);
       auraOpacity.setValue(0.65);
       floatY.setValue(0);
+      swipeThumbX.setValue(-20);
     }
 
     return () => {
       auraLoop?.stop();
       floatLoop?.stop();
+      swipeLoop?.stop();
     };
-  }, [visible, opacity, translateY, auraScale, auraOpacity, floatY]);
+  }, [visible, arrow, opacity, translateY, auraScale, auraOpacity, floatY, swipeThumbX]);
 
   if (!visible) return null;
 
@@ -170,25 +197,16 @@ export const MicroHintPill: React.FC<MicroHintPillProps> = ({
         </TouchableOpacity>
       </View>
 
-      {/* Sleek horizontal swipe rail indicator pointing down to the bottom nav bar */}
+      {/* Animated gliding swipe thumb track right above the bottom nav bar */}
       {arrow === 'bottom' && (
-        <Svg width={60} height={16} viewBox="0 0 60 16" style={styles.arrowBottom}>
-          <Path
-            d="M10 9 L50 9 M15 5 L9 9 L15 13 M45 5 L51 9 L45 13"
-            stroke="#A78BFA"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
+        <View style={styles.swipeTrack}>
+          <Animated.View
+            style={[
+              styles.swipeThumb,
+              { transform: [{ translateX: swipeThumbX }] },
+            ]}
           />
-          <Path
-            d="M30 2 L30 6"
-            stroke="#A78BFA"
-            strokeWidth={2}
-            strokeLinecap="round"
-            fill="none"
-          />
-        </Svg>
+        </View>
       )}
       {arrow === 'right' && (
         <Svg width={14} height={16} viewBox="0 0 14 16" style={styles.arrowRight}>
@@ -274,6 +292,28 @@ const styles = StyleSheet.create({
   },
   arrowBottom: {
     marginTop: 2,
+  },
+  swipeTrack: {
+    marginTop: 7,
+    width: 68,
+    height: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(139, 92, 246, 0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(167, 139, 250, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swipeThumb: {
+    width: 18,
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: '#7C3AED',
+    shadowColor: '#8B5CF6',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 4,
+    elevation: 4,
   },
   arrowRight: {
     position: 'absolute',

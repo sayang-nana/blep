@@ -15,7 +15,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { fetchRemoteProfilesList } from '../../services/backendService';
+import { fetchRemoteProfilesList, fetchCampusFriendships } from '../../services/backendService';
+import type { CampusFriendRecord } from '../../services/backendService';
 import { useVaultStore } from '../../store/vaultStore';
 import { safeHaptics } from '../../utils/haptics';
 import { CORNER_THEMES } from '../profile/ProfileModal';
@@ -50,14 +51,18 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
   const insets = useSafeAreaInsets();
   const campusId = useVaultStore((s) => s.campusId);
   const currentUserId = useVaultStore((s) => s.currentUserId);
+  const userProfile = useVaultStore((s) => s.userProfile);
   const blockedUsers = useVaultStore((s) => s.blockedUsers);
   const friendships = useVaultStore((s) => s.friendships);
 
   const [rendered, setRendered] = useState(visible);
   const [loading, setLoading] = useState(false);
   const [members, setMembers] = useState<CampusMemberItem[]>([]);
+  const [liveCrewRecords, setLiveCrewRecords] = useState<CampusFriendRecord[]>([]);
   const [query, setQuery] = useState('');
-  const [memberFilter, setMemberFilter] = useState<'all' | 'friends'>('all');
+  const [drawerTab, setDrawerTab] = useState<'campus' | 'crew'>('campus');
+  const [segTrackW, setSegTrackW] = useState(0);
+  const segSlide = useRef(new Animated.Value(0)).current;
   const [showAddFriend, setShowAddFriend] = useState(false);
   const [showAddHint, dismissAddHint] = useOneTimeHint(
     'drawer_add_friend_v6',
@@ -101,11 +106,18 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
       isClosingRef.current = false;
       setRendered(true);
       if (members.length === 0) setLoading(true);
-      fetchRemoteProfilesList()
-        .then((list) => {
+      Promise.all([
+        fetchRemoteProfilesList().catch(() => []),
+        currentUserId
+          ? fetchCampusFriendships(currentUserId, userProfile?.username).catch(() => [])
+          : Promise.resolve([]),
+      ])
+        .then(([list, friendRows]) => {
           setMembers(list || []);
+          if (Array.isArray(friendRows)) {
+            setLiveCrewRecords(friendRows);
+          }
         })
-        .catch(() => {})
         .finally(() => setLoading(false));
 
       Animated.parallel([
@@ -173,32 +185,69 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
     })
   ).current;
 
-  const acceptedFriendIds = useMemo(() => {
-    const ids = new Set<string>();
-    const handles = new Set<string>();
-    const myId = (currentUserId || '').toLowerCase();
-    (friendships || []).forEach((f: any) => {
-      if (f.status !== 'accepted') return;
-      const reqId = String(f.requesterId || '').toLowerCase();
-      const addrId = String(f.addresseeId || '').toLowerCase();
-      const reqHandle = String(f.requesterHandle || '').replace(/^@/, '').toLowerCase();
-      const addrHandle = String(f.addresseeHandle || '').replace(/^@/, '').toLowerCase();
-      if (reqId && reqId !== myId) ids.add(reqId);
-      if (addrId && addrId !== myId) ids.add(addrId);
-      if (reqHandle) handles.add(reqHandle);
-      if (addrHandle) handles.add(addrHandle);
-    });
-    return { ids, handles };
-  }, [friendships, currentUserId]);
+  const handleSwitchTab = (next: 'campus' | 'crew') => {
+    if (next === drawerTab) return;
+    safeHaptics.impactLight();
+    setDrawerTab(next);
+    Animated.spring(segSlide, {
+      toValue: next === 'crew' ? 1 : 0,
+      damping: 22,
+      stiffness: 280,
+      useNativeDriver: true,
+    }).start();
+  };
 
-  const friendsCount = useMemo(() => {
-    return members.filter((m) => {
-      if (m.id === currentUserId) return false;
-      const id = (m.id || '').toLowerCase();
-      const handle = (m.username || '').replace(/^@/, '').toLowerCase();
-      return acceptedFriendIds.ids.has(id) || (handle && acceptedFriendIds.handles.has(handle));
-    }).length;
-  }, [members, currentUserId, acceptedFriendIds]);
+  const membersById = useMemo(() => {
+    const map = new Map<string, CampusMemberItem>();
+    members.forEach((m) => {
+      if (m.id) map.set(m.id.toLowerCase(), m);
+    });
+    return map;
+  }, [members]);
+
+  // Full Crew list: ALL accepted friends (same-campus + cross-campus), hydrated with live details
+  const crewMembers = useMemo<CampusMemberItem[]>(() => {
+    const myId = (currentUserId || '').toLowerCase();
+    const myHandle = (userProfile?.username || '').replace(/^@/, '').toLowerCase();
+    const source = liveCrewRecords.length > 0 ? liveCrewRecords : (friendships || []);
+    const seen = new Map<string, CampusMemberItem>();
+
+    source.forEach((f: any) => {
+      if (f.status !== 'accepted') return;
+      const reqId = String(f.requesterId || '').trim();
+      const addrId = String(f.addresseeId || '').trim();
+      const reqHandle = String(f.requesterHandle || '').replace(/^@/, '').trim();
+      const addrHandle = String(f.addresseeHandle || '').replace(/^@/, '').trim();
+
+      const iAmRequester =
+        (myId && reqId.toLowerCase() === myId) ||
+        (myHandle && reqHandle.toLowerCase() === myHandle);
+
+      const peerId = iAmRequester ? addrId : reqId;
+      const peerHandle = (iAmRequester ? addrHandle : reqHandle).replace(/^@/, '').trim();
+      const peerName = iAmRequester ? f.addresseeName : f.requesterName;
+      const peerAvatar = iAmRequester ? f.addresseeAvatar : f.requesterAvatar;
+      const peerDept = iAmRequester ? f.addresseeDepartment : f.requesterDepartment;
+
+      const key = (peerId || peerHandle).toLowerCase();
+      if (!key || seen.has(key)) return;
+
+      const localMatch = peerId ? membersById.get(peerId.toLowerCase()) : undefined;
+      seen.set(key, {
+        id: peerId || peerHandle,
+        name: localMatch?.name || peerName || peerHandle || 'Student',
+        username: localMatch?.username || peerHandle || 'student',
+        avatarUri: localMatch?.avatarUri || peerAvatar || '',
+        department: localMatch?.department || peerDept || '',
+        themeId: localMatch?.themeId,
+        campusId: localMatch?.campusId || (f.campusId && f.campusId !== campusId ? f.campusId : undefined),
+      });
+    });
+
+    return Array.from(seen.values()).sort((a, b) =>
+      (a.name || '').localeCompare(b.name || '')
+    );
+  }, [liveCrewRecords, friendships, membersById, currentUserId, userProfile?.username, campusId]);
 
   const filteredMembers = useMemo(() => {
     const blockedIds = new Set(blockedUsers.map((b) => b.blockedId.toLowerCase()));
@@ -206,31 +255,29 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
       blockedUsers.map((b) => b.blockedHandle.replace(/^@/, '').toLowerCase()).filter(Boolean)
     );
     const q = query.trim().toLowerCase();
+    const activePool = drawerTab === 'crew' ? crewMembers : members;
 
-    return members
+    return activePool
       .filter((m) => {
         const id = (m.id || '').toLowerCase();
         const handle = (m.username || '').replace(/^@/, '').toLowerCase();
         if (blockedIds.has(id) || (handle && blockedHandles.has(handle))) return false;
-        if (memberFilter === 'friends') {
-          if (m.id === currentUserId) return false;
-          const isFriend =
-            acceptedFriendIds.ids.has(id) || (handle && acceptedFriendIds.handles.has(handle));
-          if (!isFriend) return false;
-        }
         if (!q) return true;
         return (
           (m.name || '').toLowerCase().includes(q) ||
           handle.includes(q) ||
-          (m.department || '').toLowerCase().includes(q)
+          (m.department || '').toLowerCase().includes(q) ||
+          (m.campusId || '').toLowerCase().includes(q)
         );
       })
       .sort((a, b) => {
-        if (a.id === currentUserId) return -1;
-        if (b.id === currentUserId) return 1;
+        if (drawerTab === 'campus') {
+          if (a.id === currentUserId) return -1;
+          if (b.id === currentUserId) return 1;
+        }
         return (a.name || '').localeCompare(b.name || '');
       });
-  }, [members, blockedUsers, query, currentUserId, memberFilter, acceptedFriendIds]);
+  }, [members, crewMembers, drawerTab, blockedUsers, query, currentUserId]);
 
   if (!rendered) return null;
 
@@ -257,11 +304,24 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
             <View style={styles.campusBadge}>
-              <Ionicons name="school-outline" size={12} color="#0047AB" />
-              <Text style={styles.campusLabel}>{campusId || 'parul.edu'}</Text>
+              <Ionicons
+                name={drawerTab === 'crew' ? 'earth-outline' : 'school-outline'}
+                size={12}
+                color={drawerTab === 'crew' ? '#7C3AED' : '#0047AB'}
+              />
+              <Text
+                style={[
+                  styles.campusLabel,
+                  drawerTab === 'crew' && { color: '#7C3AED' },
+                ]}
+              >
+                {drawerTab === 'crew' ? 'ALL CAMPUSES' : campusId || 'parul.edu'}
+              </Text>
             </View>
             <View style={styles.titleRow}>
-              <Text style={styles.title}>Classmates</Text>
+              <Text style={styles.title}>
+                {drawerTab === 'crew' ? 'Your Crew' : 'Classmates'}
+              </Text>
               <View style={styles.countPill}>
                 <Text style={styles.countText}>{filteredMembers.length}</Text>
               </View>
@@ -318,48 +378,70 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
           )}
         </View>
 
-        {/* Minimal All / Friends filter toggle */}
-        <View style={styles.filterRow}>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => {
-              safeHaptics.impactLight();
-              setMemberFilter('all');
-            }}
-            style={[
-              styles.filterPill,
-              memberFilter === 'all' && styles.filterPillActive,
-            ]}
+        {/* Sliding Segmented Switcher: Campus (isolated) vs Crew (all accepted friends across campuses) */}
+        <View style={styles.segmentOuter}>
+          <View
+            style={styles.segmentTrack}
+            onLayout={(e) => setSegTrackW(e.nativeEvent.layout.width)}
           >
-            <Text
-              style={[
-                styles.filterPillText,
-                memberFilter === 'all' && styles.filterPillTextActive,
-              ]}
+            {segTrackW > 0 && (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.segmentThumb,
+                  {
+                    width: (segTrackW - 8) / 2,
+                    transform: [
+                      {
+                        translateX: segSlide.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0, (segTrackW - 8) / 2],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              />
+            )}
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => handleSwitchTab('campus')}
+              style={styles.segmentBtn}
             >
-              All ({Math.max(0, members.length)})
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => {
-              safeHaptics.impactLight();
-              setMemberFilter('friends');
-            }}
-            style={[
-              styles.filterPill,
-              memberFilter === 'friends' && styles.filterPillActive,
-            ]}
-          >
-            <Text
-              style={[
-                styles.filterPillText,
-                memberFilter === 'friends' && styles.filterPillTextActive,
-              ]}
+              <Ionicons
+                name="school-outline"
+                size={13.5}
+                color={drawerTab === 'campus' ? '#FFFFFF' : '#57534E'}
+              />
+              <Text
+                style={[
+                  styles.segmentText,
+                  drawerTab === 'campus' && styles.segmentTextActive,
+                ]}
+              >
+                Campus · {members.length}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => handleSwitchTab('crew')}
+              style={styles.segmentBtn}
             >
-              Friends ({friendsCount})
-            </Text>
-          </TouchableOpacity>
+              <Ionicons
+                name="people-outline"
+                size={13.5}
+                color={drawerTab === 'crew' ? '#FFFFFF' : '#57534E'}
+              />
+              <Text
+                style={[
+                  styles.segmentText,
+                  drawerTab === 'crew' && styles.segmentTextActive,
+                ]}
+              >
+                Crew · {crewMembers.length}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {loading && members.length === 0 ? (
@@ -377,9 +459,9 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
                 <Ionicons name="people-outline" size={28} color="#A8A29E" />
                 <Text style={styles.emptyText}>
                   {query
-                    ? `No classmates match "${query}"`
-                    : memberFilter === 'friends'
-                    ? 'No campus friends added yet'
+                    ? `No matches for "${query}"`
+                    : drawerTab === 'crew'
+                    ? 'Tap + Add to build your Crew across campuses'
                     : 'No classmates found'}
                 </Text>
               </View>
@@ -458,6 +540,17 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
                           <Text style={styles.youBadgeText}>YOU</Text>
                         </View>
                       )}
+                      {!isMe &&
+                        drawerTab === 'crew' &&
+                        item.campusId &&
+                        campusId &&
+                        item.campusId.toLowerCase() !== campusId.toLowerCase() && (
+                          <View style={styles.crossCampusBadge}>
+                            <Text style={styles.crossCampusBadgeText}>
+                              {item.campusId.split('.')[0].toUpperCase()}
+                            </Text>
+                          </View>
+                        )}
                     </View>
                     <View style={styles.metaLine}>
                       <Text
@@ -770,31 +863,62 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#57534E',
   },
-  filterRow: {
+  segmentOuter: {
+    paddingHorizontal: 18,
+    marginBottom: 12,
+  },
+  segmentTrack: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 18,
-    marginBottom: 10,
-  },
-  filterPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    backgroundColor: '#F3EFE6',
     borderRadius: 999,
-    backgroundColor: '#F5F5F4',
+    padding: 4,
     borderWidth: 1,
-    borderColor: '#E7E5E4',
+    borderColor: '#E7E2D5',
   },
-  filterPillActive: {
+  segmentThumb: {
+    position: 'absolute',
+    top: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 999,
     backgroundColor: '#18181B',
-    borderColor: '#18181B',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.16,
+    shadowRadius: 4,
+    elevation: 3,
   },
-  filterPillText: {
-    fontSize: 12,
+  segmentBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    zIndex: 2,
+  },
+  segmentText: {
+    fontSize: 12.5,
     fontWeight: '700',
     color: '#57534E',
   },
-  filterPillTextActive: {
+  segmentTextActive: {
     color: '#FFFFFF',
+  },
+  crossCampusBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(124, 58, 237, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(124, 58, 237, 0.28)',
+  },
+  crossCampusBadgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#7C3AED',
+    letterSpacing: 0.4,
   },
 });

@@ -2671,7 +2671,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
   const filmRolls = externalFilmRolls || internalFilmRolls;
   const setFilmRolls = externalOnUpdateFilmRolls || setInternalFilmRolls;
 
-  const [internalBoardItems, setInternalBoardItems] = useState<CanvasItem[]>(INITIAL_CANVAS_ITEMS);
+  const [internalBoardItems, setInternalBoardItems] = useState<CanvasItem[]>([]);
   const boardItems = externalBoardItems || internalBoardItems;
   const setBoardItems = externalOnUpdateBoardItems || setInternalBoardItems;
   const setCanvasItems = setBoardItems;
@@ -4788,6 +4788,70 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
         </Animated.View>
       )}
 
+      {/* Empty / Low-Activity Encouragement Overlay (auto-hides once board has 3+ real posts) */}
+      {visibleBoardItems.length < 3 && !isCreationMenuOpen && editingCardId === null && fannedStackId === null && (
+        <View pointerEvents="box-none" style={styles.emptyEncourageOverlay}>
+          {/* Faint peeking sample cards on left & right edges */}
+          <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekTL]}>
+            <View style={[styles.ghostTag, { backgroundColor: '#DBEAFE' }]}>
+              <Text style={[styles.ghostTagText, { color: '#1D4ED8' }]}>Notes</Text>
+            </View>
+            <Text style={styles.ghostBodyText}>Midsem survived</Text>
+          </View>
+          <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekML]}>
+            <View style={[styles.ghostTag, { backgroundColor: '#FFEDD5' }]}>
+              <Text style={[styles.ghostTagText, { color: '#C2410C' }]}>Canteen</Text>
+            </View>
+            <Text style={styles.ghostBodyText}>Best chai rn</Text>
+          </View>
+          <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekBL]}>
+            <View style={[styles.ghostTag, { backgroundColor: '#DCFCE7' }]}>
+              <Text style={[styles.ghostTagText, { color: '#15803D' }]}>Campus</Text>
+            </View>
+            <Text style={styles.ghostBodyText}>Evening walk</Text>
+          </View>
+          <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekTR]}>
+            <View style={[styles.ghostTag, { backgroundColor: '#F3E8FF' }]}>
+              <Text style={[styles.ghostTagText, { color: '#7E22CE' }]}>Mood</Text>
+            </View>
+            <Text style={styles.ghostBodyText}>Late night studio</Text>
+          </View>
+          <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekBR]}>
+            <View style={[styles.ghostTag, { backgroundColor: '#FCE7F3' }]}>
+              <Text style={[styles.ghostTagText, { color: '#BE185D' }]}>Moment</Text>
+            </View>
+            <Text style={styles.ghostBodyText}>With the crew</Text>
+          </View>
+
+          {/* Center handwritten prompt */}
+          <View pointerEvents="box-none" style={styles.emptyPromptCenter}>
+            <Text style={styles.emptyPromptTitle}>what&apos;s{'\n'}going on?</Text>
+            <Text style={styles.emptyPromptSub}>
+              {visibleBoardItems.length === 0
+                ? 'be the first to pin a moment'
+                : `${3 - visibleBoardItems.length} more to fill the board`}
+            </Text>
+            <TouchableOpacity
+              activeOpacity={0.86}
+              onPress={() => {
+                try {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                } catch {}
+                if (onOpenSnapModal) {
+                  onOpenSnapModal();
+                } else {
+                  setIsCreationMenuOpen(true);
+                }
+              }}
+              style={styles.emptyPromptBtn}
+            >
+              <Ionicons name="add" size={16} color="#FFFFFF" />
+              <Text style={styles.emptyPromptBtnText}>Drop a moment</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
       {/* 2D Pinch & Pan Interactive Spatial Canvas */}
       <GestureDetector gesture={canvasGesture}>
         <Animated.View style={[styles.canvasBoard, boardAnimatedStyle]}>
@@ -5051,6 +5115,106 @@ const styles = StyleSheet.create({
     letterSpacing: 4,
     textTransform: 'uppercase',
     color: 'rgba(130, 114, 92, 0.55)',
+  },
+  emptyEncourageOverlay: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  emptyPromptCenter: {
+    alignItems: 'center',
+    paddingHorizontal: 32,
+  },
+  emptyPromptTitle: {
+    fontFamily: 'Caveat_700Bold',
+    fontSize: 54,
+    lineHeight: 52,
+    color: '#18181B',
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  emptyPromptSub: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#78716C',
+    marginBottom: 18,
+  },
+  emptyPromptBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#18181B',
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 999,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  emptyPromptBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  ghostPeekCard: {
+    position: 'absolute',
+    width: 116,
+    backgroundColor: 'rgba(255, 253, 248, 0.9)',
+    borderRadius: 16,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(197, 180, 154, 0.45)',
+    shadowColor: '#3E3323',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 2,
+    opacity: 0.72,
+  },
+  ghostPeekTL: {
+    top: '17%',
+    left: -38,
+    transform: [{ rotate: '8deg' }],
+  },
+  ghostPeekML: {
+    top: '43%',
+    left: -42,
+    transform: [{ rotate: '-6deg' }],
+  },
+  ghostPeekBL: {
+    bottom: '22%',
+    left: -34,
+    transform: [{ rotate: '7deg' }],
+  },
+  ghostPeekTR: {
+    top: '22%',
+    right: -40,
+    transform: [{ rotate: '-8deg' }],
+  },
+  ghostPeekBR: {
+    bottom: '26%',
+    right: -36,
+    transform: [{ rotate: '6deg' }],
+  },
+  ghostTag: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginBottom: 6,
+  },
+  ghostTagText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  ghostBodyText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#57534E',
+    lineHeight: 16,
   },
   canvasItemWrapper: {
     position: 'absolute',

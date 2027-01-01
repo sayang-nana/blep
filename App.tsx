@@ -148,7 +148,7 @@ export default function App() {
   const [otaBannerState, setOtaBannerState] = useState<'idle' | 'downloading' | 'ready'>('idle');
 
   // Quad Snaps & Film Rolls Feed State
-  const [boardItems, setBoardItems] = useState<CanvasItem[]>(INITIAL_CANVAS_ITEMS);
+  const [boardItems, setBoardItems] = useState<CanvasItem[]>([]);
   const [quadPosts, setQuadPosts] = useState<QuadPost[]>(INITIAL_QUAD_POSTS);
   const [filmRolls, setFilmRolls] = useState<FilmRollItem[]>(MOCK_FILM_ROLLS);
   const [freshDropId, setFreshDropId] = useState<string | null>(null);
@@ -474,7 +474,6 @@ export default function App() {
   }, [isAuthenticated]);
 
   const mergeRemoteBoardItems = (remoteItems: CanvasItem[]) => {
-    const initialIds = new Set(INITIAL_CANVAS_ITEMS.map((c) => c.id));
     setBoardItems((prev) => {
       const remoteIds = new Set(remoteItems.map((r) => r.id));
       const remoteMediaUris = new Set(remoteItems.map((r) => r.mediaUri).filter(Boolean));
@@ -485,13 +484,9 @@ export default function App() {
           }
         }
       }
-      // Keep built-in mock/sample canvas items unless overridden by remote, while dropping deleted user posts
-      const keptMocks = INITIAL_CANVAS_ITEMS.filter(
-        (m) => !remoteIds.has(m.id) && !remoteMediaUris.has(m.mediaUri)
-      );
+      // Keep only real remote campus posts + any still-uploading local items (no fake mock cards)
       const localUnsaved = prev.filter(
         (p) =>
-          !initialIds.has(p.id) &&
           !remoteIds.has(p.id) &&
           !remoteMediaUris.has(p.mediaUri) &&
           !p.id.startsWith('unstacked-') &&
@@ -499,7 +494,7 @@ export default function App() {
           !p.id.startsWith('card-') &&
           !p.id.startsWith('bubble-')
       );
-      return [...remoteItems, ...keptMocks, ...localUnsaved];
+      return [...remoteItems, ...localUnsaved];
     });
   };
 

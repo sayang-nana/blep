@@ -4079,7 +4079,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
     if (targetItem?.stackItems && targetItem.stackItems.length > 1) {
       try {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      } catch {}
+      } catch { }
       showWarningToast('Unstack items before deleting', 'layers-outline');
       return;
     }
@@ -4715,15 +4715,37 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
       {/* 2D Pinch & Pan Interactive Spatial Canvas */}
       <GestureDetector gesture={canvasGesture}>
         <Animated.View style={[styles.canvasBoard, boardAnimatedStyle]}>
-          {/* Subtle Tactile Grid Pattern Marks */}
-          <View pointerEvents="none" style={styles.gridOverlay}>
-            {[...Array(20)].map((_, col) => (
-              <View key={`col-${col}`} style={styles.gridColumn}>
-                {[...Array(26)].map((_, row) => (
-                  <View key={`dot-${col}-${row}`} style={styles.gridDot} />
-                ))}
-              </View>
+          {/* Vintage Graph-Paper Notebook Grid */}
+          <View pointerEvents="none" style={styles.graphGridWrap}>
+            {Array.from({ length: 28 }).map((_, i) => (
+              <View
+                key={`vg-${i}`}
+                style={[styles.graphVLine, { left: (i + 1) * (CANVAS_WIDTH / 29) }]}
+              />
             ))}
+            {Array.from({ length: 36 }).map((_, i) => (
+              <View
+                key={`hg-${i}`}
+                style={[styles.graphHLine, { top: (i + 1) * (CANVAS_HEIGHT / 37) }]}
+              />
+            ))}
+          </View>
+
+          {/* Dashed Stitched Scrapbook Perimeter Boundary */}
+          <View pointerEvents="none" style={styles.scrapbookDashedFrame} />
+
+          {/* 4 Masking / Washi Tape Corner Strips */}
+          <View pointerEvents="none" style={[styles.cornerTape, styles.cornerTapeTL]} />
+          <View pointerEvents="none" style={[styles.cornerTape, styles.cornerTapeTR]} />
+          <View pointerEvents="none" style={[styles.cornerTape, styles.cornerTapeBL]} />
+          <View pointerEvents="none" style={[styles.cornerTape, styles.cornerTapeBR]} />
+
+          {/* Top & Bottom Vintage Scrapbook Stamps */}
+          <View pointerEvents="none" style={styles.boardTopStamp}>
+            <Text style={styles.boardStampText}>✦  ble;p campus scrapbook  ✦</Text>
+          </View>
+          <View pointerEvents="none" style={styles.boardBottomStamp}>
+            <Text style={styles.boardStampText}>end of page  •  pin more memories above</Text>
           </View>
 
           {/* Full-Canvas Backdrop Receiver to Exit Card Editing & Fanned Stack on Outside Tap */}
@@ -4856,14 +4878,103 @@ const styles = StyleSheet.create({
   // Required Freeform Canvas Viewport & Board
   canvasViewport: {
     flex: 1,
-    backgroundColor: '#FAF9F6', // Parchment cream board background
+    backgroundColor: '#E5DCCB', // Warm kraft/linen tabletop behind the physical scrapbook sheet
     overflow: 'hidden',
   },
   canvasBoard: {
     width: CANVAS_WIDTH,
     height: CANVAS_HEIGHT,
     position: 'relative',
-    backgroundColor: '#FAF9F6',
+    backgroundColor: '#FCF8F0', // Warm vintage cream graph-paper sheet
+    borderRadius: 48,
+    borderWidth: 2,
+    borderColor: '#D6C9B4',
+    shadowColor: '#3E3323',
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.14,
+    shadowRadius: 36,
+    elevation: 12,
+  },
+  graphGridWrap: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: 48,
+    overflow: 'hidden',
+  },
+  graphVLine: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 1.5,
+    backgroundColor: 'rgba(182, 166, 140, 0.24)',
+  },
+  graphHLine: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: 'rgba(182, 166, 140, 0.24)',
+  },
+  scrapbookDashedFrame: {
+    position: 'absolute',
+    top: 28,
+    left: 28,
+    right: 28,
+    bottom: 28,
+    borderRadius: 34,
+    borderWidth: 4,
+    borderStyle: 'dashed',
+    borderColor: '#C5B49A',
+  },
+  cornerTape: {
+    position: 'absolute',
+    width: 150,
+    height: 44,
+    backgroundColor: 'rgba(222, 206, 178, 0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(190, 172, 142, 0.55)',
+    borderRadius: 4,
+    zIndex: 5,
+  },
+  cornerTapeTL: {
+    top: 12,
+    left: -26,
+    transform: [{ rotate: '-38deg' }],
+  },
+  cornerTapeTR: {
+    top: 12,
+    right: -26,
+    transform: [{ rotate: '38deg' }],
+  },
+  cornerTapeBL: {
+    bottom: 12,
+    left: -26,
+    transform: [{ rotate: '38deg' }],
+  },
+  cornerTapeBR: {
+    bottom: 12,
+    right: -26,
+    transform: [{ rotate: '-38deg' }],
+  },
+  boardTopStamp: {
+    position: 'absolute',
+    top: 56,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  boardBottomStamp: {
+    position: 'absolute',
+    bottom: 58,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  boardStampText: {
+    fontSize: 24,
+    fontWeight: '800',
+    letterSpacing: 4,
+    textTransform: 'uppercase',
+    color: 'rgba(130, 114, 92, 0.55)',
   },
   canvasItemWrapper: {
     position: 'absolute',

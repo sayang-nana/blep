@@ -267,26 +267,26 @@ export const consolidateCardsByAuthor = (items: CanvasItem[]): CanvasItem[] => {
       const currentStack: CanvasStackItem[] = existing.stackItems && existing.stackItems.length > 0
         ? [...existing.stackItems]
         : [
-            {
-              id: existing.id,
-              mediaUri: existing.mediaUri || existing.thumbnailUri || '',
-              caption: existing.caption,
-              videoUri: existing.videoUri,
-              thumbnailUri: existing.thumbnailUri,
-            },
-          ];
+          {
+            id: existing.id,
+            mediaUri: existing.mediaUri || existing.thumbnailUri || '',
+            caption: existing.caption,
+            videoUri: existing.videoUri,
+            thumbnailUri: existing.thumbnailUri,
+          },
+        ];
 
       const newPhotos: CanvasStackItem[] = item.stackItems && item.stackItems.length > 0
         ? item.stackItems
         : [
-            {
-              id: item.id,
-              mediaUri: item.mediaUri || item.thumbnailUri || '',
-              caption: item.caption,
-              videoUri: item.videoUri,
-              thumbnailUri: item.thumbnailUri,
-            },
-          ];
+          {
+            id: item.id,
+            mediaUri: item.mediaUri || item.thumbnailUri || '',
+            caption: item.caption,
+            videoUri: item.videoUri,
+            thumbnailUri: item.thumbnailUri,
+          },
+        ];
 
       for (const p of newPhotos) {
         if (!currentStack.some((existingPhoto) => existingPhoto.mediaUri === p.mediaUri && existingPhoto.caption === p.caption)) {
@@ -928,7 +928,7 @@ const FannedStackCard: React.FC<FannedStackCardProps> = ({
                 if (isMounted) setFannedThumb(res.uri);
               }
             })
-            .catch(() => {});
+            .catch(() => { });
         });
     }
     return () => {
@@ -946,25 +946,25 @@ const FannedStackCard: React.FC<FannedStackCardProps> = ({
   const triggerLiftHaptic = () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    } catch {}
+    } catch { }
   };
 
   const triggerThresholdHaptic = () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    } catch {}
+    } catch { }
   };
 
   const triggerDropHaptic = () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {}
+    } catch { }
   };
 
   const handleQuickUnstack = () => {
     try {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch {}
+    } catch { }
     onUnstack(stackItem, { x: targetOffsetX + 140, y: 120 });
   };
 
@@ -1286,7 +1286,7 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
   const triggerFanOutHaptic = () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    } catch {}
+    } catch { }
   };
 
   // Stack expansion / fan-out (triggered by hold or Stack Badge tap)
@@ -1312,7 +1312,7 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
   const handleDoneFanned = useCallback(() => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {}
+    } catch { }
     setInternalExpanded(false);
     onToggleFan?.(false);
     onCommitEdit(item.id, {
@@ -1337,19 +1337,19 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
   const triggerLiftHaptic = () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    } catch {}
+    } catch { }
   };
 
   const triggerDropHaptic = () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {}
+    } catch { }
   };
 
   const triggerMediumHaptic = () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    } catch {}
+    } catch { }
   };
 
   const fanningHoldTimerRef = useRef<any>(null);
@@ -1390,12 +1390,17 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
 
   const longPressGesture = Gesture.LongPress()
     .runOnJS(true)
-    .enabled(Boolean(isOwner && !isExpanded))
+    .enabled(Boolean((isOwner || isStack) && !isExpanded))
     .minDuration(isEditing ? 430 : 550)
     .maxDistance(18)
     .onStart(() => {
       try {
         if (isDragging && isDragging.value) {
+          return;
+        }
+        // Non-owners can long-press a stack ONLY to fan it out (never enter edit mode)
+        if (!isOwner && isStack) {
+          handleExpandStack();
           return;
         }
         handleStartEditing();
@@ -1406,19 +1411,19 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
     .onEnd(() => {
       try {
         cancelFanningHoldTimer();
-      } catch {}
+      } catch { }
     })
     .onFinalize(() => {
       try {
         cancelFanningHoldTimer();
-      } catch {}
+      } catch { }
     });
 
   // Subtle notification when a contributor tries to drag or modify an author's pinned card
   const handlePinnedDragAttempt = useCallback(() => {
     try {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    } catch {}
+    } catch { }
     onShowWarning?.('Pinned Memory • Only its author can unlock or move this post', 'lock-closed');
   }, [onShowWarning]);
 
@@ -1524,9 +1529,9 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
 
       const editUpdates = isEditing
         ? {
-            scale: cardScale ? cardScale.value : 1.0,
-            rotation: cardRotationDeg ? `${cardRotationDeg.value.toFixed(1)}deg` : '0deg',
-          }
+          scale: cardScale ? cardScale.value : 1.0,
+          rotation: cardRotationDeg ? `${cardRotationDeg.value.toFixed(1)}deg` : '0deg',
+        }
         : undefined;
 
       // Always trigger onUpdatePosition so cards can fold into stacks even while in edit mode!
@@ -1555,7 +1560,7 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
       if (currentPointerY) currentPointerY.value = -1;
     });
 
-  const cardGesture = isOwner
+  const cardGesture = (isOwner || isStack)
     ? Gesture.Simultaneous(dragGesture, longPressGesture)
     : dragGesture;
 
@@ -1567,7 +1572,7 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
   const triggerSnapHaptic = () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {}
+    } catch { }
   };
 
   const handlePanGesture = Gesture.Pan()
@@ -1653,7 +1658,7 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
   const handleCommitAndExit = useCallback(() => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {}
+    } catch { }
     onCommitEdit(item.id, {
       scale: cardScale.value,
       rotation: `${cardRotationDeg.value.toFixed(1)}deg`,
@@ -1666,10 +1671,10 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
     const keyId = item.authorId ? item.authorId.replace(/^@/, '').toLowerCase().trim() : '';
     const keyName = item.authorName ? item.authorName.replace(/^@/, '').toLowerCase().trim() : '';
     return (keyId ? PEER_PROFILE_CACHE.get(keyId) : null) ||
-           (keyName ? PEER_PROFILE_CACHE.get(keyName) : null) ||
-           (keyId === 'user-alex' || keyName === 'alex rivera' || keyName === 'alexrivera' ? (PEER_PROFILE_CACHE.get('user-alex') || PEER_PROFILE_CACHE.get('alexrivera')) : null) ||
-           (keyId === 'user-nana' || keyName === 'nana kim' || keyName === 'nana' ? (PEER_PROFILE_CACHE.get('user-nana') || PEER_PROFILE_CACHE.get('nana')) : null) ||
-           null;
+      (keyName ? PEER_PROFILE_CACHE.get(keyName) : null) ||
+      (keyId === 'user-alex' || keyName === 'alex rivera' || keyName === 'alexrivera' ? (PEER_PROFILE_CACHE.get('user-alex') || PEER_PROFILE_CACHE.get('alexrivera')) : null) ||
+      (keyId === 'user-nana' || keyName === 'nana kim' || keyName === 'nana' ? (PEER_PROFILE_CACHE.get('user-nana') || PEER_PROFILE_CACHE.get('nana')) : null) ||
+      null;
   }, [item.authorId, item.authorName]);
 
   const displayAuthorName = isOwner
@@ -1753,7 +1758,7 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
                 if (isMounted) setGeneratedThumb(res.uri);
               }
             })
-            .catch(() => {});
+            .catch(() => { });
         });
     }
     return () => {
@@ -1850,8 +1855,8 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
             {Math.abs(hudRot) < 0.2
               ? '0.0°'
               : hudRot > 0
-              ? `+${hudRot.toFixed(1)}°`
-              : `${hudRot.toFixed(1)}°`}
+                ? `+${hudRot.toFixed(1)}°`
+                : `${hudRot.toFixed(1)}°`}
           </Text>
           {Math.abs(hudRot) < 0.2 && (
             <View style={styles.editingSnapDot} />
@@ -1891,7 +1896,7 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
             onPress={() => {
               try {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              } catch {}
+              } catch { }
             }}
             style={styles.stickerCard}
           >
@@ -1940,15 +1945,15 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
                 styles.textBubbleSpeechCard,
                 isOutline
                   ? {
-                      backgroundColor: 'transparent',
-                      borderWidth: 2.5,
-                      borderColor: bgColor === '#18181B' ? '#FFFFFF' : bgColor,
-                    }
+                    backgroundColor: 'transparent',
+                    borderWidth: 2.5,
+                    borderColor: bgColor === '#18181B' ? '#FFFFFF' : bgColor,
+                  }
                   : {
-                      backgroundColor: bgColor,
-                      borderWidth: bgColor === '#FFFFFF' ? 1 : 0,
-                      borderColor: 'rgba(0, 0, 0, 0.08)',
-                    },
+                    backgroundColor: bgColor,
+                    borderWidth: bgColor === '#FFFFFF' ? 1 : 0,
+                    borderColor: 'rgba(0, 0, 0, 0.08)',
+                  },
               ],
               bubbleStyle === 'dymo' && [
                 styles.textBubbleDymoCard,
@@ -1967,37 +1972,37 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
                 styles.textBubbleGlowCard,
                 isSolid
                   ? {
-                      backgroundColor: '#0B0D13',
-                      borderColor: neonColor,
-                      borderWidth: 2,
-                      shadowColor: neonColor,
-                      shadowOpacity: 0.95,
-                      shadowRadius: 18,
-                      elevation: 8,
-                    }
+                    backgroundColor: '#0B0D13',
+                    borderColor: neonColor,
+                    borderWidth: 2,
+                    shadowColor: neonColor,
+                    shadowOpacity: 0.95,
+                    shadowRadius: 18,
+                    elevation: 8,
+                  }
                   : {
-                      backgroundColor: 'transparent',
-                      borderWidth: 0,
-                      shadowColor: neonColor,
-                      shadowOpacity: 1,
-                      shadowRadius: 18,
-                      elevation: 0,
-                    },
+                    backgroundColor: 'transparent',
+                    borderWidth: 0,
+                    shadowColor: neonColor,
+                    shadowOpacity: 1,
+                    shadowRadius: 18,
+                    elevation: 0,
+                  },
               ],
               bubbleStyle === 'modern' && [
                 styles.textBubbleModernCard,
                 isFrosted
                   ? {
-                      backgroundColor: 'rgba(255, 255, 255, 0.18)',
-                      borderWidth: 1,
-                      borderColor: 'rgba(255, 255, 255, 0.35)',
-                    }
+                    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+                    borderWidth: 1,
+                    borderColor: 'rgba(255, 255, 255, 0.35)',
+                  }
                   : isTransparent
-                  ? {
+                    ? {
                       backgroundColor: 'transparent',
                       borderWidth: 0,
                     }
-                  : {
+                    : {
                       backgroundColor: bgColor,
                       borderWidth: 0,
                     },
@@ -2006,14 +2011,14 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
                 styles.textBubbleTypewriterCard,
                 isTransparent
                   ? {
-                      backgroundColor: 'transparent',
-                      borderLeftWidth: 0,
-                    }
+                    backgroundColor: 'transparent',
+                    borderLeftWidth: 0,
+                  }
                   : {
-                      backgroundColor: '#FAF8F5',
-                      borderLeftWidth: 4,
-                      borderLeftColor: bgColor,
-                    },
+                    backgroundColor: '#FAF8F5',
+                    borderLeftWidth: 4,
+                    borderLeftColor: bgColor,
+                  },
               ],
             ]}
           >
@@ -2058,10 +2063,10 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
                     bubbleStyle === 'glow'
                       ? '#FFFFFF'
                       : bubbleStyle === 'modern' && isFrosted
-                      ? '#FFFFFF'
-                      : bubbleStyle === 'speech' && isOutline
-                      ? '#FFFFFF'
-                      : textColor,
+                        ? '#FFFFFF'
+                        : bubbleStyle === 'speech' && isOutline
+                          ? '#FFFFFF'
+                          : textColor,
                   textAlign: alignment,
                   letterSpacing: bubbleStyle === 'dymo' ? 2.5 : 0,
                   textTransform: bubbleStyle === 'dymo' ? 'uppercase' : 'none',
@@ -2069,8 +2074,8 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
                     bubbleStyle === 'glow'
                       ? neonColor
                       : isFrosted || isTransparent
-                      ? 'rgba(0,0,0,0.45)'
-                      : undefined,
+                        ? 'rgba(0,0,0,0.45)'
+                        : undefined,
                   textShadowOffset: bubbleStyle === 'glow' ? { width: 0, height: 0 } : { width: 0, height: 1 },
                   textShadowRadius: bubbleStyle === 'glow' ? 14 : 3,
                 },
@@ -2098,17 +2103,17 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
   const stackAuthorAvatarRaw = currentStackPhoto?.authorAvatar || item.authorAvatar;
   const stackIsOwner = isStack
     ? Boolean(
-        isCurrentUser({ authorId: stackAuthorId, authorName: stackAuthorNameRaw } as any) ||
-        (stackAuthorId && currentUserId && stackAuthorId === currentUserId) ||
-        (!stackAuthorId && stackAuthorNameRaw && currentUserName && stackAuthorNameRaw.trim().toLowerCase() === currentUserName.trim().toLowerCase())
-      )
+      isCurrentUser({ authorId: stackAuthorId, authorName: stackAuthorNameRaw } as any) ||
+      (stackAuthorId && currentUserId && stackAuthorId === currentUserId) ||
+      (!stackAuthorId && stackAuthorNameRaw && currentUserName && stackAuthorNameRaw.trim().toLowerCase() === currentUserName.trim().toLowerCase())
+    )
     : isOwner;
   const stackPeerProfile = useMemo(() => {
     const keyId = stackAuthorId ? stackAuthorId.replace(/^@/, '').toLowerCase().trim() : '';
     const keyName = stackAuthorNameRaw ? stackAuthorNameRaw.replace(/^@/, '').toLowerCase().trim() : '';
     return (keyId ? PEER_PROFILE_CACHE.get(keyId) : null) ||
-           (keyName ? PEER_PROFILE_CACHE.get(keyName) : null) ||
-           null;
+      (keyName ? PEER_PROFILE_CACHE.get(keyName) : null) ||
+      null;
   }, [stackAuthorId, stackAuthorNameRaw]);
   const stackDisplayAuthorName = stackIsOwner
     ? (currentUserName || stackAuthorNameRaw || 'Campus Student')
@@ -2166,7 +2171,7 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
                 if (isMounted) setGeneratedStackThumb(res.uri);
               }
             })
-            .catch(() => {});
+            .catch(() => { });
         });
     }
     return () => {
@@ -2195,7 +2200,7 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
       lastStackTapRef.current = 0;
       try {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      } catch {}
+      } catch { }
       // Open modal showing ONLY this stack's contents
       onOpenStackInspector?.(item, activeStackIndex);
     } else {
@@ -2207,7 +2212,7 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
         singleStackTapTimerRef.current = null;
         try {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        } catch {}
+        } catch { }
         setActiveStackIndex((prev) => (prev + 1) % totalStack);
       }, 240);
     }
@@ -2758,7 +2763,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
     return result;
   }, [boardItems, isEntryVisible]);
   const [zoomPercent, setZoomPercent] = useState<number>(50);
-  const calculateActiveCenterVideoRef = useRef<() => void>(() => {});
+  const calculateActiveCenterVideoRef = useRef<() => void>(() => { });
 
   // Keep user-owned board items' author avatars updated when profile picture changes
   useEffect(() => {
@@ -2792,7 +2797,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
       )
     );
     authors.forEach((a) => {
-      fetchRemoteProfile(String(a)).catch(() => {});
+      fetchRemoteProfile(String(a)).catch(() => { });
     });
   }, [boardItems]);
 
@@ -2807,7 +2812,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
     setWarningToast({ message, icon });
     try {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    } catch {}
+    } catch { }
     toastTimerRef.current = setTimeout(() => {
       setWarningToast(null);
       toastTimerRef.current = null;
@@ -2847,7 +2852,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
   const handleFlyToCard = useCallback((targetCard: CanvasItem) => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    } catch {}
+    } catch { }
 
     const curW = viewportLayoutRef.current.width > 0 ? viewportLayoutRef.current.width : SCREEN_WIDTH;
     const curH = viewportLayoutRef.current.height > 0 ? viewportLayoutRef.current.height : SCREEN_HEIGHT;
@@ -2924,17 +2929,17 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
 
   const handleCommitCardEdit = useCallback(
     (id: string, updates: { scale: number; rotation: string; x: number; y: number }) => {
-      updateRemoteQuadItem(id, updates).catch(() => {});
+      updateRemoteQuadItem(id, updates).catch(() => { });
       setBoardItems((prev) =>
         prev.map((card) =>
           card.id === id
             ? {
-                ...card,
-                scale: updates.scale,
-                rotation: updates.rotation,
-                x: updates.x,
-                y: updates.y,
-              }
+              ...card,
+              scale: updates.scale,
+              rotation: updates.rotation,
+              x: updates.x,
+              y: updates.y,
+            }
             : card
         )
       );
@@ -2942,12 +2947,12 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
         prev.map((post) =>
           post.id === id
             ? {
-                ...post,
-                scale: updates.scale,
-                rotate: updates.rotation,
-                posX: updates.x,
-                posY: updates.y,
-              }
+              ...post,
+              scale: updates.scale,
+              rotate: updates.rotation,
+              posX: updates.x,
+              posY: updates.y,
+            }
             : post
         )
       );
@@ -2956,7 +2961,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
       pendingCardEditRef.current = null;
       try {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      } catch {}
+      } catch { }
     },
     [setPosts]
   );
@@ -2981,11 +2986,11 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
         draft && draft.id === targetId
           ? { scale: draft.scale, rotation: draft.rotation, x: draft.x, y: draft.y }
           : {
-              scale: stackCard.scale ?? 1.0,
-              rotation: stackCard.rotation || '0deg',
-              x: stackCard.x,
-              y: stackCard.y,
-            };
+            scale: stackCard.scale ?? 1.0,
+            rotation: stackCard.rotation || '0deg',
+            x: stackCard.x,
+            y: stackCard.y,
+          };
       handleCommitCardEdit(targetId, updates);
     } else {
       setFannedStackId(null);
@@ -3001,7 +3006,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
         const nextPinned = !c.isPinned;
         try {
           Haptics.impactAsync(nextPinned ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light);
-        } catch {}
+        } catch { }
         setTimeout(() => {
           showWarningToast(
             nextPinned
@@ -3010,7 +3015,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
             nextPinned ? 'lock-closed' : 'lock-open-outline'
           );
         }, 50);
-        updateRemoteQuadItem(cardId, { isPinned: nextPinned }).catch(() => {});
+        updateRemoteQuadItem(cardId, { isPinned: nextPinned }).catch(() => { });
         return { ...c, isPinned: nextPinned };
       })
     );
@@ -3031,16 +3036,16 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
             y: newY,
             ...(editUpdates?.scale ? { scale: editUpdates.scale } : {}),
             ...(editUpdates?.rotation ? { rotation: editUpdates.rotation } : {}),
-          }).catch(() => {});
+          }).catch(() => { });
           return prev.map((card) =>
             card.id === draggedId
               ? {
-                  ...card,
-                  x: newX,
-                  y: newY,
-                  ...(editUpdates?.scale ? { scale: editUpdates.scale } : {}),
-                  ...(editUpdates?.rotation ? { rotation: editUpdates.rotation } : {}),
-                }
+                ...card,
+                x: newX,
+                y: newY,
+                ...(editUpdates?.scale ? { scale: editUpdates.scale } : {}),
+                ...(editUpdates?.rotation ? { rotation: editUpdates.rotation } : {}),
+              }
               : card
           );
         }
@@ -3078,67 +3083,67 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
           // Trigger folder-style success haptic
           try {
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          } catch {}
+          } catch { }
 
           // Collect all photos from dragged card
           const draggedThumb = draggedCard.thumbnailUri || (draggedCard.videoUri ? videoThumbnailCache.get(draggedCard.videoUri) : undefined);
           const draggedPhotos: CanvasStackItem[] =
             draggedCard.stackItems && draggedCard.stackItems.length > 0
               ? draggedCard.stackItems.map((s) => ({
-                  ...s,
-                  authorId: s.authorId || draggedCard.authorId,
-                  authorName: s.authorName || draggedCard.authorName,
-                  authorAvatar: s.authorAvatar || draggedCard.authorAvatar,
-                  authorClass: s.authorClass || draggedCard.authorClass,
-                  spot: s.spot ?? draggedCard.spot,
-                  tapeColor: s.tapeColor || draggedCard.tapeColor,
-                  thumbnailUri: s.thumbnailUri || (s.videoUri ? videoThumbnailCache.get(s.videoUri) : undefined),
-                }))
+                ...s,
+                authorId: s.authorId || draggedCard.authorId,
+                authorName: s.authorName || draggedCard.authorName,
+                authorAvatar: s.authorAvatar || draggedCard.authorAvatar,
+                authorClass: s.authorClass || draggedCard.authorClass,
+                spot: s.spot ?? draggedCard.spot,
+                tapeColor: s.tapeColor || draggedCard.tapeColor,
+                thumbnailUri: s.thumbnailUri || (s.videoUri ? videoThumbnailCache.get(s.videoUri) : undefined),
+              }))
               : [
-                  {
-                    id: draggedCard.id,
-                    mediaUri: draggedCard.mediaUri || draggedCard.thumbnailUri || '',
-                    caption: draggedCard.caption || '',
-                    videoUri: draggedCard.videoUri,
-                    thumbnailUri: draggedThumb,
-                    authorId: draggedCard.authorId,
-                    authorName: draggedCard.authorName,
-                    authorAvatar: draggedCard.authorAvatar,
-                    authorClass: draggedCard.authorClass,
-                    spot: draggedCard.spot,
-                    tapeColor: draggedCard.tapeColor,
-                  },
-                ];
+                {
+                  id: draggedCard.id,
+                  mediaUri: draggedCard.mediaUri || draggedCard.thumbnailUri || '',
+                  caption: draggedCard.caption || '',
+                  videoUri: draggedCard.videoUri,
+                  thumbnailUri: draggedThumb,
+                  authorId: draggedCard.authorId,
+                  authorName: draggedCard.authorName,
+                  authorAvatar: draggedCard.authorAvatar,
+                  authorClass: draggedCard.authorClass,
+                  spot: draggedCard.spot,
+                  tapeColor: draggedCard.tapeColor,
+                },
+              ];
 
           // Target card's existing stack
           const targetThumb = targetCard.thumbnailUri || (targetCard.videoUri ? videoThumbnailCache.get(targetCard.videoUri) : undefined);
           const targetPhotos: CanvasStackItem[] =
             targetCard.stackItems && targetCard.stackItems.length > 0
               ? targetCard.stackItems.map((s) => ({
-                  ...s,
-                  authorId: s.authorId || targetCard.authorId,
-                  authorName: s.authorName || targetCard.authorName,
-                  authorAvatar: s.authorAvatar || targetCard.authorAvatar,
-                  authorClass: s.authorClass || targetCard.authorClass,
-                  spot: s.spot ?? targetCard.spot,
-                  tapeColor: s.tapeColor || targetCard.tapeColor,
-                  thumbnailUri: s.thumbnailUri || (s.videoUri ? videoThumbnailCache.get(s.videoUri) : undefined),
-                }))
+                ...s,
+                authorId: s.authorId || targetCard.authorId,
+                authorName: s.authorName || targetCard.authorName,
+                authorAvatar: s.authorAvatar || targetCard.authorAvatar,
+                authorClass: s.authorClass || targetCard.authorClass,
+                spot: s.spot ?? targetCard.spot,
+                tapeColor: s.tapeColor || targetCard.tapeColor,
+                thumbnailUri: s.thumbnailUri || (s.videoUri ? videoThumbnailCache.get(s.videoUri) : undefined),
+              }))
               : [
-                  {
-                    id: targetCard.id,
-                    mediaUri: targetCard.mediaUri || targetCard.thumbnailUri || '',
-                    caption: targetCard.caption || '',
-                    videoUri: targetCard.videoUri,
-                    thumbnailUri: targetThumb,
-                    authorId: targetCard.authorId,
-                    authorName: targetCard.authorName,
-                    authorAvatar: targetCard.authorAvatar,
-                    authorClass: targetCard.authorClass,
-                    spot: targetCard.spot,
-                    tapeColor: targetCard.tapeColor,
-                  },
-                ];
+                {
+                  id: targetCard.id,
+                  mediaUri: targetCard.mediaUri || targetCard.thumbnailUri || '',
+                  caption: targetCard.caption || '',
+                  videoUri: targetCard.videoUri,
+                  thumbnailUri: targetThumb,
+                  authorId: targetCard.authorId,
+                  authorName: targetCard.authorName,
+                  authorAvatar: targetCard.authorAvatar,
+                  authorClass: targetCard.authorClass,
+                  spot: targetCard.spot,
+                  tapeColor: targetCard.tapeColor,
+                },
+              ];
 
           // Combine photos into target without duplicates
           for (const p of draggedPhotos) {
@@ -3154,11 +3159,11 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
             hasSparked: targetCard.hasSparked || draggedCard.hasSparked,
           };
 
-          deleteRemoteQuadItem(draggedId).catch(() => {});
+          deleteRemoteQuadItem(draggedId).catch(() => { });
           updateRemoteQuadItem(targetCard.id, {
             stackItems: targetPhotos,
             sparksCount: updatedTarget.sparksCount,
-          }).catch(() => {});
+          }).catch(() => { });
 
           // Remove draggedCard, update targetCard to be a stack
           return prev
@@ -3237,7 +3242,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
         if (didRepel || isTargetPinnedBlocked) {
           try {
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-          } catch {}
+          } catch { }
           const toastMsg = repelReason === 'pinned'
             ? 'Pinned Memory • Cannot overlap or cover a locked post'
             : 'Magnetic Repulsion • Cards cannot cover each other without stacking';
@@ -3261,7 +3266,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
           y: clampedY,
           ...(editUpdates?.scale ? { scale: editUpdates.scale } : {}),
           ...(editUpdates?.rotation ? { rotation: editUpdates.rotation } : {}),
-        }).catch(() => {});
+        }).catch(() => { });
 
         return prev.map((card) => {
           if (card.id !== draggedId) return card;
@@ -3331,10 +3336,10 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
 
         try {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        } catch {}
+        } catch { }
 
         // Persist the unstacked standalone card to Supabase
-        saveRemoteQuadSnap(newStandaloneCard).catch(() => {});
+        saveRemoteQuadSnap(newStandaloneCard).catch(() => { });
 
         // If only 1 item remaining in stack, unwrap into a single standalone card
         if (remainingStack.length <= 1) {
@@ -3354,7 +3359,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
             tapeColor: lastItem?.tapeColor || parentCard.tapeColor,
             stackItems: undefined,
           };
-          saveRemoteQuadSnap(updatedParent).catch(() => {});
+          saveRemoteQuadSnap(updatedParent).catch(() => { });
           setFannedStackId(null);
           return [newStandaloneCard, ...prev.map((c) => (c.id === parentCardId ? updatedParent : c))];
         }
@@ -3368,7 +3373,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
           thumbnailUri: remainingStack[0].thumbnailUri || remainingStack[0].mediaUri,
           caption: remainingStack[0].caption || parentCard.caption,
         };
-        saveRemoteQuadSnap(updatedParent).catch(() => {});
+        saveRemoteQuadSnap(updatedParent).catch(() => { });
         return [newStandaloneCard, ...prev.map((c) => (c.id === parentCardId ? updatedParent : c))];
       });
 
@@ -3428,9 +3433,9 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
       const keyId = item.authorId ? item.authorId.replace(/^@/, '').toLowerCase().trim() : '';
       const keyName = item.authorName ? item.authorName.replace(/^@/, '').toLowerCase().trim() : '';
       const cachedPeer = (keyId ? PEER_PROFILE_CACHE.get(keyId) : null) ||
-                         (keyName ? PEER_PROFILE_CACHE.get(keyName) : null) ||
-                         (keyId === 'user-alex' || keyName === 'alex rivera' || keyName === 'alexrivera' ? (PEER_PROFILE_CACHE.get('user-alex') || PEER_PROFILE_CACHE.get('alexrivera')) : null) ||
-                         (keyId === 'user-nana' || keyName === 'nana kim' || keyName === 'nana' ? (PEER_PROFILE_CACHE.get('user-nana') || PEER_PROFILE_CACHE.get('nana')) : null);
+        (keyName ? PEER_PROFILE_CACHE.get(keyName) : null) ||
+        (keyId === 'user-alex' || keyName === 'alex rivera' || keyName === 'alexrivera' ? (PEER_PROFILE_CACHE.get('user-alex') || PEER_PROFILE_CACHE.get('alexrivera')) : null) ||
+        (keyId === 'user-nana' || keyName === 'nana kim' || keyName === 'nana' ? (PEER_PROFILE_CACHE.get('user-nana') || PEER_PROFILE_CACHE.get('nana')) : null);
 
       const authorName = isOwner ? (currentUserName || item.authorName || 'Campus Student') : (cachedPeer?.name || item.authorName || 'Campus Student');
       const authorAvatar = (isOwner && currentUser.avatar)
@@ -3491,7 +3496,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
 
       try {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      } catch {}
+      } catch { }
 
       const isOwner = Boolean(
         isCurrentUser(item) ||
@@ -3501,9 +3506,9 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
       const keyId = item.authorId ? item.authorId.replace(/^@/, '').toLowerCase().trim() : '';
       const keyName = item.authorName ? item.authorName.replace(/^@/, '').toLowerCase().trim() : '';
       const cachedPeer = (keyId ? PEER_PROFILE_CACHE.get(keyId) : null) ||
-                         (keyName ? PEER_PROFILE_CACHE.get(keyName) : null) ||
-                         (keyId === 'user-alex' || keyName === 'alex rivera' || keyName === 'alexrivera' ? (PEER_PROFILE_CACHE.get('user-alex') || PEER_PROFILE_CACHE.get('alexrivera')) : null) ||
-                         (keyId === 'user-nana' || keyName === 'nana kim' || keyName === 'nana' ? (PEER_PROFILE_CACHE.get('user-nana') || PEER_PROFILE_CACHE.get('nana')) : null);
+        (keyName ? PEER_PROFILE_CACHE.get(keyName) : null) ||
+        (keyId === 'user-alex' || keyName === 'alex rivera' || keyName === 'alexrivera' ? (PEER_PROFILE_CACHE.get('user-alex') || PEER_PROFILE_CACHE.get('alexrivera')) : null) ||
+        (keyId === 'user-nana' || keyName === 'nana kim' || keyName === 'nana' ? (PEER_PROFILE_CACHE.get('user-nana') || PEER_PROFILE_CACHE.get('nana')) : null);
 
       const authorName = isOwner ? (currentUserName || item.authorName || 'Campus Student') : (cachedPeer?.name || item.authorName || 'Campus Student');
       const authorAvatar = (isOwner && currentUser.avatar)
@@ -3520,8 +3525,8 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
         const sKeyId = sItem.id ? String(sItem.id).replace(/^@/, '').toLowerCase().trim() : '';
         const sKeyName = sItem.authorName ? String(sItem.authorName).replace(/^@/, '').toLowerCase().trim() : '';
         const sCachedAvatar = (sKeyId ? PEER_PROFILE_CACHE.get(sKeyId)?.avatarUri : null) ||
-                              (sKeyName ? PEER_PROFILE_CACHE.get(sKeyName)?.avatarUri : null) ||
-                              authorAvatar;
+          (sKeyName ? PEER_PROFILE_CACHE.get(sKeyName)?.avatarUri : null) ||
+          authorAvatar;
 
         return {
           id: sItem.id || `${item.id}-stack-${idx}`,
@@ -3837,7 +3842,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
   const handleCycleZoom = () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {}
+    } catch { }
 
     const current = scale.value;
     let next = 0.85;
@@ -3861,7 +3866,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
   const handleResetZoom = () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    } catch {}
+    } catch { }
 
     const cam = calculateCameraTranslation(
       CLUSTER_CENTER_X,
@@ -3892,7 +3897,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
   const handleCardDoubleTap = (postId: string) => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    } catch {}
+    } catch { }
 
     const handle = (currentUser as any).handle || currentUserName || 'alexrivera';
     const cleanUser = String(handle).replace(/^@/, '').toLowerCase().trim();
@@ -3952,7 +3957,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
           prev.map((it) => (it.id === postId ? { ...it, reactions: updatedReactions } : it))
         );
       }
-    }).catch(() => {});
+    }).catch(() => { });
 
     // 4. Trigger high-quality Reanimated cute heart burst
     setActiveHeartCardId(postId);
@@ -3963,7 +3968,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
   const toggleSingleSpark = (postId: string) => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {}
+    } catch { }
 
     setCanvasItems((prev) =>
       prev.map((item) => {
@@ -3971,7 +3976,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
           const nextSparked = !item.hasSparked;
           const currentCount = item.sparksCount ?? 0;
           const nextCount = nextSparked ? currentCount + 1 : Math.max(0, currentCount - 1);
-          updateRemoteQuadItem(postId, { sparksCount: nextCount }).catch(() => {});
+          updateRemoteQuadItem(postId, { sparksCount: nextCount }).catch(() => { });
           return {
             ...item,
             hasSparked: nextSparked,
@@ -4012,7 +4017,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
 
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {}
+    } catch { }
 
     // Find the exact index in full inspection array
     const foundIndex = inspectableItems.findIndex((b) => b.id === item.id);
@@ -4053,7 +4058,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
   const handleOpenCapture = () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {}
+    } catch { }
     setIsSnapModalVisible(true);
   };
 
@@ -4064,7 +4069,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
   const handleOpenTextBubble = () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {}
+    } catch { }
     setEditingTextBubbleItem(null);
     setIsTextModalVisible(true);
   };
@@ -4081,7 +4086,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
 
     try {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch {}
+    } catch { }
 
     setBoardItems((prev) => {
       // 1. Remove top-level card
@@ -4114,7 +4119,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
       setFannedStackId(null);
     }
     const mediaUriToDelete = targetItem?.mediaUri || (targetItem as any)?.videoUri;
-    deleteRemoteQuadItem(itemId, mediaUriToDelete).catch(() => {});
+    deleteRemoteQuadItem(itemId, mediaUriToDelete).catch(() => { });
     showWarningToast('🗑️ Item removed from Scrapbook', 'trash-outline');
   }, [boardItems, editingCardId, fannedStackId, stackInspectionPosts, setBoardItems, setPosts, setFilmRolls, showWarningToast]);
 
@@ -4272,13 +4277,13 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
           prev.map((it) => (it.id === postId ? { ...it, reactions: updatedReactions } : it))
         );
       }
-    }).catch(() => {});
+    }).catch(() => { });
   }, [currentUser, currentUserName, setBoardItems, setStackInspectionPosts]);
 
   const handleEditTextBubble = useCallback((item: CanvasItem) => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {}
+    } catch { }
     setEditingTextBubbleItem(item);
     setIsTextModalVisible(true);
   }, []);
@@ -4299,7 +4304,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
       setBoardItems((prev) =>
         prev.map((it) => (it.id === editingTextBubbleItem.id ? { ...it, ...updatedBubble } : it))
       );
-      saveRemoteQuadSnap(updatedBubble).catch(() => {});
+      saveRemoteQuadSnap(updatedBubble).catch(() => { });
       setEditingTextBubbleItem(null);
       showWarningToast('✨ Text Bubble updated!', 'checkmark-circle');
       return;
@@ -4342,21 +4347,21 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
 
     setBoardItems((prev) => [...prev, newBubble]);
     setFreshDropId(newBubble.id);
-    saveRemoteQuadSnap(newBubble).catch(() => {});
+    saveRemoteQuadSnap(newBubble).catch(() => { });
     showWarningToast('💬 Text Bubble dropped right here!', 'chatbubble-ellipses');
   };
 
   const handleOpenCutoutSticker = () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {}
+    } catch { }
     showWarningToast('✂️ Cutout Sticker maker — coming soon!', 'sparkles');
   };
 
   const handleToggleCreationMenu = () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {}
+    } catch { }
     setIsCreationMenuOpen((prev) => !prev);
   };
 
@@ -4446,19 +4451,19 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
             );
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }
 
     setBoardItems((prev) => [newCard, ...prev]);
     setFreshDropId(newCard.id);
     const needsCloudUpload = Boolean(
       data.uri &&
-        (data.uri.startsWith('file://') ||
-          data.uri.startsWith('content://') ||
-          data.uri.startsWith('blob:'))
+      (data.uri.startsWith('file://') ||
+        data.uri.startsWith('content://') ||
+        data.uri.startsWith('blob:'))
     );
     if (!needsCloudUpload) {
-      saveRemoteQuadSnap(newCard).catch(() => {});
+      saveRemoteQuadSnap(newCard).catch(() => { });
     }
     setIsSnapModalVisible(false);
 
@@ -4493,7 +4498,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
           setBoardItems((prev) =>
             prev.map((c) => (c.id === newCard.id ? cloudCard : c))
           );
-          saveRemoteQuadSnap(cloudCard).catch(() => {});
+          saveRemoteQuadSnap(cloudCard).catch(() => { });
         }
       } catch (err) {
         console.warn('Background snap upload to cloud error:', err);
@@ -4825,15 +4830,15 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
         initialData={
           editingTextBubbleItem
             ? {
-                id: editingTextBubbleItem.id,
-                text: editingTextBubbleItem.bubbleText || '',
-                style: editingTextBubbleItem.bubbleStyle || 'speech',
-                color: editingTextBubbleItem.bubbleColor || '#18181B',
-                textColor: editingTextBubbleItem.bubbleTextColor || '#FFFFFF',
-                fillMode: editingTextBubbleItem.bubbleFillMode || 'solid',
-                alignment: editingTextBubbleItem.bubbleAlign || 'center',
-                fontSize: editingTextBubbleItem.bubbleFontSize || 20,
-              }
+              id: editingTextBubbleItem.id,
+              text: editingTextBubbleItem.bubbleText || '',
+              style: editingTextBubbleItem.bubbleStyle || 'speech',
+              color: editingTextBubbleItem.bubbleColor || '#18181B',
+              textColor: editingTextBubbleItem.bubbleTextColor || '#FFFFFF',
+              fillMode: editingTextBubbleItem.bubbleFillMode || 'solid',
+              alignment: editingTextBubbleItem.bubbleAlign || 'center',
+              fontSize: editingTextBubbleItem.bubbleFontSize || 20,
+            }
             : null
         }
         onClose={() => {

@@ -98,7 +98,7 @@ export const MicroHintPill: React.FC<MicroHintPillProps> = ({
 
   if (!visible) return null;
 
-  const tilt = arrow === 'top-right' ? '-1.5deg' : arrow === 'top-left' ? '1.5deg' : '0deg';
+  const tilt = arrow === 'top-right' ? '-1deg' : arrow === 'top-left' ? '1deg' : '0deg';
 
   return (
     <Animated.View
@@ -115,12 +115,12 @@ export const MicroHintPill: React.FC<MicroHintPillProps> = ({
         style,
       ]}
     >
-      {/* Hand-drawn curved pointer arrow pointing up to target */}
+      {/* Curved hand-drawn SVG arrow pointing dead-center at target */}
       {arrow === 'top-right' && (
-        <Svg width={22} height={14} viewBox="0 0 22 14" style={styles.arrowTopRight}>
+        <Svg width={24} height={18} viewBox="0 0 24 18" style={styles.arrowTopRight}>
           <Path
-            d="M4 13 C6 6, 12 4, 17 2 M12 1 L18 1.8 L15.5 7"
-            stroke="#8B5CF6"
+            d="M4 16 C7 8, 13 6, 19 2 M13 1.5 L19.8 1.8 L17.5 8"
+            stroke="#A78BFA"
             strokeWidth={2.2}
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -129,10 +129,10 @@ export const MicroHintPill: React.FC<MicroHintPillProps> = ({
         </Svg>
       )}
       {arrow === 'top-left' && (
-        <Svg width={22} height={14} viewBox="0 0 22 14" style={styles.arrowTopLeft}>
+        <Svg width={24} height={18} viewBox="0 0 24 18" style={styles.arrowTopLeft}>
           <Path
-            d="M18 13 C16 6, 10 4, 5 2 M10 1 L4 1.8 L6.5 7"
-            stroke="#8B5CF6"
+            d="M20 16 C17 8, 11 6, 5 2 M11 1.5 L4.2 1.8 L6.5 8"
+            stroke="#A78BFA"
             strokeWidth={2.2}
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -170,15 +170,22 @@ export const MicroHintPill: React.FC<MicroHintPillProps> = ({
         </TouchableOpacity>
       </View>
 
-      {/* Hand-drawn pointer arrow below for centered bottom bar hint */}
+      {/* Sleek horizontal swipe rail indicator pointing down to the bottom nav bar */}
       {arrow === 'bottom' && (
-        <Svg width={20} height={13} viewBox="0 0 20 13" style={styles.arrowBottom}>
+        <Svg width={60} height={16} viewBox="0 0 60 16" style={styles.arrowBottom}>
           <Path
-            d="M10 1 L10 11 M5 6.5 L10 11.5 L15 6.5"
-            stroke="#8B5CF6"
-            strokeWidth={2.2}
+            d="M10 9 L50 9 M15 5 L9 9 L15 13 M45 5 L51 9 L45 13"
+            stroke="#A78BFA"
+            strokeWidth={2}
             strokeLinecap="round"
             strokeLinejoin="round"
+            fill="none"
+          />
+          <Path
+            d="M30 2 L30 6"
+            stroke="#A78BFA"
+            strokeWidth={2}
+            strokeLinecap="round"
             fill="none"
           />
         </Svg>
@@ -256,17 +263,17 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   arrowTopRight: {
-    marginRight: 12,
-    marginBottom: -1,
+    marginRight: 4,
+    marginBottom: -2,
     alignSelf: 'flex-end',
   },
   arrowTopLeft: {
-    marginLeft: 12,
-    marginBottom: -1,
+    marginLeft: 4,
+    marginBottom: -2,
     alignSelf: 'flex-start',
   },
   arrowBottom: {
-    marginTop: 1,
+    marginTop: 2,
   },
   arrowRight: {
     position: 'absolute',

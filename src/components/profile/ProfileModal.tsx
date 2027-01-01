@@ -1807,7 +1807,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   // In-Place Customize Mode State (NO STATIC FORM)
   const [isCustomizing, setIsCustomizing] = useState(false);
   const [showCustomizeHint, dismissCustomizeHint] = useOneTimeHint(
-    'profile_customize_v4',
+    'profile_customize_v5',
     Boolean(visible && effectiveIsOwner && !isCustomizing),
     { delayMs: 650, autoDismissMs: 5000 }
   );
@@ -3218,8 +3218,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             onDismiss={dismissCustomizeHint}
             style={{
               position: 'absolute',
-              top: 66,
-              right: 16,
+              top: 60,
+              right: 22,
               alignItems: 'flex-end',
             }}
           />

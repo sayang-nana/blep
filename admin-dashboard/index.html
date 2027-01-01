@@ -222,7 +222,6 @@
         busyId: null,
         error: "",
         toast: "",
-        magicSent: false,
         activeTab: "appeals", // 'appeals' | 'reports' | 'feedback' | 'accounts' | 'campuses' | 'invites' | 'bans'
         showCampusForm: false,
         showInviteForm: false,
@@ -342,30 +341,6 @@
         }
         state.session = data.session;
         await loadAllData();
-      }
-
-      async function handleMagicLink() {
-        const email = document.getElementById("loginEmail").value.trim().toLowerCase();
-        if (!ADMIN_EMAILS.includes(email)) {
-          state.error = "Access denied: this email is not in ADMIN_EMAILS.";
-          render();
-          return;
-        }
-        state.error = "";
-        state.magicSent = false;
-        state.loading = true;
-        render();
-        const { error } = await supabase.auth.signInWithOtp({
-          email,
-          options: { emailRedirectTo: window.location.href.split("#")[0] },
-        });
-        state.loading = false;
-        if (error) {
-          state.error = error.message;
-        } else {
-          state.magicSent = true;
-        }
-        render();
       }
 
       async function handleSignOut() {
@@ -885,18 +860,14 @@
                 Sign in with your founder Supabase Auth account to review appeals and reports across all campuses.
               </p>
               ${state.error ? `<div class="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">${esc(state.error)}</div>` : ""}
-              ${state.magicSent ? `<div class="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">Magic link sent! Check your ${esc("esnanbiswas@gmail.com")} inbox and click the link to sign in.</div>` : ""}
               <label class="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">Admin Email</label>
-              <input id="loginEmail" type="email" required value="esnanbiswas@gmail.com"
+              <input id="loginEmail" type="email" required placeholder="you@gmail.com" autocomplete="email"
                 class="w-full h-11 px-3.5 rounded-xl border border-stone-200 bg-[#FAF8F2] text-sm mb-4 focus:outline-none focus:border-blue-600" />
-              <label class="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">Password (or use Magic Link below)</label>
-              <input id="loginPassword" type="password" placeholder="App password for esnanbiswas@gmail.com"
+              <label class="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">Password</label>
+              <input id="loginPassword" type="password" required placeholder="Enter your admin password" autocomplete="current-password"
                 class="w-full h-11 px-3.5 rounded-xl border border-stone-200 bg-[#FAF8F2] text-sm mb-5 focus:outline-none focus:border-blue-600" />
-              <button type="submit" class="btn-cobalt w-full h-11 rounded-full font-bold text-sm transition cursor-pointer mb-2.5">
-                ${state.loading ? "Signing in..." : "Sign In with Password →"}
-              </button>
-              <button id="magicLinkBtn" type="button" class="w-full h-11 rounded-full font-bold text-sm border border-stone-200 bg-white hover:bg-stone-50 text-zinc-800 transition cursor-pointer">
-                Send 1-Click Magic Link to Email
+              <button type="submit" class="btn-cobalt w-full h-11 rounded-full font-bold text-sm transition cursor-pointer">
+                ${state.loading ? "Signing in..." : "Sign In →"}
               </button>
             </form>
           </div>
@@ -1395,8 +1366,6 @@
 
         const loginForm = document.getElementById("loginForm");
         if (loginForm) loginForm.addEventListener("submit", handleLogin);
-        const magicLinkBtn = document.getElementById("magicLinkBtn");
-        if (magicLinkBtn) magicLinkBtn.addEventListener("click", handleMagicLink);
 
         const campusSelect = document.getElementById("campusSelect");
         if (campusSelect) {

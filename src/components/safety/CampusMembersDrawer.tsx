@@ -301,8 +301,41 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
       >
         <View style={styles.dragHandleBar} />
 
-        {/* Ultra-clean 2-row header: Sliding Switcher + Icon Actions, then contextual Search */}
-        <View style={styles.compactHeaderRow}>
+        {/* Balanced editorial header: Identity + actions, full-width switcher, clean search */}
+        <View style={styles.titleHeaderRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.drawerTitle}>
+              {drawerTab === 'crew' ? 'Your Crew' : 'Classmates'}
+            </Text>
+            <Text style={styles.drawerSubtitle}>
+              {drawerTab === 'crew' ? 'Friends across all campuses' : campusId || 'parul.edu'}
+            </Text>
+          </View>
+          <View style={styles.compactActions}>
+            <TouchableOpacity
+              onPress={() => {
+                dismissAddHint();
+                safeHaptics.impactLight();
+                setShowAddFriend(true);
+              }}
+              style={styles.addIconBtn}
+              activeOpacity={0.82}
+              accessibilityLabel="Add friend by username"
+            >
+              <Ionicons name="person-add-outline" size={16} color="#FFFFFF" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={onClose}
+              style={styles.closeBtn}
+              activeOpacity={0.8}
+              accessibilityLabel="Close drawer"
+            >
+              <Ionicons name="close" size={18} color="#18181B" />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <View style={styles.segRow}>
           <View
             style={styles.headerSegTrack}
             onLayout={(e) => setSegTrackW(e.nativeEvent.layout.width)}
@@ -357,29 +390,6 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
               </Text>
             </TouchableOpacity>
           </View>
-
-          <View style={styles.compactActions}>
-            <TouchableOpacity
-              onPress={() => {
-                dismissAddHint();
-                safeHaptics.impactLight();
-                setShowAddFriend(true);
-              }}
-              style={styles.addIconBtn}
-              activeOpacity={0.82}
-              accessibilityLabel="Add friend by username"
-            >
-              <Ionicons name="person-add-outline" size={16} color="#FFFFFF" />
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={onClose}
-              style={styles.closeBtn}
-              activeOpacity={0.8}
-              accessibilityLabel="Close drawer"
-            >
-              <Ionicons name="close" size={18} color="#18181B" />
-            </TouchableOpacity>
-          </View>
         </View>
 
         <MicroHintPill
@@ -390,7 +400,7 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
           onDismiss={dismissAddHint}
           style={{
             position: 'absolute',
-            top: insets.top + 60,
+            top: insets.top + 66,
             right: 48,
             alignItems: 'flex-end',
           }}
@@ -404,7 +414,7 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
             placeholder={
               drawerTab === 'crew'
                 ? 'Search your crew...'
-                : `Search ${campusId || 'campus'}...`
+                : 'Search name, @handle, class...'
             }
             placeholderTextColor="#A8A29E"
             style={styles.searchInput}
@@ -837,13 +847,30 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#57534E',
   },
-  compactHeaderRow: {
+  titleHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    justifyContent: 'space-between',
     paddingHorizontal: 18,
     marginBottom: 12,
     marginTop: 2,
+    gap: 10,
+  },
+  drawerTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#18181B',
+    letterSpacing: -0.4,
+  },
+  drawerSubtitle: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#78716C',
+    marginTop: 1,
+  },
+  segRow: {
+    paddingHorizontal: 18,
+    marginBottom: 10,
   },
   headerSegTrack: {
     flex: 1,

@@ -301,94 +301,17 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
       >
         <View style={styles.dragHandleBar} />
 
-        <View style={styles.header}>
-          <View style={{ flex: 1 }}>
-            <View style={styles.campusBadge}>
-              <Ionicons
-                name={drawerTab === 'crew' ? 'earth-outline' : 'school-outline'}
-                size={12}
-                color={drawerTab === 'crew' ? '#7C3AED' : '#0047AB'}
-              />
-              <Text
-                style={[
-                  styles.campusLabel,
-                  drawerTab === 'crew' && { color: '#7C3AED' },
-                ]}
-              >
-                {drawerTab === 'crew' ? 'ALL CAMPUSES' : campusId || 'parul.edu'}
-              </Text>
-            </View>
-            <View style={styles.titleRow}>
-              <Text style={styles.title}>
-                {drawerTab === 'crew' ? 'Your Crew' : 'Classmates'}
-              </Text>
-              <View style={styles.countPill}>
-                <Text style={styles.countText}>{filteredMembers.length}</Text>
-              </View>
-            </View>
-          </View>
-          <View style={styles.headerActions}>
-            <TouchableOpacity
-              onPress={() => {
-                dismissAddHint();
-                safeHaptics.impactLight();
-                setShowAddFriend(true);
-              }}
-              style={styles.addFriendBtn}
-              activeOpacity={0.82}
-            >
-              <Ionicons name="person-add-outline" size={14} color="#FFFFFF" />
-              <Text style={styles.addFriendBtnText}>Add</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.8}>
-              <Ionicons name="close" size={18} color="#18181B" />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        <MicroHintPill
-          visible={showAddHint}
-          text="Add friends from any campus"
-          icon="person-add"
-          arrow="top-right"
-          onDismiss={dismissAddHint}
-          style={{
-            position: 'absolute',
-            top: insets.top + 66,
-            right: 64,
-            alignItems: 'flex-end',
-          }}
-        />
-
-        <View style={styles.searchWrap}>
-          <Ionicons name="search" size={16} color="#78716C" />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search name, @handle, class..."
-            placeholderTextColor="#A8A29E"
-            style={styles.searchInput}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          {query.length > 0 && (
-            <TouchableOpacity onPress={() => setQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Ionicons name="close-circle" size={16} color="#A8A29E" />
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Sliding Segmented Switcher: Campus (isolated) vs Crew (all accepted friends across campuses) */}
-        <View style={styles.segmentOuter}>
+        {/* Ultra-clean 2-row header: Sliding Switcher + Icon Actions, then contextual Search */}
+        <View style={styles.compactHeaderRow}>
           <View
-            style={styles.segmentTrack}
+            style={styles.headerSegTrack}
             onLayout={(e) => setSegTrackW(e.nativeEvent.layout.width)}
           >
             {segTrackW > 0 && (
               <Animated.View
                 pointerEvents="none"
                 style={[
-                  styles.segmentThumb,
+                  styles.headerSegThumb,
                   {
                     width: (segTrackW - 8) / 2,
                     transform: [
@@ -406,42 +329,93 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={() => handleSwitchTab('campus')}
-              style={styles.segmentBtn}
+              style={styles.headerSegBtn}
             >
-              <Ionicons
-                name="school-outline"
-                size={13.5}
-                color={drawerTab === 'campus' ? '#FFFFFF' : '#57534E'}
-              />
               <Text
+                numberOfLines={1}
                 style={[
-                  styles.segmentText,
-                  drawerTab === 'campus' && styles.segmentTextActive,
+                  styles.headerSegText,
+                  drawerTab === 'campus' && styles.headerSegTextActive,
                 ]}
               >
-                Campus · {members.length}
+                Campus {members.length > 0 ? members.length : ''}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={() => handleSwitchTab('crew')}
-              style={styles.segmentBtn}
+              style={styles.headerSegBtn}
             >
-              <Ionicons
-                name="people-outline"
-                size={13.5}
-                color={drawerTab === 'crew' ? '#FFFFFF' : '#57534E'}
-              />
               <Text
+                numberOfLines={1}
                 style={[
-                  styles.segmentText,
-                  drawerTab === 'crew' && styles.segmentTextActive,
+                  styles.headerSegText,
+                  drawerTab === 'crew' && styles.headerSegTextActive,
                 ]}
               >
-                Crew · {crewMembers.length}
+                Crew {crewMembers.length > 0 ? crewMembers.length : ''}
               </Text>
             </TouchableOpacity>
           </View>
+
+          <View style={styles.compactActions}>
+            <TouchableOpacity
+              onPress={() => {
+                dismissAddHint();
+                safeHaptics.impactLight();
+                setShowAddFriend(true);
+              }}
+              style={styles.addIconBtn}
+              activeOpacity={0.82}
+              accessibilityLabel="Add friend by username"
+            >
+              <Ionicons name="person-add-outline" size={16} color="#FFFFFF" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={onClose}
+              style={styles.closeBtn}
+              activeOpacity={0.8}
+              accessibilityLabel="Close drawer"
+            >
+              <Ionicons name="close" size={18} color="#18181B" />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <MicroHintPill
+          visible={showAddHint}
+          text="Add friends from any campus"
+          icon="person-add"
+          arrow="top-right"
+          onDismiss={dismissAddHint}
+          style={{
+            position: 'absolute',
+            top: insets.top + 60,
+            right: 48,
+            alignItems: 'flex-end',
+          }}
+        />
+
+        <View style={styles.searchWrap}>
+          <Ionicons name="search" size={16} color="#78716C" />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder={
+              drawerTab === 'crew'
+                ? 'Search your crew...'
+                : `Search ${campusId || 'campus'}...`
+            }
+            placeholderTextColor="#A8A29E"
+            style={styles.searchInput}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          {query.length > 0 && (
+            <TouchableOpacity onPress={() => setQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Ionicons name="close-circle" size={16} color="#A8A29E" />
+            </TouchableOpacity>
+          )}
         </View>
 
         {loading && members.length === 0 ? (
@@ -863,11 +837,16 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#57534E',
   },
-  segmentOuter: {
+  compactHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     paddingHorizontal: 18,
     marginBottom: 12,
+    marginTop: 2,
   },
-  segmentTrack: {
+  headerSegTrack: {
+    flex: 1,
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
@@ -876,8 +855,9 @@ const styles = StyleSheet.create({
     padding: 4,
     borderWidth: 1,
     borderColor: '#E7E2D5',
+    height: 40,
   },
-  segmentThumb: {
+  headerSegThumb: {
     position: 'absolute',
     top: 4,
     bottom: 4,
@@ -890,22 +870,38 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
-  segmentBtn: {
+  headerSegBtn: {
     flex: 1,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 8,
+    height: '100%',
     zIndex: 2,
   },
-  segmentText: {
+  headerSegText: {
     fontSize: 12.5,
     fontWeight: '700',
     color: '#57534E',
   },
-  segmentTextActive: {
+  headerSegTextActive: {
     color: '#FFFFFF',
+  },
+  compactActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  addIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#18181B',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 3,
   },
   crossCampusBadge: {
     paddingHorizontal: 6,

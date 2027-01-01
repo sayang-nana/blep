@@ -390,14 +390,14 @@ export default function App() {
     accountStatus !== 'suspended';
 
   const [showNavSwipeHint, dismissNavSwipeHint] = useOneTimeHint(
-    'nav_swipe_v3',
+    'nav_swipe_v4',
     hintsEligible,
     { delayMs: 1200, autoDismissMs: 5000 }
   );
   dismissNavSwipeHintRef.current = dismissNavSwipeHint;
 
   const [showEdgeClassmatesHint, dismissEdgeClassmatesHint] = useOneTimeHint(
-    'edge_classmates_v3',
+    'edge_classmates_v4',
     Boolean(hintsEligible && activeTab === 'deck' && !showNavSwipeHint),
     { delayMs: 900, autoDismissMs: 5000 }
   );

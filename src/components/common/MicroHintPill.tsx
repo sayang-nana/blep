@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 
 export interface MicroHintPillProps {
@@ -20,14 +21,14 @@ export const MicroHintPill: React.FC<MicroHintPillProps> = ({
   style,
 }) => {
   const opacity = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(8)).current;
-  const ringScale = useRef(new Animated.Value(0.8)).current;
-  const ringOpacity = useRef(new Animated.Value(0.9)).current;
-  const pillScale = useRef(new Animated.Value(1)).current;
+  const translateY = useRef(new Animated.Value(10)).current;
+  const auraScale = useRef(new Animated.Value(1)).current;
+  const auraOpacity = useRef(new Animated.Value(0.65)).current;
+  const floatY = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    let pulseLoop: Animated.CompositeAnimation | null = null;
-    let breatheLoop: Animated.CompositeAnimation | null = null;
+    let auraLoop: Animated.CompositeAnimation | null = null;
+    let floatLoop: Animated.CompositeAnimation | null = null;
 
     if (visible) {
       Animated.parallel([
@@ -38,109 +39,161 @@ export const MicroHintPill: React.FC<MicroHintPillProps> = ({
         }),
         Animated.spring(translateY, {
           toValue: 0,
-          damping: 16,
-          stiffness: 240,
+          damping: 14,
+          stiffness: 220,
           useNativeDriver: true,
         }),
       ]).start();
 
-      // Continuous soft radar ripple pulse inside the pill
-      pulseLoop = Animated.loop(
+      // Smooth outer pulse aura expanding BEHIND the entire pill
+      auraLoop = Animated.loop(
         Animated.parallel([
-          Animated.timing(ringScale, {
-            toValue: 2.35,
-            duration: 1200,
+          Animated.timing(auraScale, {
+            toValue: 1.18,
+            duration: 1400,
             easing: Easing.out(Easing.cubic),
             useNativeDriver: true,
           }),
-          Animated.timing(ringOpacity, {
+          Animated.timing(auraOpacity, {
             toValue: 0,
-            duration: 1200,
+            duration: 1400,
             easing: Easing.out(Easing.cubic),
             useNativeDriver: true,
           }),
         ])
       );
-      pulseLoop.start();
+      auraLoop.start();
 
-      // Subtle living breathe scale so the eye catches it immediately
-      breatheLoop = Animated.loop(
+      // Gentle playful bobbing float
+      floatLoop = Animated.loop(
         Animated.sequence([
-          Animated.timing(pillScale, {
-            toValue: 1.04,
-            duration: 900,
+          Animated.timing(floatY, {
+            toValue: -3,
+            duration: 1000,
             easing: Easing.inOut(Easing.ease),
             useNativeDriver: true,
           }),
-          Animated.timing(pillScale, {
-            toValue: 1,
-            duration: 900,
+          Animated.timing(floatY, {
+            toValue: 0,
+            duration: 1000,
             easing: Easing.inOut(Easing.ease),
             useNativeDriver: true,
           }),
         ])
       );
-      breatheLoop.start();
+      floatLoop.start();
     } else {
       opacity.setValue(0);
-      translateY.setValue(8);
-      ringScale.setValue(0.8);
-      ringOpacity.setValue(0.9);
-      pillScale.setValue(1);
+      translateY.setValue(10);
+      auraScale.setValue(1);
+      auraOpacity.setValue(0.65);
+      floatY.setValue(0);
     }
 
     return () => {
-      pulseLoop?.stop();
-      breatheLoop?.stop();
+      auraLoop?.stop();
+      floatLoop?.stop();
     };
-  }, [visible, opacity, translateY, ringScale, ringOpacity, pillScale]);
+  }, [visible, opacity, translateY, auraScale, auraOpacity, floatY]);
 
   if (!visible) return null;
+
+  const tilt = arrow === 'top-right' ? '-1.5deg' : arrow === 'top-left' ? '1.5deg' : '0deg';
 
   return (
     <Animated.View
       pointerEvents="box-none"
       style={[
         styles.wrapper,
-        { opacity, transform: [{ translateY }, { scale: pillScale }] },
+        {
+          opacity,
+          transform: [
+            { translateY: Animated.add(translateY, floatY) },
+            { rotate: tilt },
+          ],
+        },
         style,
       ]}
     >
+      {/* Hand-drawn curved pointer arrow pointing up to target */}
       {arrow === 'top-right' && (
-        <View style={[styles.arrowDiamond, styles.arrowTopRight]} />
+        <Svg width={22} height={14} viewBox="0 0 22 14" style={styles.arrowTopRight}>
+          <Path
+            d="M4 13 C6 6, 12 4, 17 2 M12 1 L18 1.8 L15.5 7"
+            stroke="#8B5CF6"
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+        </Svg>
       )}
       {arrow === 'top-left' && (
-        <View style={[styles.arrowDiamond, styles.arrowTopLeft]} />
-      )}
-      <TouchableOpacity
-        activeOpacity={0.85}
-        onPress={onDismiss}
-        style={styles.pill}
-      >
-        {/* Live pulsing beacon dot */}
-        <View style={styles.pulseWrap}>
-          <Animated.View
-            style={[
-              styles.pulseRing,
-              {
-                opacity: ringOpacity,
-                transform: [{ scale: ringScale }],
-              },
-            ]}
+        <Svg width={22} height={14} viewBox="0 0 22 14" style={styles.arrowTopLeft}>
+          <Path
+            d="M18 13 C16 6, 10 4, 5 2 M10 1 L4 1.8 L6.5 7"
+            stroke="#8B5CF6"
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
           />
-          <View style={styles.pulseCore} />
-        </View>
+        </Svg>
+      )}
 
-        {icon ? <Ionicons name={icon} size={13} color="#DDD6FE" /> : null}
-        <Text numberOfLines={1} style={styles.text}>
-          {text}
-        </Text>
-      </TouchableOpacity>
+      <View style={styles.pillContainer}>
+        {/* Expanding ambient pulse halo BEHIND the pill */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.auraRing,
+            {
+              opacity: auraOpacity,
+              transform: [{ scale: auraScale }],
+            },
+          ]}
+        />
+
+        <TouchableOpacity
+          activeOpacity={0.86}
+          onPress={onDismiss}
+          style={styles.pill}
+        >
+          {icon ? (
+            <View style={styles.iconBadge}>
+              <Ionicons name={icon} size={12.5} color="#FFFFFF" />
+            </View>
+          ) : null}
+          <Text numberOfLines={1} style={styles.text}>
+            {text}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Hand-drawn pointer arrow below for centered bottom bar hint */}
       {arrow === 'bottom' && (
-        <View style={[styles.arrowDiamond, styles.arrowBottom]} />
+        <Svg width={20} height={13} viewBox="0 0 20 13" style={styles.arrowBottom}>
+          <Path
+            d="M10 1 L10 11 M5 6.5 L10 11.5 L15 6.5"
+            stroke="#8B5CF6"
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+        </Svg>
       )}
       {arrow === 'right' && (
-        <View style={[styles.arrowDiamond, styles.arrowRight]} />
+        <Svg width={14} height={16} viewBox="0 0 14 16" style={styles.arrowRight}>
+          <Path
+            d="M1 8 L12 8 M7.5 3.5 L12 8 L7.5 12.5"
+            stroke="#8B5CF6"
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+        </Svg>
       )}
     </Animated.View>
   );
@@ -152,73 +205,73 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     zIndex: 90,
   },
+  pillContainer: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  auraRing: {
+    position: 'absolute',
+    top: -2,
+    bottom: -2,
+    left: -2,
+    right: -2,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderColor: '#8B5CF6',
+    backgroundColor: 'rgba(139, 92, 246, 0.20)',
+  },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
     flexShrink: 0,
     gap: 7,
-    backgroundColor: '#1E1B2E',
-    paddingHorizontal: 13,
-    paddingVertical: 8.5,
+    backgroundColor: '#18181B',
+    paddingLeft: 7,
+    paddingRight: 13,
+    paddingVertical: 6.5,
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: '#A78BFA',
-    shadowColor: '#8B5CF6',
+    borderWidth: 1.4,
+    borderColor: 'rgba(167, 139, 250, 0.85)',
+    shadowColor: '#7C3AED',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.45,
-    shadowRadius: 14,
-    elevation: 10,
+    shadowOpacity: 0.36,
+    shadowRadius: 12,
+    elevation: 9,
   },
-  pulseWrap: {
-    width: 10,
-    height: 10,
+  iconBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#7C3AED',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pulseRing: {
-    position: 'absolute',
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#A78BFA',
-  },
-  pulseCore: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#C4B5FD',
-  },
   text: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 12.5,
+    fontWeight: '800',
     color: '#FFFFFF',
-    letterSpacing: 0.15,
+    letterSpacing: 0.1,
     flexShrink: 0,
   },
-  arrowDiamond: {
-    position: 'absolute',
-    width: 9,
-    height: 9,
-    backgroundColor: '#1E1B2E',
-    borderColor: '#A78BFA',
-    borderWidth: 1.2,
-    transform: [{ rotate: '45deg' }],
-    zIndex: -1,
-  },
   arrowTopRight: {
-    top: -4.5,
-    right: 22,
+    marginRight: 12,
+    marginBottom: -1,
+    alignSelf: 'flex-end',
   },
   arrowTopLeft: {
-    top: -4.5,
-    left: 22,
+    marginLeft: 12,
+    marginBottom: -1,
+    alignSelf: 'flex-start',
   },
   arrowBottom: {
-    bottom: -4.5,
+    marginTop: 1,
   },
   arrowRight: {
-    right: -4.5,
+    position: 'absolute',
+    right: -14,
     top: '50%',
-    marginTop: -4.5,
+    marginTop: -8,
   },
 });

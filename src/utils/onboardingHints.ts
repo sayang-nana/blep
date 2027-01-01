@@ -2,10 +2,10 @@ import { useEffect, useState, useCallback } from 'react';
 import * as FileSystem from 'expo-file-system/legacy';
 
 export type OnboardingHintKey =
-  | 'nav_swipe_v3'
-  | 'edge_classmates_v3'
-  | 'drawer_add_friend_v3'
-  | 'profile_customize_v3';
+  | 'nav_swipe_v4'
+  | 'edge_classmates_v4'
+  | 'drawer_add_friend_v4'
+  | 'profile_customize_v4';
 
 const HINT_PREFIX = 'blep_hint_';
 const memoryCache = new Map<OnboardingHintKey, boolean>();

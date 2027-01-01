@@ -20,6 +20,8 @@ import { useVaultStore } from '../../store/vaultStore';
 import { safeHaptics } from '../../utils/haptics';
 import { CORNER_THEMES } from '../profile/ProfileModal';
 import { AddFriendModal } from './AddFriendModal';
+import { MicroHintPill } from '../common/MicroHintPill';
+import { useOneTimeHint } from '../../utils/onboardingHints';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const DRAWER_W = Math.min(Math.round(SCREEN_W * 0.82), 340);
@@ -49,12 +51,19 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
   const campusId = useVaultStore((s) => s.campusId);
   const currentUserId = useVaultStore((s) => s.currentUserId);
   const blockedUsers = useVaultStore((s) => s.blockedUsers);
+  const friendships = useVaultStore((s) => s.friendships);
 
   const [rendered, setRendered] = useState(visible);
   const [loading, setLoading] = useState(false);
   const [members, setMembers] = useState<CampusMemberItem[]>([]);
   const [query, setQuery] = useState('');
+  const [memberFilter, setMemberFilter] = useState<'all' | 'friends'>('all');
   const [showAddFriend, setShowAddFriend] = useState(false);
+  const [showAddHint, dismissAddHint] = useOneTimeHint(
+    'drawer_add_friend_v1',
+    visible,
+    { delayMs: 400, autoDismissMs: 5500 }
+  );
 
   const translateX = useRef(new Animated.Value(DRAWER_W)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
@@ -164,6 +173,33 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
     })
   ).current;
 
+  const acceptedFriendIds = useMemo(() => {
+    const ids = new Set<string>();
+    const handles = new Set<string>();
+    const myId = (currentUserId || '').toLowerCase();
+    (friendships || []).forEach((f: any) => {
+      if (f.status !== 'accepted') return;
+      const reqId = String(f.requesterId || '').toLowerCase();
+      const addrId = String(f.addresseeId || '').toLowerCase();
+      const reqHandle = String(f.requesterHandle || '').replace(/^@/, '').toLowerCase();
+      const addrHandle = String(f.addresseeHandle || '').replace(/^@/, '').toLowerCase();
+      if (reqId && reqId !== myId) ids.add(reqId);
+      if (addrId && addrId !== myId) ids.add(addrId);
+      if (reqHandle) handles.add(reqHandle);
+      if (addrHandle) handles.add(addrHandle);
+    });
+    return { ids, handles };
+  }, [friendships, currentUserId]);
+
+  const friendsCount = useMemo(() => {
+    return members.filter((m) => {
+      if (m.id === currentUserId) return false;
+      const id = (m.id || '').toLowerCase();
+      const handle = (m.username || '').replace(/^@/, '').toLowerCase();
+      return acceptedFriendIds.ids.has(id) || (handle && acceptedFriendIds.handles.has(handle));
+    }).length;
+  }, [members, currentUserId, acceptedFriendIds]);
+
   const filteredMembers = useMemo(() => {
     const blockedIds = new Set(blockedUsers.map((b) => b.blockedId.toLowerCase()));
     const blockedHandles = new Set(
@@ -176,6 +212,12 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
         const id = (m.id || '').toLowerCase();
         const handle = (m.username || '').replace(/^@/, '').toLowerCase();
         if (blockedIds.has(id) || (handle && blockedHandles.has(handle))) return false;
+        if (memberFilter === 'friends') {
+          if (m.id === currentUserId) return false;
+          const isFriend =
+            acceptedFriendIds.ids.has(id) || (handle && acceptedFriendIds.handles.has(handle));
+          if (!isFriend) return false;
+        }
         if (!q) return true;
         return (
           (m.name || '').toLowerCase().includes(q) ||
@@ -188,7 +230,7 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
         if (b.id === currentUserId) return 1;
         return (a.name || '').localeCompare(b.name || '');
       });
-  }, [members, blockedUsers, query, currentUserId]);
+  }, [members, blockedUsers, query, currentUserId, memberFilter, acceptedFriendIds]);
 
   if (!rendered) return null;
 
@@ -226,17 +268,33 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
             </View>
           </View>
           <View style={styles.headerActions}>
-            <TouchableOpacity
-              onPress={() => {
-                safeHaptics.impactLight();
-                setShowAddFriend(true);
-              }}
-              style={styles.addFriendBtn}
-              activeOpacity={0.82}
-            >
-              <Ionicons name="person-add-outline" size={14} color="#FFFFFF" />
-              <Text style={styles.addFriendBtnText}>Add</Text>
-            </TouchableOpacity>
+            <View style={{ position: 'relative' }}>
+              <TouchableOpacity
+                onPress={() => {
+                  dismissAddHint();
+                  safeHaptics.impactLight();
+                  setShowAddFriend(true);
+                }}
+                style={styles.addFriendBtn}
+                activeOpacity={0.82}
+              >
+                <Ionicons name="person-add-outline" size={14} color="#FFFFFF" />
+                <Text style={styles.addFriendBtnText}>Add</Text>
+              </TouchableOpacity>
+              <MicroHintPill
+                visible={showAddHint}
+                text="Add friends from any campus by @"
+                icon="person-add"
+                arrow="top-right"
+                onDismiss={dismissAddHint}
+                style={{
+                  position: 'absolute',
+                  top: 40,
+                  right: -28,
+                  alignItems: 'flex-end',
+                }}
+              />
+            </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.8}>
               <Ionicons name="close" size={18} color="#18181B" />
             </TouchableOpacity>
@@ -261,6 +319,50 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
           )}
         </View>
 
+        {/* Minimal All / Friends filter toggle */}
+        <View style={styles.filterRow}>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => {
+              safeHaptics.impactLight();
+              setMemberFilter('all');
+            }}
+            style={[
+              styles.filterPill,
+              memberFilter === 'all' && styles.filterPillActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.filterPillText,
+                memberFilter === 'all' && styles.filterPillTextActive,
+              ]}
+            >
+              All ({Math.max(0, members.length)})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => {
+              safeHaptics.impactLight();
+              setMemberFilter('friends');
+            }}
+            style={[
+              styles.filterPill,
+              memberFilter === 'friends' && styles.filterPillActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.filterPillText,
+                memberFilter === 'friends' && styles.filterPillTextActive,
+              ]}
+            >
+              Friends ({friendsCount})
+            </Text>
+          </TouchableOpacity>
+        </View>
+
         {loading && members.length === 0 ? (
           <View style={styles.centerEmpty}>
             <ActivityIndicator color="#0047AB" />
@@ -274,7 +376,13 @@ export const CampusMembersDrawer: React.FC<CampusMembersDrawerProps> = ({
             ListEmptyComponent={
               <View style={styles.emptyBox}>
                 <Ionicons name="people-outline" size={28} color="#A8A29E" />
-                <Text style={styles.emptyText}>No classmates match &ldquo;{query}&rdquo;</Text>
+                <Text style={styles.emptyText}>
+                  {query
+                    ? `No classmates match "${query}"`
+                    : memberFilter === 'friends'
+                    ? 'No campus friends added yet'
+                    : 'No classmates found'}
+                </Text>
               </View>
             }
             renderItem={({ item }) => {
@@ -662,5 +770,32 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '700',
     color: '#57534E',
+  },
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+    marginBottom: 10,
+  },
+  filterPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#F5F5F4',
+    borderWidth: 1,
+    borderColor: '#E7E5E4',
+  },
+  filterPillActive: {
+    backgroundColor: '#18181B',
+    borderColor: '#18181B',
+  },
+  filterPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#57534E',
+  },
+  filterPillTextActive: {
+    color: '#FFFFFF',
   },
 });

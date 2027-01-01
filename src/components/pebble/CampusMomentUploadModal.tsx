@@ -1211,7 +1211,7 @@ export const CampusMomentUploadModal: React.FC<CampusMomentUploadModalProps> = (
                           reviewScrollRef.current?.scrollToEnd({ animated: true });
                         }, 120);
                       }}
-                      placeholder="Attending class, working on a project, chilling... ✨"
+                      placeholder="Attending class, chilling... try @mention"
                       placeholderTextColor="#A1A1AA"
                       maxLength={80}
                       multiline={false}

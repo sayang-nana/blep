@@ -20,6 +20,8 @@ import { CampusMembersDrawer } from './src/components/safety/CampusMembersDrawer
 import { InAppActivityToast } from './src/components/safety/InAppActivityToast';
 import { NotificationPermissionModal } from './src/components/safety/NotificationPermissionModal';
 import { AppErrorBoundary } from './src/components/common/AppErrorBoundary';
+import { MicroHintPill } from './src/components/common/MicroHintPill';
+import { useOneTimeHint } from './src/utils/onboardingHints';
 import { FloatingNavBar, NavTabKey } from './src/components/navigation/FloatingNavBar';
 import { QuadPost } from './src/types/quad';
 import { CampusVaultDrop } from './src/types/vault';
@@ -264,6 +266,7 @@ export default function App() {
     }).start();
   }, [activeTab, tabOpacity]);
 
+  const dismissEdgeClassmatesHintRef = useRef<() => void>(() => {});
   const rightEdgeGesture = useMemo(
     () =>
       Gesture.Pan()
@@ -272,6 +275,7 @@ export default function App() {
         .failOffsetY([-36, 36])
         .onEnd((e) => {
           if (e.translationX < -22 || e.velocityX < -200) {
+            dismissEdgeClassmatesHintRef.current();
             setIsMembersDrawerOpen(true);
           }
         }),
@@ -294,7 +298,9 @@ export default function App() {
     []
   );
 
+  const dismissNavSwipeHintRef = useRef<() => void>(() => {});
   const handleNavSwipe = useCallback((direction: 'left' | 'right') => {
+    dismissNavSwipeHintRef.current();
     const cur = activeTabRef.current;
     if (direction === 'left') {
       // Swipe left (←): Pebble -> Scrapbook -> Campus Diary -> Profile
@@ -371,6 +377,31 @@ export default function App() {
   const [showNotifPrompt, setShowNotifPrompt] = useState(false);
   const [enablingNotifs, setEnablingNotifs] = useState(false);
   const [showWelcomeSetup, setShowWelcomeSetup] = useState(false);
+
+  const hintsEligible =
+    isAuthenticated &&
+    !showWelcomeSetup &&
+    !isProfileModalOpen &&
+    !isMembersDrawerOpen &&
+    !isSnapModalOpen &&
+    !showNotifPrompt &&
+    accountStatus !== 'restricted' &&
+    accountStatus !== 'pending_review' &&
+    accountStatus !== 'suspended';
+
+  const [showNavSwipeHint, dismissNavSwipeHint] = useOneTimeHint(
+    'nav_swipe_v1',
+    hintsEligible,
+    { delayMs: 1200, autoDismissMs: 5000 }
+  );
+  dismissNavSwipeHintRef.current = dismissNavSwipeHint;
+
+  const [showEdgeClassmatesHint, dismissEdgeClassmatesHint] = useOneTimeHint(
+    'edge_classmates_v1',
+    Boolean(hintsEligible && activeTab === 'deck' && !showNavSwipeHint),
+    { delayMs: 900, autoDismissMs: 5000 }
+  );
+  dismissEdgeClassmatesHintRef.current = dismissEdgeClassmatesHint;
 
   const markNotifPromptDismissed = useCallback(async () => {
     try {
@@ -1264,18 +1295,47 @@ export default function App() {
             accountStatus !== 'restricted' &&
             accountStatus !== 'pending_review' &&
             accountStatus !== 'suspended' && (
-              <FloatingNavBar
-                activeTab={
-                  isProfileModalOpen && (!viewingProfileData || viewingProfileData.isOwner)
-                    ? 'profile'
-                    : activeTab
-                }
-                hasUnreadSparks={true}
-                onTabChange={handleNavigateTab}
-                onSwipeTab={handleNavSwipe}
-                onSnapAction={handleOpenSnapModal}
-                userAvatarUri={userProfile.avatarUri}
-              />
+              <>
+                <MicroHintPill
+                  visible={showNavSwipeHint}
+                  text="Swipe here to switch tabs"
+                  icon="swap-horizontal"
+                  arrow="bottom"
+                  onDismiss={dismissNavSwipeHint}
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    bottom: 102,
+                    alignItems: 'center',
+                  }}
+                />
+                <MicroHintPill
+                  visible={showEdgeClassmatesHint}
+                  text="← Swipe for Classmates"
+                  icon="people"
+                  arrow="right"
+                  onDismiss={dismissEdgeClassmatesHint}
+                  style={{
+                    position: 'absolute',
+                    right: 12,
+                    top: '46%',
+                    alignItems: 'flex-end',
+                  }}
+                />
+                <FloatingNavBar
+                  activeTab={
+                    isProfileModalOpen && (!viewingProfileData || viewingProfileData.isOwner)
+                      ? 'profile'
+                      : activeTab
+                  }
+                  hasUnreadSparks={true}
+                  onTabChange={handleNavigateTab}
+                  onSwipeTab={handleNavSwipe}
+                  onSnapAction={handleOpenSnapModal}
+                  userAvatarUri={userProfile.avatarUri}
+                />
+              </>
             )}
 
           {/* Slot 3 Center Snap Upload Modal */}

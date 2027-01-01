@@ -3,7 +3,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 
 export type OnboardingHintKey =
   | 'nav_swipe_v6'
-  | 'edge_classmates_v6'
+  | 'edge_classmates_v7'
   | 'drawer_add_friend_v6'
   | 'profile_customize_v6';
 

@@ -417,7 +417,7 @@ export default function App() {
   }, [showNavSwipeHint]);
 
   const [showEdgeClassmatesHint, dismissEdgeClassmatesHint] = useOneTimeHint(
-    'edge_classmates_v6',
+    'edge_classmates_v7',
     Boolean(hintsEligible && activeTab === 'deck' && navSwipeHintDone && !showNavSwipeHint),
     { delayMs: 650, autoDismissMs: 5500 }
   );
@@ -1335,14 +1335,14 @@ export default function App() {
                 />
                 <MicroHintPill
                   visible={showEdgeClassmatesHint}
-                  text="← Swipe for Classmates"
+                  text="Swipe from edge for Classmates"
                   icon="people"
                   arrow="right"
                   onDismiss={dismissEdgeClassmatesHint}
                   style={{
                     position: 'absolute',
-                    right: 12,
-                    top: '46%',
+                    right: 24,
+                    bottom: 205,
                     alignItems: 'flex-end',
                   }}
                 />

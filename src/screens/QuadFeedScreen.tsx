@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Haptics } from '../utils/haptics';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Gesture,
@@ -4262,60 +4263,178 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
           <View pointerEvents="none" style={[styles.cornerTape, styles.cornerTapeBL]} />
           <View pointerEvents="none" style={[styles.cornerTape, styles.cornerTapeBR]} />
 
-          {/* Top & Bottom Vintage Scrapbook Stamps */}
+          {/* Left-edge punched spiral notebook binder holes */}
+          <View pointerEvents="none" style={styles.spiralHolesCol}>
+            {Array.from({ length: 16 }).map((_, i) => (
+              <View key={`hole-${i}`} style={styles.spiralHole} />
+            ))}
+          </View>
+
+          {/* Subtle hand-drawn margin doodles (always on, ultra-soft ink so student posts pop) */}
+          <Svg
+            width={CANVAS_WIDTH}
+            height={CANVAS_HEIGHT}
+            pointerEvents="none"
+            style={StyleSheet.absoluteFill}
+          >
+            {/* Top-left sparkle + swirl */}
+            <Path
+              d="M170 210 L182 248 L220 260 L182 272 L170 310 L158 272 L120 260 L158 248 Z"
+              stroke="rgba(130, 114, 92, 0.22)"
+              strokeWidth={4}
+              fill="none"
+              strokeLinejoin="round"
+            />
+            <Path
+              d="M250 190 C280 175, 295 205, 270 225 C245 245, 295 255, 325 230"
+              stroke="rgba(124, 58, 237, 0.16)"
+              strokeWidth={5}
+              strokeLinecap="round"
+              fill="none"
+            />
+            {/* Top-right paper plane trail */}
+            <Path
+              d="M2250 260 C2310 190, 2410 210, 2450 280 C2480 330, 2390 365, 2360 320"
+              stroke="rgba(130, 114, 92, 0.2)"
+              strokeWidth={4}
+              strokeDasharray="12 12"
+              strokeLinecap="round"
+              fill="none"
+            />
+            {/* Bottom-right tiny hand-drawn heart + star */}
+            <Path
+              d="M2410 3310 C2410 3270, 2350 3270, 2350 3320 C2350 3365, 2410 3395, 2410 3415 C2410 3395, 2470 3365, 2470 3320 C2470 3270, 2410 3270, 2410 3310 Z"
+              stroke="rgba(225, 29, 72, 0.18)"
+              strokeWidth={5}
+              fill="none"
+              strokeLinejoin="round"
+            />
+            {/* Bottom-left zig-zag marker stroke */}
+            <Path
+              d="M170 3350 L210 3310 L240 3355 L285 3305 L325 3355 L365 3310"
+              stroke="rgba(217, 119, 6, 0.2)"
+              strokeWidth={6}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            />
+          </Svg>
+
+          {/* Bold Zine Top Header Stamp */}
           <View pointerEvents="none" style={styles.boardTopStamp}>
-            <Text style={styles.boardStampText}>✦  ble;p campus scrapbook  ✦</Text>
+            <Text style={styles.boardGraffitiHeader}>CAMPUS WALL</Text>
+            <View style={styles.boardHeaderUnderline} />
           </View>
           <View pointerEvents="none" style={styles.boardBottomStamp}>
             <Text style={styles.boardStampText}>end of page  •  pin more memories above</Text>
           </View>
 
-          {/* Empty / Low-Activity Encouragement pinned directly ON the canvas sheet (auto-hides at 3+ real posts) */}
+          {/* Graffiti / Zine Empty Starter pinned ON the canvas sheet (auto-hides at 3+ real posts) */}
           {visibleBoardItems.length < 3 && (
             <View pointerEvents="box-none" style={styles.emptyCanvasCluster}>
-              {/* Taped sample peeking cards around the opening viewport */}
+              {/* Hand-drawn background spray swooshes & stars */}
+              <Svg
+                width={940}
+                height={1180}
+                viewBox="0 0 940 1180"
+                pointerEvents="none"
+                style={StyleSheet.absoluteFill}
+              >
+                {/* Marker halo behind headline */}
+                <Path
+                  d="M210 535 C340 495, 620 490, 745 530"
+                  stroke="rgba(250, 204, 21, 0.55)"
+                  strokeWidth={58}
+                  strokeLinecap="round"
+                  fill="none"
+                />
+                {/* Little sketched crown above SIGN */}
+                <Path
+                  d="M365 350 L380 295 L425 332 L470 282 L515 332 L560 295 L575 350 Z"
+                  stroke="#18181B"
+                  strokeWidth={7}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  fill="#FDE047"
+                />
+                {/* Scribbled lilac star top-right */}
+                <Path
+                  d="M780 340 L795 375 L832 382 L803 406 L810 442 L780 422 L750 442 L757 406 L728 382 L765 375 Z"
+                  stroke="#7C3AED"
+                  strokeWidth={6}
+                  strokeLinejoin="round"
+                  fill="rgba(196, 181, 253, 0.55)"
+                />
+                {/* Curved marker arrow pointing straight down to button */}
+                <Path
+                  d="M245 640 C240 735, 290 795, 365 812 M328 776 L372 814 L322 838"
+                  stroke="#7C3AED"
+                  strokeWidth={8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  fill="none"
+                />
+                {/* Playful squiggle accent bottom-right */}
+                <Path
+                  d="M665 895 Q700 865 735 895 T805 895"
+                  stroke="#EA580C"
+                  strokeWidth={7}
+                  strokeLinecap="round"
+                  fill="none"
+                />
+              </Svg>
+
+              {/* Rubber Stamp Seal */}
+              <View pointerEvents="none" style={styles.zineRubberStamp}>
+                <View style={styles.zineRubberStampInner}>
+                  <Text style={styles.zineStampTop}>BLE;P</Text>
+                  <Text style={styles.zineStampSub}>EST. 2027</Text>
+                </View>
+              </View>
+
+              {/* Taped sticky-note collage cards around the opening viewport */}
               <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekTL]}>
-                <View style={styles.ghostMiniTape} />
+                <View style={[styles.ghostMiniTape, { backgroundColor: 'rgba(147, 197, 253, 0.78)' }]} />
                 <View style={[styles.ghostTag, { backgroundColor: '#DBEAFE' }]}>
                   <Text style={[styles.ghostTagText, { color: '#1D4ED8' }]}>Notes</Text>
                 </View>
-                <Text style={styles.ghostBodyText}>Midsem survived ✨</Text>
+                <Text style={styles.ghostHandText}>midsem survived ✨</Text>
               </View>
               <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekML]}>
-                <View style={styles.ghostMiniTape} />
+                <View style={[styles.ghostMiniTape, { backgroundColor: 'rgba(253, 186, 116, 0.78)' }]} />
                 <View style={[styles.ghostTag, { backgroundColor: '#FFEDD5' }]}>
                   <Text style={[styles.ghostTagText, { color: '#C2410C' }]}>Canteen</Text>
                 </View>
-                <Text style={styles.ghostBodyText}>Best chai on campus</Text>
+                <Text style={styles.ghostHandText}>best chai spot</Text>
               </View>
               <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekBL]}>
-                <View style={styles.ghostMiniTape} />
+                <View style={[styles.ghostMiniTape, { backgroundColor: 'rgba(134, 239, 172, 0.78)' }]} />
                 <View style={[styles.ghostTag, { backgroundColor: '#DCFCE7' }]}>
                   <Text style={[styles.ghostTagText, { color: '#15803D' }]}>Campus</Text>
                 </View>
-                <Text style={styles.ghostBodyText}>Evening walk</Text>
+                <Text style={styles.ghostHandText}>evening walk</Text>
               </View>
               <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekTR]}>
-                <View style={styles.ghostMiniTape} />
+                <View style={[styles.ghostMiniTape, { backgroundColor: 'rgba(216, 180, 254, 0.8)' }]} />
                 <View style={[styles.ghostTag, { backgroundColor: '#F3E8FF' }]}>
                   <Text style={[styles.ghostTagText, { color: '#7E22CE' }]}>Mood</Text>
                 </View>
-                <Text style={styles.ghostBodyText}>Late night studio</Text>
+                <Text style={styles.ghostHandText}>late night studio</Text>
               </View>
               <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekBR]}>
-                <View style={styles.ghostMiniTape} />
+                <View style={[styles.ghostMiniTape, { backgroundColor: 'rgba(249, 168, 212, 0.8)' }]} />
                 <View style={[styles.ghostTag, { backgroundColor: '#FCE7F3' }]}>
                   <Text style={[styles.ghostTagText, { color: '#BE185D' }]}>Moment</Text>
                 </View>
-                <Text style={styles.ghostBodyText}>With the crew</Text>
+                <Text style={styles.ghostHandText}>with the crew</Text>
               </View>
 
-              {/* Center handwritten prompt physically on the graph paper */}
+              {/* Center Graffiti Headline + CTA physically on the graph paper */}
               <View pointerEvents="box-none" style={styles.emptyPromptCenter}>
-                <Text style={styles.emptyPromptTitle}>what&apos;s{'\n'}going on?</Text>
+                <Text style={styles.emptyGraffitiTitle}>SIGN{'\n'}THE WALL</Text>
                 <Text style={styles.emptyPromptSub}>
                   {visibleBoardItems.length === 0
-                    ? 'be the first to pin a moment'
+                    ? 'drop the first photo, note, or doodle'
                     : `${3 - visibleBoardItems.length} more to fill the board`}
                 </Text>
                 <TouchableOpacity
@@ -4332,8 +4451,8 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
                   }}
                   style={styles.emptyPromptBtn}
                 >
-                  <Ionicons name="add" size={30} color="#FFFFFF" />
-                  <Text style={styles.emptyPromptBtnText}>Drop a moment</Text>
+                  <Ionicons name="add" size={32} color="#FFFFFF" />
+                  <Text style={styles.emptyPromptBtnText}>Pin a moment</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -4553,6 +4672,38 @@ const styles = StyleSheet.create({
     right: 0,
     alignItems: 'center',
   },
+  boardGraffitiHeader: {
+    fontFamily: 'PermanentMarker_400Regular',
+    fontSize: 58,
+    letterSpacing: 4,
+    color: 'rgba(24, 24, 27, 0.22)',
+    transform: [{ rotate: '-1deg' }],
+  },
+  boardHeaderUnderline: {
+    width: 340,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: 'rgba(250, 204, 21, 0.45)',
+    marginTop: -6,
+    transform: [{ rotate: '-1deg' }],
+  },
+  spiralHolesCol: {
+    position: 'absolute',
+    left: 54,
+    top: 160,
+    bottom: 160,
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    zIndex: 2,
+  },
+  spiralHole: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#E5DCCB',
+    borderWidth: 3,
+    borderColor: '#C5B49A',
+  },
   boardBottomStamp: {
     position: 'absolute',
     bottom: 58,
@@ -4570,102 +4721,142 @@ const styles = StyleSheet.create({
   // Pinned directly on the canvas around CLUSTER_CENTER_X (715), CLUSTER_CENTER_Y (1450)
   emptyCanvasCluster: {
     position: 'absolute',
-    left: CLUSTER_CENTER_X - 420,
-    top: CLUSTER_CENTER_Y - 520,
-    width: 840,
-    height: 1040,
+    left: CLUSTER_CENTER_X - 470,
+    top: CLUSTER_CENTER_Y - 590,
+    width: 940,
+    height: 1180,
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 1,
   },
   emptyPromptCenter: {
     alignItems: 'center',
-    paddingHorizontal: 32,
+    paddingHorizontal: 40,
+    marginTop: 30,
   },
-  emptyPromptTitle: {
-    fontFamily: 'Caveat_700Bold',
-    fontSize: 112,
-    lineHeight: 126,
+  emptyGraffitiTitle: {
+    fontFamily: 'PermanentMarker_400Regular',
+    fontSize: 102,
+    lineHeight: 114,
     color: '#18181B',
     textAlign: 'center',
-    paddingHorizontal: 16,
-    paddingBottom: 10,
+    transform: [{ rotate: '-3deg' }],
+    paddingHorizontal: 20,
+    paddingBottom: 6,
   },
   emptyPromptSub: {
-    fontSize: 27,
-    fontWeight: '600',
-    color: '#78716C',
-    marginTop: 8,
-    marginBottom: 34,
+    fontFamily: 'Caveat_700Bold',
+    fontSize: 42,
+    color: '#57534E',
+    marginTop: 14,
+    marginBottom: 42,
+    textAlign: 'center',
   },
   emptyPromptBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     backgroundColor: '#18181B',
-    paddingHorizontal: 36,
-    paddingVertical: 20,
+    paddingHorizontal: 40,
+    paddingVertical: 22,
     borderRadius: 999,
+    borderWidth: 3,
+    borderColor: '#FDE047',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.16,
-    shadowRadius: 20,
-    elevation: 6,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.2,
+    shadowRadius: 22,
+    elevation: 8,
   },
   emptyPromptBtnText: {
-    fontSize: 26,
-    fontWeight: '700',
+    fontSize: 28,
+    fontWeight: '800',
     color: '#FFFFFF',
+    letterSpacing: 0.4,
+  },
+  zineRubberStamp: {
+    position: 'absolute',
+    top: 230,
+    left: 110,
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    borderWidth: 5,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(225, 29, 72, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    transform: [{ rotate: '-14deg' }],
+  },
+  zineRubberStampInner: {
+    width: 128,
+    height: 128,
+    borderRadius: 64,
+    borderWidth: 2,
+    borderColor: 'rgba(225, 29, 72, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  zineStampTop: {
+    fontFamily: 'PermanentMarker_400Regular',
+    fontSize: 28,
+    color: 'rgba(225, 29, 72, 0.65)',
+    letterSpacing: 2,
+  },
+  zineStampSub: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: 'rgba(225, 29, 72, 0.58)',
+    letterSpacing: 2.5,
   },
   ghostPeekCard: {
     position: 'absolute',
-    width: 224,
-    backgroundColor: 'rgba(255, 253, 248, 0.94)',
-    borderRadius: 26,
-    padding: 20,
+    width: 244,
+    backgroundColor: '#FFFDF8',
+    borderRadius: 24,
+    padding: 22,
     borderWidth: 1.5,
-    borderColor: 'rgba(197, 180, 154, 0.55)',
+    borderColor: 'rgba(197, 180, 154, 0.65)',
     shadowColor: '#3E3323',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.09,
-    shadowRadius: 16,
-    elevation: 2,
-    opacity: 0.8,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
+    elevation: 3,
   },
   ghostMiniTape: {
     position: 'absolute',
-    top: -12,
+    top: -13,
     alignSelf: 'center',
-    width: 66,
-    height: 20,
+    width: 78,
+    height: 24,
     borderRadius: 3,
     backgroundColor: 'rgba(222, 206, 178, 0.78)',
     borderWidth: 1,
-    borderColor: 'rgba(190, 172, 142, 0.45)',
+    borderColor: 'rgba(0, 0, 0, 0.08)',
   },
   ghostPeekTL: {
-    top: 40,
-    left: 20,
-    transform: [{ rotate: '7deg' }],
+    top: 30,
+    left: 16,
+    transform: [{ rotate: '6deg' }],
   },
   ghostPeekML: {
-    top: 420,
-    left: -18,
+    top: 465,
+    left: -16,
     transform: [{ rotate: '-6deg' }],
   },
   ghostPeekBL: {
-    bottom: 60,
-    left: 28,
-    transform: [{ rotate: '6deg' }],
+    bottom: 65,
+    left: 42,
+    transform: [{ rotate: '5deg' }],
   },
   ghostPeekTR: {
-    top: 110,
+    top: 75,
     right: 12,
-    transform: [{ rotate: '-8deg' }],
+    transform: [{ rotate: '-7deg' }],
   },
   ghostPeekBR: {
-    bottom: 120,
-    right: 18,
+    bottom: 95,
+    right: 26,
     transform: [{ rotate: '6deg' }],
   },
   ghostTag: {
@@ -4673,17 +4864,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 5,
     borderRadius: 10,
-    marginBottom: 12,
+    marginBottom: 10,
   },
   ghostTagText: {
-    fontSize: 19,
+    fontSize: 18,
     fontWeight: '800',
   },
-  ghostBodyText: {
-    fontSize: 23,
-    fontWeight: '600',
-    color: '#57534E',
-    lineHeight: 30,
+  ghostHandText: {
+    fontFamily: 'Caveat_700Bold',
+    fontSize: 32,
+    color: '#3F3F46',
+    lineHeight: 36,
   },
   canvasItemWrapper: {
     position: 'absolute',

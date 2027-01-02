@@ -67,10 +67,10 @@ const SCREEN_HEIGHT = WIN_HEIGHT > 0 ? WIN_HEIGHT : 844;
 const CANVAS_WIDTH = 2700;
 const CANVAS_HEIGHT = 3550;
 
-// Center target cluster: frames Columns 1-3 at 50% default zoom with generous breathing room
+// Center target cluster: true geometric center of the Scrapbook sheet
 const TARGET_SCALE = 0.50;
-const CLUSTER_CENTER_X = 715;
-const CLUSTER_CENTER_Y = 1450;
+const CLUSTER_CENTER_X = CANVAS_WIDTH / 2;
+const CLUSTER_CENTER_Y = CANVAS_HEIGHT / 2;
 
 // Correct camera translation accounting for React Native's (CANVAS_WIDTH/2, CANVAS_HEIGHT/2) transform origin:
 export const calculateCameraTranslation = (

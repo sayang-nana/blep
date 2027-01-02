@@ -53,7 +53,7 @@ import { isCurrentUser } from '../data/mockStudentProfiles';
 import { SnapUploadModal } from '../components/quad/SnapUploadModal';
 import { saveRemoteQuadSnap, updateRemoteQuadItem, deleteRemoteQuadItem, toggleQuadPostReaction, uploadMediaToSupabase, notifyFriendsOfQuadDrop, notifyQuadStackAction, PEER_PROFILE_CACHE, fetchRemoteProfile } from '../services/backendService';
 import { TextBubbleModal, TextBubbleData } from '../components/quad/TextBubbleModal';
-import { ScrapbookStickerDrawer, RemoteStickerItem } from '../components/quad/ScrapbookStickerDrawer';
+import { ScrapbookStickerDrawer, RemoteStickerItem, STICKER_BUCKET_PUBLIC_BASE } from '../components/quad/ScrapbookStickerDrawer';
 import { Video, ResizeMode } from '../components/quad/SafeVideo';
 import * as VideoThumbnails from 'expo-video-thumbnails';
 import { NavTabKey } from '../components/navigation/FloatingNavBar';
@@ -4356,9 +4356,22 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
               {/* Highlighted marker stripe behind graffiti headline (pure View) */}
               <View pointerEvents="none" style={styles.markerHighlightBar} />
 
-              {/* Decorative floating doodle badges (pure RN Text — crash-proof) */}
-              <Text pointerEvents="none" style={styles.graffitiStarTR}>★</Text>
-              <Text pointerEvents="none" style={styles.graffitiSparkleBL}>✦</Text>
+              {/* Real Supabase-hosted transparent PNG sticker accents (0 MB bundled) */}
+              <Image
+                source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/white_daisy.png` }}
+                style={styles.emptyStickerDaisy}
+                resizeMode="contain"
+              />
+              <Image
+                source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/red_gingham_bow.png` }}
+                style={styles.emptyStickerBowAccent}
+                resizeMode="contain"
+              />
+              <Image
+                source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/silver_safety_pin.png` }}
+                style={styles.emptyStickerSafetyPin}
+                resizeMode="contain"
+              />
               <Text pointerEvents="none" style={styles.graffitiArrowHint}>⤵</Text>
 
               {/* Rubber Stamp Seal */}
@@ -4369,37 +4382,57 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
                 </View>
               </View>
 
-              {/* Taped sticky-note collage cards around the opening viewport */}
+              {/* Taped & clipped sticky-note collage cards around the opening viewport */}
               <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekTL]}>
-                <View style={[styles.ghostMiniTape, { backgroundColor: 'rgba(147, 197, 253, 0.78)' }]} />
+                <Image
+                  source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/pink_binder_clip.png` }}
+                  style={styles.cardStickerClip}
+                  resizeMode="contain"
+                />
                 <View style={[styles.ghostTag, { backgroundColor: '#DBEAFE' }]}>
                   <Text style={[styles.ghostTagText, { color: '#1D4ED8' }]}>Notes</Text>
                 </View>
-                <Text style={styles.ghostHandText}>midsem survived ✨</Text>
+                <Text style={styles.ghostHandText}>midsem survived</Text>
               </View>
               <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekML]}>
-                <View style={[styles.ghostMiniTape, { backgroundColor: 'rgba(253, 186, 116, 0.78)' }]} />
+                <Image
+                  source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/kraft_dot_tape.png` }}
+                  style={[styles.cardStickerTape, { transform: [{ rotate: '-5deg' }] }]}
+                  resizeMode="contain"
+                />
                 <View style={[styles.ghostTag, { backgroundColor: '#FFEDD5' }]}>
                   <Text style={[styles.ghostTagText, { color: '#C2410C' }]}>Canteen</Text>
                 </View>
                 <Text style={styles.ghostHandText}>best chai spot</Text>
               </View>
               <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekBL]}>
-                <View style={[styles.ghostMiniTape, { backgroundColor: 'rgba(134, 239, 172, 0.78)' }]} />
+                <Image
+                  source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/brass_thumbtack.png` }}
+                  style={styles.cardStickerPin}
+                  resizeMode="contain"
+                />
                 <View style={[styles.ghostTag, { backgroundColor: '#DCFCE7' }]}>
                   <Text style={[styles.ghostTagText, { color: '#15803D' }]}>Campus</Text>
                 </View>
                 <Text style={styles.ghostHandText}>evening walk</Text>
               </View>
               <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekTR]}>
-                <View style={[styles.ghostMiniTape, { backgroundColor: 'rgba(216, 180, 254, 0.8)' }]} />
+                <Image
+                  source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/pink_gingham_tape.png` }}
+                  style={[styles.cardStickerTape, { transform: [{ rotate: '4deg' }] }]}
+                  resizeMode="contain"
+                />
                 <View style={[styles.ghostTag, { backgroundColor: '#F3E8FF' }]}>
                   <Text style={[styles.ghostTagText, { color: '#7E22CE' }]}>Mood</Text>
                 </View>
                 <Text style={styles.ghostHandText}>late night studio</Text>
               </View>
               <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekBR]}>
-                <View style={[styles.ghostMiniTape, { backgroundColor: 'rgba(249, 168, 212, 0.8)' }]} />
+                <Image
+                  source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/sage_satin_bow.png` }}
+                  style={styles.cardStickerBow}
+                  resizeMode="contain"
+                />
                 <View style={[styles.ghostTag, { backgroundColor: '#FCE7F3' }]}>
                   <Text style={[styles.ghostTagText, { color: '#BE185D' }]}>Moment</Text>
                 </View>
@@ -4886,30 +4919,87 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.08)',
   },
-  ghostPeekTL: {
-    top: 30,
-    left: 16,
+  emptyStickerDaisy: {
+    position: 'absolute',
+    top: 325,
+    right: 118,
+    width: 96,
+    height: 96,
+    transform: [{ rotate: '12deg' }],
+  },
+  emptyStickerBowAccent: {
+    position: 'absolute',
+    bottom: 280,
+    right: 155,
+    width: 98,
+    height: 98,
+    transform: [{ rotate: '-10deg' }],
+  },
+  emptyStickerSafetyPin: {
+    position: 'absolute',
+    top: 255,
+    left: 335,
+    width: 88,
+    height: 52,
+    transform: [{ rotate: '-18deg' }],
+    opacity: 0.92,
+  },
+  cardStickerClip: {
+    position: 'absolute',
+    top: -54,
+    alignSelf: 'center',
+    width: 78,
+    height: 86,
+    transform: [{ rotate: '-8deg' }],
+  },
+  cardStickerTape: {
+    position: 'absolute',
+    top: -22,
+    alignSelf: 'center',
+    width: 132,
+    height: 44,
+    opacity: 0.95,
+  },
+  cardStickerPin: {
+    position: 'absolute',
+    top: -36,
+    alignSelf: 'center',
+    width: 58,
+    height: 52,
     transform: [{ rotate: '6deg' }],
   },
+  cardStickerBow: {
+    position: 'absolute',
+    top: -42,
+    right: -18,
+    width: 84,
+    height: 92,
+    transform: [{ rotate: '14deg' }],
+  },
+  ghostPeekTL: {
+    top: 78,
+    left: 96,
+    transform: [{ rotate: '5deg' }],
+  },
   ghostPeekML: {
-    top: 465,
-    left: -16,
+    top: 470,
+    left: 58,
     transform: [{ rotate: '-6deg' }],
   },
   ghostPeekBL: {
-    bottom: 65,
-    left: 42,
+    bottom: 105,
+    left: 112,
     transform: [{ rotate: '5deg' }],
   },
   ghostPeekTR: {
-    top: 75,
-    right: 12,
-    transform: [{ rotate: '-7deg' }],
+    top: 110,
+    right: 92,
+    transform: [{ rotate: '-6deg' }],
   },
   ghostPeekBR: {
-    bottom: 95,
-    right: 26,
-    transform: [{ rotate: '6deg' }],
+    bottom: 125,
+    right: 96,
+    transform: [{ rotate: '5deg' }],
   },
   ghostTag: {
     alignSelf: 'flex-start',

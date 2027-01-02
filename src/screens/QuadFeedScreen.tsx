@@ -13,7 +13,6 @@ import {
 } from 'react-native';
 import { Haptics } from '../utils/haptics';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Gesture,
@@ -4270,76 +4269,11 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
             ))}
           </View>
 
-          {/* Subtle hand-drawn margin doodles — small localized SVGs to avoid giant Android GPU textures */}
-          <Svg
-            width={240}
-            height={160}
-            viewBox="100 160 240 160"
-            pointerEvents="none"
-            style={{ position: 'absolute', left: 100, top: 160 }}
-          >
-            <Path
-              d="M170 210 L182 248 L220 260 L182 272 L170 310 L158 272 L120 260 L158 248 Z"
-              stroke="rgba(130, 114, 92, 0.22)"
-              strokeWidth={4}
-              fill="none"
-              strokeLinejoin="round"
-            />
-            <Path
-              d="M250 190 C280 175, 295 205, 270 225 C245 245, 295 255, 325 230"
-              stroke="rgba(124, 58, 237, 0.16)"
-              strokeWidth={5}
-              strokeLinecap="round"
-              fill="none"
-            />
-          </Svg>
-          <Svg
-            width={260}
-            height={180}
-            viewBox="2220 190 260 180"
-            pointerEvents="none"
-            style={{ position: 'absolute', right: 220, top: 190 }}
-          >
-            <Path
-              d="M2250 260 C2310 190, 2410 210, 2450 280 C2480 330, 2390 365, 2360 320"
-              stroke="rgba(130, 114, 92, 0.2)"
-              strokeWidth={4}
-              strokeDasharray="12 12"
-              strokeLinecap="round"
-              fill="none"
-            />
-          </Svg>
-          <Svg
-            width={160}
-            height={180}
-            viewBox="2330 3255 160 180"
-            pointerEvents="none"
-            style={{ position: 'absolute', right: 210, bottom: 115 }}
-          >
-            <Path
-              d="M2410 3310 C2410 3270, 2350 3270, 2350 3320 C2350 3365, 2410 3395, 2410 3415 C2410 3395, 2470 3365, 2470 3320 C2470 3270, 2410 3270, 2410 3310 Z"
-              stroke="rgba(225, 29, 72, 0.18)"
-              strokeWidth={5}
-              fill="none"
-              strokeLinejoin="round"
-            />
-          </Svg>
-          <Svg
-            width={220}
-            height={90}
-            viewBox="155 3290 220 90"
-            pointerEvents="none"
-            style={{ position: 'absolute', left: 155, bottom: 170 }}
-          >
-            <Path
-              d="M170 3350 L210 3310 L240 3355 L285 3305 L325 3355 L365 3310"
-              stroke="rgba(217, 119, 6, 0.2)"
-              strokeWidth={6}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            />
-          </Svg>
+          {/* Lightweight margin doodles (pure RN Text/View — zero SVG inside zoomed Animated.View) */}
+          <Text pointerEvents="none" style={styles.marginDoodleTL}>✦</Text>
+          <Text pointerEvents="none" style={styles.marginDoodleTR}>✧</Text>
+          <Text pointerEvents="none" style={styles.marginDoodleBL}>⚡</Text>
+          <Text pointerEvents="none" style={styles.marginDoodleBR}>♡</Text>
 
           {/* Bold Zine Top Header Stamp */}
           <View pointerEvents="none" style={styles.boardTopStamp}>
@@ -4353,57 +4287,13 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
           {/* Graffiti / Zine Empty Starter pinned ON the canvas sheet (auto-hides at 3+ real posts) */}
           {visibleBoardItems.length < 3 && (
             <View pointerEvents="box-none" style={styles.emptyCanvasCluster}>
-              {/* Hand-drawn background spray swooshes & stars */}
-              <Svg
-                width={940}
-                height={1180}
-                viewBox="0 0 940 1180"
-                pointerEvents="none"
-                style={StyleSheet.absoluteFill}
-              >
-                {/* Marker halo behind headline */}
-                <Path
-                  d="M210 535 C340 495, 620 490, 745 530"
-                  stroke="rgba(250, 204, 21, 0.55)"
-                  strokeWidth={58}
-                  strokeLinecap="round"
-                  fill="none"
-                />
-                {/* Little sketched crown above SIGN */}
-                <Path
-                  d="M365 350 L380 295 L425 332 L470 282 L515 332 L560 295 L575 350 Z"
-                  stroke="#18181B"
-                  strokeWidth={7}
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  fill="#FDE047"
-                />
-                {/* Scribbled lilac star top-right */}
-                <Path
-                  d="M780 340 L795 375 L832 382 L803 406 L810 442 L780 422 L750 442 L757 406 L728 382 L765 375 Z"
-                  stroke="#7C3AED"
-                  strokeWidth={6}
-                  strokeLinejoin="round"
-                  fill="rgba(196, 181, 253, 0.55)"
-                />
-                {/* Curved marker arrow pointing straight down to button */}
-                <Path
-                  d="M245 640 C240 735, 290 795, 365 812 M328 776 L372 814 L322 838"
-                  stroke="#7C3AED"
-                  strokeWidth={8}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  fill="none"
-                />
-                {/* Playful squiggle accent bottom-right */}
-                <Path
-                  d="M665 895 Q700 865 735 895 T805 895"
-                  stroke="#EA580C"
-                  strokeWidth={7}
-                  strokeLinecap="round"
-                  fill="none"
-                />
-              </Svg>
+              {/* Highlighted marker stripe behind graffiti headline (pure View) */}
+              <View pointerEvents="none" style={styles.markerHighlightBar} />
+
+              {/* Decorative floating doodle badges (pure RN Text — crash-proof) */}
+              <Text pointerEvents="none" style={styles.graffitiStarTR}>★</Text>
+              <Text pointerEvents="none" style={styles.graffitiSparkleBL}>✦</Text>
+              <Text pointerEvents="none" style={styles.graffitiArrowHint}>⤵</Text>
 
               {/* Rubber Stamp Seal */}
               <View pointerEvents="none" style={styles.zineRubberStamp}>
@@ -4724,6 +4614,74 @@ const styles = StyleSheet.create({
     backgroundColor: '#E5DCCB',
     borderWidth: 3,
     borderColor: '#C5B49A',
+  },
+  marginDoodleTL: {
+    position: 'absolute',
+    left: 140,
+    top: 175,
+    fontSize: 82,
+    color: 'rgba(130, 114, 92, 0.24)',
+    transform: [{ rotate: '-12deg' }],
+  },
+  marginDoodleTR: {
+    position: 'absolute',
+    right: 175,
+    top: 185,
+    fontSize: 88,
+    color: 'rgba(124, 58, 237, 0.2)',
+    transform: [{ rotate: '14deg' }],
+  },
+  marginDoodleBL: {
+    position: 'absolute',
+    left: 150,
+    bottom: 150,
+    fontSize: 70,
+    color: 'rgba(217, 119, 6, 0.22)',
+    transform: [{ rotate: '-8deg' }],
+  },
+  marginDoodleBR: {
+    position: 'absolute',
+    right: 180,
+    bottom: 140,
+    fontSize: 84,
+    color: 'rgba(225, 29, 72, 0.22)',
+    transform: [{ rotate: '10deg' }],
+  },
+  markerHighlightBar: {
+    position: 'absolute',
+    top: 505,
+    width: 580,
+    height: 66,
+    borderRadius: 22,
+    backgroundColor: 'rgba(250, 204, 21, 0.58)',
+    transform: [{ rotate: '-3.5deg' }],
+  },
+  graffitiStarTR: {
+    position: 'absolute',
+    top: 325,
+    right: 115,
+    fontSize: 82,
+    color: '#7C3AED',
+    opacity: 0.72,
+    transform: [{ rotate: '14deg' }],
+  },
+  graffitiSparkleBL: {
+    position: 'absolute',
+    bottom: 245,
+    right: 150,
+    fontSize: 64,
+    color: '#EA580C',
+    opacity: 0.65,
+    transform: [{ rotate: '-12deg' }],
+  },
+  graffitiArrowHint: {
+    position: 'absolute',
+    top: 665,
+    left: 205,
+    fontSize: 86,
+    color: '#7C3AED',
+    opacity: 0.8,
+    transform: [{ rotate: '-14deg' }],
   },
   boardBottomStamp: {
     position: 'absolute',

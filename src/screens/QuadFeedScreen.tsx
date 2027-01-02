@@ -51,7 +51,7 @@ import { ScrapbookInspectorModal } from '../components/quad/ScrapbookInspectorMo
 import { CuteHeartBurst } from '../components/quad/CuteHeartBurst';
 import { isCurrentUser } from '../data/mockStudentProfiles';
 import { SnapUploadModal } from '../components/quad/SnapUploadModal';
-import { saveRemoteQuadSnap, updateRemoteQuadItem, deleteRemoteQuadItem, toggleQuadPostReaction, uploadMediaToSupabase, notifyFriendsOfQuadDrop, notifyQuadStackAction, PEER_PROFILE_CACHE, fetchRemoteProfile } from '../services/backendService';
+import { saveRemoteQuadSnap, updateRemoteQuadItem, deleteRemoteQuadItem, toggleQuadPostReaction, uploadMediaToSupabase, notifyFriendsOfQuadDrop, notifyQuadStackAction, PEER_PROFILE_CACHE, fetchRemoteProfile, getActiveCampusId } from '../services/backendService';
 import { TextBubbleModal, TextBubbleData } from '../components/quad/TextBubbleModal';
 import { ScrapbookStickerDrawer, RemoteStickerItem, STICKER_BUCKET_PUBLIC_BASE } from '../components/quad/ScrapbookStickerDrawer';
 import { Video, ResizeMode } from '../components/quad/SafeVideo';
@@ -182,7 +182,7 @@ export interface CanvasItem {
 
   // Text Bubble properties
   bubbleText?: string;
-  bubbleStyle?: 'speech' | 'dymo' | 'postit' | 'glow' | 'modern' | 'typewriter';
+  bubbleStyle?: 'speech' | 'dymo' | 'postit' | 'glow' | 'modern' | 'typewriter' | 'sign_wall';
   bubbleColor?: string;
   bubbleTextColor?: string;
   bubbleFillMode?: 'solid' | 'transparent' | 'frosted' | 'outline' | 'lined';
@@ -652,7 +652,9 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
   onEditTextBubble,
   onDeleteItem,
 }) => {
+  const isSharedStarter = item.id.startsWith('starter-');
   const isOwner = Boolean(
+    isSharedStarter ||
     isCurrentUser(item) ||
     (item.authorId && currentUserId && item.authorId === currentUserId) ||
     (!item.authorId && item.authorName && currentUserName && item.authorName.trim().toLowerCase() === currentUserName.trim().toLowerCase())
@@ -1365,6 +1367,23 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
   }
 
   // Text Bubble Canvas Item (Instagram Stories style typography & decorative bubbles)
+  if (item.type === 'text_bubble' && item.bubbleStyle === 'sign_wall') {
+    return (
+      <GestureDetector gesture={cardGesture}>
+        <Animated.View style={[animatedStyle, { shadowOpacity: 0, elevation: 0 }]}>
+          <View style={styles.starterSignCard}>
+            <View pointerEvents="none" style={styles.starterMarkerBar} />
+            <Text style={styles.starterSignTitle}>SIGN{'\n'}THE WALL</Text>
+            <Text style={styles.starterSignSub}>
+              {item.bubbleText || 'drop your photo, note, or doodle to decorate this place'}
+            </Text>
+          </View>
+          {renderCornerBracketHUD()}
+        </Animated.View>
+      </GestureDetector>
+    );
+  }
+
   if (item.type === 'text_bubble') {
     const bubbleStyle = item.bubbleStyle || 'speech';
     const fillMode = item.bubbleFillMode || 'solid';
@@ -3821,6 +3840,60 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
     setIsTextModalVisible(true);
   }, []);
 
+  // Shared campus starter items (spawned once on the 0 -> 1 post transition; anyone on campus can move/resize/delete)
+  const spawnCampusStarterIfNeeded = (existingItems: CanvasItem[]) => {
+    if (existingItems.length > 0) return;
+    const campusId = getActiveCampusId();
+    const signId = `starter-sign-${campusId}`;
+    const daisyId = `starter-daisy-${campusId}`;
+
+    const signCard: CanvasItem = {
+      id: signId,
+      type: 'text_bubble',
+      x: Math.round(CLUSTER_CENTER_X - 310),
+      y: Math.round(CLUSTER_CENTER_Y - 190),
+      width: 620,
+      height: 340,
+      rotation: '0deg',
+      scale: 1.0,
+      authorId: currentUserId || 'campus-starter',
+      authorName: 'Campus Wall',
+      bubbleText: 'drop your photo, note, or doodle to decorate this place',
+      bubbleStyle: 'sign_wall',
+      bubbleColor: 'transparent',
+      bubbleTextColor: '#18181B',
+      bubbleFillMode: 'transparent',
+      bubbleAlign: 'center',
+      bubbleFontSize: 28,
+    };
+
+    const daisySticker: CanvasItem = {
+      id: daisyId,
+      type: 'sticker',
+      x: Math.round(CLUSTER_CENTER_X + 170),
+      y: Math.round(CLUSTER_CENTER_Y - 235),
+      width: 128,
+      height: 128,
+      rotation: '12deg',
+      scale: 1.0,
+      authorId: currentUserId || 'campus-starter',
+      authorName: 'Campus Wall',
+      mediaUri: `${STICKER_BUCKET_PUBLIC_BASE}/white_daisy.png`,
+      caption: 'White Daisy',
+    };
+
+    setBoardItems((prev) => {
+      const hasSign = prev.some((it) => it.id === signId);
+      const hasDaisy = prev.some((it) => it.id === daisyId);
+      const additions: CanvasItem[] = [];
+      if (!hasSign) additions.push(signCard);
+      if (!hasDaisy) additions.push(daisySticker);
+      return additions.length > 0 ? [...prev, ...additions] : prev;
+    });
+    saveRemoteQuadSnap(signCard).catch(() => { });
+    saveRemoteQuadSnap(daisySticker).catch(() => { });
+  };
+
   const handleSaveTextBubble = (data: TextBubbleData) => {
     if (editingTextBubbleItem) {
       // Edit existing text bubble
@@ -3878,7 +3951,9 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
       bubbleFontSize: data.fontSize,
     };
 
+    const wasEmpty = visibleBoardItems.length === 0;
     setBoardItems((prev) => [...prev, newBubble]);
+    if (wasEmpty) spawnCampusStarterIfNeeded(visibleBoardItems);
     setFreshDropId(newBubble.id);
     saveRemoteQuadSnap(newBubble).catch(() => { });
     notifyFriendsOfQuadDrop(newBubble).catch(() => { });
@@ -3928,7 +4003,9 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
       caption: sticker.label,
     };
 
+    const wasEmpty = visibleBoardItems.length === 0;
     setBoardItems((prev) => [...prev, newSticker]);
+    if (wasEmpty) spawnCampusStarterIfNeeded(visibleBoardItems);
     setFreshDropId(newSticker.id);
     showWarningToast(`Pinned ${sticker.label}!`, 'sparkles');
 
@@ -4042,7 +4119,9 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
         .catch(() => { });
     }
 
+    const wasEmpty = visibleBoardItems.length === 0;
     setBoardItems((prev) => [newCard, ...prev]);
+    if (wasEmpty) spawnCampusStarterIfNeeded(visibleBoardItems);
     setFreshDropId(newCard.id);
     const needsCloudUpload = Boolean(
       data.uri &&
@@ -4350,8 +4429,8 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
             <Text style={styles.boardStampText}>end of page  •  pin more memories above</Text>
           </View>
 
-          {/* Graffiti / Zine Empty Starter pinned ON the canvas sheet (auto-hides at 3+ real posts) */}
-          {visibleBoardItems.length < 3 && (
+          {/* Graffiti / Zine Empty Starter pinned ON the canvas sheet (only shown at 0 posts) */}
+          {visibleBoardItems.length === 0 && (
             <View pointerEvents="box-none" style={styles.emptyCanvasCluster}>
               {/* Highlighted marker stripe behind graffiti headline (pure View) */}
               <View pointerEvents="none" style={styles.markerHighlightBar} />
@@ -4587,7 +4666,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
             ? {
               id: editingTextBubbleItem.id,
               text: editingTextBubbleItem.bubbleText || '',
-              style: editingTextBubbleItem.bubbleStyle || 'speech',
+              style: editingTextBubbleItem.bubbleStyle && editingTextBubbleItem.bubbleStyle !== 'sign_wall' ? editingTextBubbleItem.bubbleStyle : 'speech',
               color: editingTextBubbleItem.bubbleColor || '#18181B',
               textColor: editingTextBubbleItem.bubbleTextColor || '#FFFFFF',
               fillMode: editingTextBubbleItem.bubbleFillMode || 'solid',
@@ -5653,6 +5732,37 @@ const styles = StyleSheet.create({
   },
 
   // Stickers on Canvas
+  starterSignCard: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+  },
+  starterMarkerBar: {
+    position: 'absolute',
+    top: '39%',
+    width: '92%',
+    height: 62,
+    borderRadius: 20,
+    backgroundColor: 'rgba(250, 204, 21, 0.58)',
+    transform: [{ rotate: '-3.5deg' }],
+  },
+  starterSignTitle: {
+    fontFamily: 'PermanentMarker_400Regular',
+    fontSize: 96,
+    lineHeight: 108,
+    color: '#18181B',
+    textAlign: 'center',
+    transform: [{ rotate: '-3deg' }],
+  },
+  starterSignSub: {
+    fontFamily: 'Caveat_700Bold',
+    fontSize: 38,
+    color: '#57534E',
+    textAlign: 'center',
+    marginTop: 10,
+  },
   stickerCard: {
     padding: 6,
     alignItems: 'center',

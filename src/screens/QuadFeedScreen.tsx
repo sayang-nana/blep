@@ -4270,14 +4270,14 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
             ))}
           </View>
 
-          {/* Subtle hand-drawn margin doodles (always on, ultra-soft ink so student posts pop) */}
+          {/* Subtle hand-drawn margin doodles — small localized SVGs to avoid giant Android GPU textures */}
           <Svg
-            width={CANVAS_WIDTH}
-            height={CANVAS_HEIGHT}
+            width={240}
+            height={160}
+            viewBox="100 160 240 160"
             pointerEvents="none"
-            style={StyleSheet.absoluteFill}
+            style={{ position: 'absolute', left: 100, top: 160 }}
           >
-            {/* Top-left sparkle + swirl */}
             <Path
               d="M170 210 L182 248 L220 260 L182 272 L170 310 L158 272 L120 260 L158 248 Z"
               stroke="rgba(130, 114, 92, 0.22)"
@@ -4292,7 +4292,14 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
               strokeLinecap="round"
               fill="none"
             />
-            {/* Top-right paper plane trail */}
+          </Svg>
+          <Svg
+            width={260}
+            height={180}
+            viewBox="2220 190 260 180"
+            pointerEvents="none"
+            style={{ position: 'absolute', right: 220, top: 190 }}
+          >
             <Path
               d="M2250 260 C2310 190, 2410 210, 2450 280 C2480 330, 2390 365, 2360 320"
               stroke="rgba(130, 114, 92, 0.2)"
@@ -4301,7 +4308,14 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
               strokeLinecap="round"
               fill="none"
             />
-            {/* Bottom-right tiny hand-drawn heart + star */}
+          </Svg>
+          <Svg
+            width={160}
+            height={180}
+            viewBox="2330 3255 160 180"
+            pointerEvents="none"
+            style={{ position: 'absolute', right: 210, bottom: 115 }}
+          >
             <Path
               d="M2410 3310 C2410 3270, 2350 3270, 2350 3320 C2350 3365, 2410 3395, 2410 3415 C2410 3395, 2470 3365, 2470 3320 C2470 3270, 2410 3270, 2410 3310 Z"
               stroke="rgba(225, 29, 72, 0.18)"
@@ -4309,7 +4323,14 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
               fill="none"
               strokeLinejoin="round"
             />
-            {/* Bottom-left zig-zag marker stroke */}
+          </Svg>
+          <Svg
+            width={220}
+            height={90}
+            viewBox="155 3290 220 90"
+            pointerEvents="none"
+            style={{ position: 'absolute', left: 155, bottom: 170 }}
+          >
             <Path
               d="M170 3350 L210 3310 L240 3355 L285 3305 L325 3355 L365 3310"
               stroke="rgba(217, 119, 6, 0.2)"

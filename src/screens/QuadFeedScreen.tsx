@@ -4921,10 +4921,10 @@ const styles = StyleSheet.create({
   },
   emptyStickerDaisy: {
     position: 'absolute',
-    top: 382,
-    right: 202,
-    width: 84,
-    height: 84,
+    top: 356,
+    right: 172,
+    width: 128,
+    height: 128,
     transform: [{ rotate: '12deg' }],
   },
   emptyStickerBowAccent: {
@@ -4988,9 +4988,9 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '-6deg' }],
   },
   ghostPeekBL: {
-    bottom: 118,
-    left: 120,
-    transform: [{ rotate: '4deg' }],
+    bottom: -24,
+    left: 48,
+    transform: [{ rotate: '5deg' }],
   },
   ghostPeekTR: {
     top: 96,
@@ -4998,8 +4998,8 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '-5deg' }],
   },
   ghostPeekBR: {
-    bottom: 122,
-    right: 112,
+    bottom: -18,
+    right: 44,
     transform: [{ rotate: '4deg' }],
   },
   ghostTag: {

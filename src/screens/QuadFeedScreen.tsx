@@ -3617,6 +3617,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
   const [isTextModalVisible, setIsTextModalVisible] = useState(false);
   const [editingTextBubbleItem, setEditingTextBubbleItem] = useState<CanvasItem | null>(null);
   const [isStickerDrawerVisible, setIsStickerDrawerVisible] = useState(false);
+  const [isGuideVisible, setIsGuideVisible] = useState(false);
 
   const handleOpenTextBubble = () => {
     try {
@@ -4268,10 +4269,20 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
         <View style={[styles.canvasHeaderOverlay, { top: safeTop + 8 }]}>
           <View style={styles.headerLeftBadge}>
             <Text style={styles.headerTitleText}>Scrapbook</Text>
-            <View style={styles.canvasModePill}>
-              <View style={styles.canvasLiveDot} />
-              <Text style={styles.canvasModeText}>SPATIAL BOARD</Text>
-            </View>
+            <TouchableOpacity
+              activeOpacity={0.78}
+              onPress={() => {
+                try {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                } catch { }
+                setIsGuideVisible(true);
+              }}
+              style={styles.guideHeaderBtn}
+              accessibilityLabel="Scrapbook guide"
+            >
+              <Ionicons name="play-circle-outline" size={14} color="#18181B" />
+              <Text style={styles.guideHeaderText}>Guide</Text>
+            </TouchableOpacity>
           </View>
 
           <View style={styles.headerRightControls}>
@@ -4650,6 +4661,66 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
         onNavigateTab={onNavigateTab}
         currentUser={currentUser}
       />
+
+      {/* Scrapbook Quick Guide Modal (pure RN, cream paper style) */}
+      <Modal
+        visible={isGuideVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setIsGuideVisible(false)}
+        statusBarTranslucent
+      >
+        <View style={styles.guideBackdrop}>
+          <TouchableOpacity
+            activeOpacity={1}
+            style={{ flex: 1 }}
+            onPress={() => setIsGuideVisible(false)}
+          />
+          <View style={[styles.guideSheet, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
+            <View style={styles.guideHandle} />
+            <View style={styles.guideHeaderRow}>
+              <View>
+                <Text style={styles.guideTitle}>How Scrapbook works</Text>
+                <Text style={styles.guideSubtitle}>Quick gestures for your campus wall</Text>
+              </View>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setIsGuideVisible(false)}
+                style={styles.guideCloseBtn}
+                accessibilityLabel="Close guide"
+              >
+                <Ionicons name="close" size={18} color="#18181B" />
+              </TouchableOpacity>
+            </View>
+
+            {[
+              { icon: 'move-outline' as const, bg: '#DBEAFE', fg: '#1D4ED8', title: 'Pan & Zoom', desc: 'Drag with one finger to move around. Pinch to zoom in or out.' },
+              { icon: 'add-circle-outline' as const, bg: '#DCFCE7', fg: '#15803D', title: 'Pin Anything', desc: 'Tap + to add a photo, video, text note, or transparent sticker.' },
+              { icon: 'resize-outline' as const, bg: '#FEF3C7', fg: '#B45309', title: 'Edit, Tilt & Delete', desc: 'Long-press your card, sticker, or SIGN THE WALL to resize, rotate, lock, or delete.' },
+              { icon: 'layers-outline' as const, bg: '#F3E8FF', fg: '#7E22CE', title: 'Stack & Fan Out', desc: 'Drop a photo onto another to stack them. Long-press any stack to fan it out.' },
+              { icon: 'heart-outline' as const, bg: '#FCE7F3', fg: '#BE185D', title: 'Live for Campus', desc: 'Every move, sticker, and note syncs live to your classmates.' },
+            ].map((tip) => (
+              <View key={tip.title} style={styles.guideTipRow}>
+                <View style={[styles.guideTipIcon, { backgroundColor: tip.bg }]}>
+                  <Ionicons name={tip.icon} size={19} color={tip.fg} />
+                </View>
+                <View style={styles.guideTipBody}>
+                  <Text style={styles.guideTipTitle}>{tip.title}</Text>
+                  <Text style={styles.guideTipDesc}>{tip.desc}</Text>
+                </View>
+              </View>
+            ))}
+
+            <TouchableOpacity
+              activeOpacity={0.86}
+              onPress={() => setIsGuideVisible(false)}
+              style={styles.guideGotItBtn}
+            >
+              <Text style={styles.guideGotItText}>Got it</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* Remote Sticker Pack Drawer (0 MB bundled — loaded from Supabase Storage) */}
       <ScrapbookStickerDrawer
@@ -5732,6 +5803,115 @@ const styles = StyleSheet.create({
   },
 
   // Stickers on Canvas
+  guideHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#F2ECE1',
+    borderWidth: 1,
+    borderColor: '#E5DCCB',
+  },
+  guideHeaderText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#18181B',
+    letterSpacing: 0.2,
+  },
+  guideBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(24, 24, 27, 0.34)',
+    justifyContent: 'flex-end',
+  },
+  guideSheet: {
+    backgroundColor: '#FCF8F0',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingTop: 10,
+    paddingHorizontal: 20,
+    borderTopWidth: 1,
+    borderColor: '#E7E0D2',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    elevation: 18,
+  },
+  guideHandle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#D6CEC0',
+    marginBottom: 14,
+  },
+  guideHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  guideTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#18181B',
+    letterSpacing: -0.3,
+  },
+  guideSubtitle: {
+    fontSize: 12.5,
+    color: '#78716C',
+    marginTop: 1,
+  },
+  guideCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#F2ECE1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guideTipRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 13,
+    paddingVertical: 9,
+  },
+  guideTipIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guideTipBody: {
+    flex: 1,
+  },
+  guideTipTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#18181B',
+  },
+  guideTipDesc: {
+    fontSize: 12.5,
+    color: '#57534E',
+    marginTop: 1,
+    lineHeight: 17,
+  },
+  guideGotItBtn: {
+    marginTop: 14,
+    backgroundColor: '#18181B',
+    borderRadius: 999,
+    paddingVertical: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guideGotItText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
   starterSignCard: {
     width: '100%',
     height: '100%',

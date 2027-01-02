@@ -4356,88 +4356,94 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
               {/* Highlighted marker stripe behind graffiti headline (pure View) */}
               <View pointerEvents="none" style={styles.markerHighlightBar} />
 
-              {/* Real Supabase-hosted transparent PNG sticker accents (0 MB bundled) */}
+              {/* White Daisy stays visible for 0, 1, and 2 posts */}
               <Image
                 source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/white_daisy.png` }}
                 style={styles.emptyStickerDaisy}
                 resizeMode="contain"
               />
-              <Image
-                source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/red_gingham_bow.png` }}
-                style={styles.emptyStickerBowAccent}
-                resizeMode="contain"
-              />
-              <Image
-                source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/silver_safety_pin.png` }}
-                style={styles.emptyStickerSafetyPin}
-                resizeMode="contain"
-              />
-              <Text pointerEvents="none" style={styles.graffitiArrowHint}>⤵</Text>
 
-              {/* Rubber Stamp Seal */}
-              <View pointerEvents="none" style={styles.zineRubberStamp}>
-                <View style={styles.zineRubberStampInner}>
-                  <Text style={styles.zineStampTop}>BLE;P</Text>
-                  <Text style={styles.zineStampSub}>EST. 2027</Text>
-                </View>
-              </View>
+              {/* Surrounding decor & sticky notes show only when the board has 0 posts */}
+              {visibleBoardItems.length === 0 && (
+                <>
+                  <Image
+                    source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/red_gingham_bow.png` }}
+                    style={styles.emptyStickerBowAccent}
+                    resizeMode="contain"
+                  />
+                  <Image
+                    source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/silver_safety_pin.png` }}
+                    style={styles.emptyStickerSafetyPin}
+                    resizeMode="contain"
+                  />
+                  <Text pointerEvents="none" style={styles.graffitiArrowHint}>⤵</Text>
 
-              {/* Taped & clipped sticky-note collage cards around the opening viewport */}
-              <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekTL]}>
-                <Image
-                  source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/pink_binder_clip.png` }}
-                  style={styles.cardStickerClip}
-                  resizeMode="contain"
-                />
-                <View style={[styles.ghostTag, { backgroundColor: '#DBEAFE' }]}>
-                  <Text style={[styles.ghostTagText, { color: '#1D4ED8' }]}>Notes</Text>
-                </View>
-                <Text style={styles.ghostHandText}>midsem survived</Text>
-              </View>
-              <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekML]}>
-                <Image
-                  source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/kraft_dot_tape.png` }}
-                  style={[styles.cardStickerTape, { transform: [{ rotate: '-5deg' }] }]}
-                  resizeMode="contain"
-                />
-                <View style={[styles.ghostTag, { backgroundColor: '#FFEDD5' }]}>
-                  <Text style={[styles.ghostTagText, { color: '#C2410C' }]}>Canteen</Text>
-                </View>
-                <Text style={styles.ghostHandText}>best chai spot</Text>
-              </View>
-              <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekBL]}>
-                <Image
-                  source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/brass_thumbtack.png` }}
-                  style={styles.cardStickerPin}
-                  resizeMode="contain"
-                />
-                <View style={[styles.ghostTag, { backgroundColor: '#DCFCE7' }]}>
-                  <Text style={[styles.ghostTagText, { color: '#15803D' }]}>Campus</Text>
-                </View>
-                <Text style={styles.ghostHandText}>evening walk</Text>
-              </View>
-              <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekTR]}>
-                <Image
-                  source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/pink_gingham_tape.png` }}
-                  style={[styles.cardStickerTape, { transform: [{ rotate: '4deg' }] }]}
-                  resizeMode="contain"
-                />
-                <View style={[styles.ghostTag, { backgroundColor: '#F3E8FF' }]}>
-                  <Text style={[styles.ghostTagText, { color: '#7E22CE' }]}>Mood</Text>
-                </View>
-                <Text style={styles.ghostHandText}>late night studio</Text>
-              </View>
-              <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekBR]}>
-                <Image
-                  source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/sage_satin_bow.png` }}
-                  style={styles.cardStickerBow}
-                  resizeMode="contain"
-                />
-                <View style={[styles.ghostTag, { backgroundColor: '#FCE7F3' }]}>
-                  <Text style={[styles.ghostTagText, { color: '#BE185D' }]}>Moment</Text>
-                </View>
-                <Text style={styles.ghostHandText}>with the crew</Text>
-              </View>
+                  {/* Rubber Stamp Seal */}
+                  <View pointerEvents="none" style={styles.zineRubberStamp}>
+                    <View style={styles.zineRubberStampInner}>
+                      <Text style={styles.zineStampTop}>BLE;P</Text>
+                      <Text style={styles.zineStampSub}>EST. 2027</Text>
+                    </View>
+                  </View>
+
+                  {/* Taped & clipped sticky-note collage cards around the opening viewport */}
+                  <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekTL]}>
+                    <Image
+                      source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/pink_binder_clip.png` }}
+                      style={styles.cardStickerClip}
+                      resizeMode="contain"
+                    />
+                    <View style={[styles.ghostTag, { backgroundColor: '#DBEAFE' }]}>
+                      <Text style={[styles.ghostTagText, { color: '#1D4ED8' }]}>Notes</Text>
+                    </View>
+                    <Text style={styles.ghostHandText}>midsem survived</Text>
+                  </View>
+                  <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekML]}>
+                    <Image
+                      source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/kraft_dot_tape.png` }}
+                      style={[styles.cardStickerTape, { transform: [{ rotate: '-5deg' }] }]}
+                      resizeMode="contain"
+                    />
+                    <View style={[styles.ghostTag, { backgroundColor: '#FFEDD5' }]}>
+                      <Text style={[styles.ghostTagText, { color: '#C2410C' }]}>Canteen</Text>
+                    </View>
+                    <Text style={styles.ghostHandText}>best chai spot</Text>
+                  </View>
+                  <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekBL]}>
+                    <Image
+                      source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/brass_thumbtack.png` }}
+                      style={styles.cardStickerPin}
+                      resizeMode="contain"
+                    />
+                    <View style={[styles.ghostTag, { backgroundColor: '#DCFCE7' }]}>
+                      <Text style={[styles.ghostTagText, { color: '#15803D' }]}>Campus</Text>
+                    </View>
+                    <Text style={styles.ghostHandText}>evening walk</Text>
+                  </View>
+                  <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekTR]}>
+                    <Image
+                      source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/pink_gingham_tape.png` }}
+                      style={[styles.cardStickerTape, { transform: [{ rotate: '4deg' }] }]}
+                      resizeMode="contain"
+                    />
+                    <View style={[styles.ghostTag, { backgroundColor: '#F3E8FF' }]}>
+                      <Text style={[styles.ghostTagText, { color: '#7E22CE' }]}>Mood</Text>
+                    </View>
+                    <Text style={styles.ghostHandText}>late night studio</Text>
+                  </View>
+                  <View pointerEvents="none" style={[styles.ghostPeekCard, styles.ghostPeekBR]}>
+                    <Image
+                      source={{ uri: `${STICKER_BUCKET_PUBLIC_BASE}/sage_satin_bow.png` }}
+                      style={styles.cardStickerBow}
+                      resizeMode="contain"
+                    />
+                    <View style={[styles.ghostTag, { backgroundColor: '#FCE7F3' }]}>
+                      <Text style={[styles.ghostTagText, { color: '#BE185D' }]}>Moment</Text>
+                    </View>
+                    <Text style={styles.ghostHandText}>with the crew</Text>
+                  </View>
+                </>
+              )}
 
               {/* Center Graffiti Headline + CTA physically on the graph paper */}
               <View pointerEvents="box-none" style={styles.emptyPromptCenter}>
@@ -4445,7 +4451,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
                 <Text style={styles.emptyPromptSub}>
                   {visibleBoardItems.length === 0
                     ? 'drop the first photo, note, or doodle'
-                    : `${3 - visibleBoardItems.length} more to fill the board`}
+                    : 'drop your photo, note, or doodle to decorate this place'}
                 </Text>
                 <TouchableOpacity
                   activeOpacity={0.86}

@@ -504,7 +504,9 @@ function isAuthorSuspended(
 
 function mapQuadRowToCanvasItem(d: any): CanvasItem {
   const bm = d?.reactions && typeof d.reactions === 'object' ? d.reactions.__bubbleMeta : null;
+  const sm = d?.reactions && typeof d.reactions === 'object' ? d.reactions.__stickerMeta : null;
   const isBubble = d?.type === 'text_bubble';
+  const isSticker = d?.type === 'sticker';
   return {
     id: d.id,
     authorId: d.author_id,
@@ -536,7 +538,13 @@ function mapQuadRowToCanvasItem(d: any): CanvasItem {
         bubbleAlign: bm?.align,
         bubbleFontSize: bm?.fontSize,
       }
-      : {}),
+      : isSticker
+        ? {
+          width: sm?.width ?? 130,
+          height: sm?.height ?? 130,
+          stickerEmoji: sm?.emoji,
+        }
+        : {}),
   };
 }
 
@@ -685,7 +693,16 @@ export async function saveRemoteQuadSnap(item: CanvasItem): Promise<void> {
             height: item.height,
           },
         }
-        : baseReactions;
+        : item.type === 'sticker'
+          ? {
+            ...baseReactions,
+            __stickerMeta: {
+              width: item.width ?? 130,
+              height: item.height ?? 130,
+              ...(item.stickerEmoji ? { emoji: item.stickerEmoji } : {}),
+            },
+          }
+          : baseReactions;
 
     await supabase.from('quad_scrapbook_items').upsert(
       {

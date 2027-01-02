@@ -53,6 +53,7 @@ import { isCurrentUser } from '../data/mockStudentProfiles';
 import { SnapUploadModal } from '../components/quad/SnapUploadModal';
 import { saveRemoteQuadSnap, updateRemoteQuadItem, deleteRemoteQuadItem, toggleQuadPostReaction, uploadMediaToSupabase, notifyFriendsOfQuadDrop, notifyQuadStackAction, PEER_PROFILE_CACHE, fetchRemoteProfile } from '../services/backendService';
 import { TextBubbleModal, TextBubbleData } from '../components/quad/TextBubbleModal';
+import { ScrapbookStickerDrawer, RemoteStickerItem } from '../components/quad/ScrapbookStickerDrawer';
 import { Video, ResizeMode } from '../components/quad/SafeVideo';
 import * as VideoThumbnails from 'expo-video-thumbnails';
 import { NavTabKey } from '../components/navigation/FloatingNavBar';
@@ -1334,20 +1335,30 @@ const DraggableCanvasCard = React.memo<DraggableCanvasCardProps>(({
   };
 
   if (item.type === 'sticker') {
+    const isImageSticker = Boolean(item.mediaUri);
     return (
-      <GestureDetector gesture={dragGesture}>
-        <Animated.View style={animatedStyle}>
+      <GestureDetector gesture={isImageSticker ? cardGesture : dragGesture}>
+        <Animated.View style={[animatedStyle, isImageSticker && { shadowOpacity: 0, elevation: 0 }]}>
           <TouchableOpacity
-            activeOpacity={0.8}
+            activeOpacity={0.85}
             onPress={() => {
               try {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               } catch { }
             }}
-            style={styles.stickerCard}
+            style={isImageSticker ? styles.stickerImageCard : styles.stickerCard}
           >
-            <Text style={styles.stickerEmojiText}>{item.stickerEmoji}</Text>
+            {isImageSticker ? (
+              <Image
+                source={{ uri: item.mediaUri }}
+                style={styles.stickerImageFill}
+                resizeMode="contain"
+              />
+            ) : (
+              <Text style={styles.stickerEmojiText}>{item.stickerEmoji}</Text>
+            )}
           </TouchableOpacity>
+          {isImageSticker && renderCornerBracketHUD()}
         </Animated.View>
       </GestureDetector>
     );
@@ -3586,6 +3597,7 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
   // Text Bubble Creation & Editing State
   const [isTextModalVisible, setIsTextModalVisible] = useState(false);
   const [editingTextBubbleItem, setEditingTextBubbleItem] = useState<CanvasItem | null>(null);
+  const [isStickerDrawerVisible, setIsStickerDrawerVisible] = useState(false);
 
   const handleOpenTextBubble = () => {
     try {
@@ -3877,7 +3889,61 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch { }
-    showWarningToast('✂️ Cutout Sticker maker — coming soon!', 'sparkles');
+    setIsStickerDrawerVisible(true);
+  };
+
+  const handleSelectRemoteSticker = async (sticker: RemoteStickerItem) => {
+    const curW = viewportLayoutRef.current.width > 0 ? viewportLayoutRef.current.width : SCREEN_WIDTH;
+    const curH = viewportLayoutRef.current.height > 0 ? viewportLayoutRef.current.height : SCREEN_HEIGHT;
+    const curScale = currentScale.value > 0 ? currentScale.value : TARGET_SCALE;
+
+    const viewCenterX = CANVAS_WIDTH / 2 + (curW / 2 - CANVAS_WIDTH / 2 - canvasTranslateX.value) / curScale;
+    const viewCenterY = CANVAS_HEIGHT / 2 + (curH / 2 - CANVAS_HEIGHT / 2 - canvasTranslateY.value) / curScale;
+
+    const rawW = sticker.width && sticker.width > 0 ? sticker.width : 1;
+    const rawH = sticker.height && sticker.height > 0 ? sticker.height : 1;
+    const maxSide = 140;
+    const scaleFactor = maxSide / Math.max(rawW, rawH);
+    const sW = Math.max(48, Math.round(rawW * scaleFactor));
+    const sH = Math.max(48, Math.round(rawH * scaleFactor));
+
+    const dropX = Math.min(Math.max(Math.round(viewCenterX - sW / 2), 60), CANVAS_WIDTH - sW - 60);
+    const dropY = Math.min(Math.max(Math.round(viewCenterY - sH / 2), 60), CANVAS_HEIGHT - sH - 60);
+
+    const stickerId = `sticker-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const randomTilt = `${Math.round((Math.random() - 0.5) * 16)}deg`;
+
+    const newSticker: CanvasItem = {
+      id: stickerId,
+      type: 'sticker',
+      x: dropX,
+      y: dropY,
+      width: sW,
+      height: sH,
+      rotation: randomTilt,
+      scale: 1.0,
+      authorId: currentUserId,
+      authorName: currentUserName,
+      mediaUri: sticker.url,
+      caption: sticker.label,
+    };
+
+    setBoardItems((prev) => [...prev, newSticker]);
+    setFreshDropId(newSticker.id);
+    showWarningToast(`Pinned ${sticker.label}!`, 'sparkles');
+
+    if (sticker.isLocal) {
+      const uploadedUrl = await uploadMediaToSupabase(sticker.url, 'snaps');
+      if (uploadedUrl) {
+        const syncedSticker = { ...newSticker, mediaUri: uploadedUrl };
+        setBoardItems((prev) =>
+          prev.map((it) => (it.id === stickerId ? syncedSticker : it))
+        );
+        saveRemoteQuadSnap(syncedSticker).catch(() => { });
+      }
+    } else {
+      saveRemoteQuadSnap(newSticker).catch(() => { });
+    }
   };
 
   const handleToggleCreationMenu = () => {
@@ -4465,6 +4531,13 @@ export const QuadFeedScreen: React.FC<QuadFeedScreenProps> = React.memo(({
         hasDroppedToday={hasDroppedToday}
         onNavigateTab={onNavigateTab}
         currentUser={currentUser}
+      />
+
+      {/* Remote Sticker Pack Drawer (0 MB bundled — loaded from Supabase Storage) */}
+      <ScrapbookStickerDrawer
+        visible={isStickerDrawerVisible}
+        onClose={() => setIsStickerDrawerVisible(false)}
+        onSelectSticker={handleSelectRemoteSticker}
       />
 
       {/* Instagram-Style Text Bubble Creation & Editing Studio */}
@@ -5487,6 +5560,16 @@ const styles = StyleSheet.create({
     padding: 6,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  stickerImageCard: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stickerImageFill: {
+    width: '100%',
+    height: '100%',
   },
   stickerEmojiText: {
     fontSize: 44,
